@@ -1,0 +1,120 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Movitour | Empresas y cartera</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#16304f;background:#f1f5fa}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}header{background:#112a49;color:#fff;padding:20px}header a{color:#ffd84a}header strong{font-size:1.35rem}main{max-width:1080px;margin:auto;padding:14px}section,details{background:#fff;border:1px solid #d9e3ef;border-radius:14px;padding:16px;margin:0 0 14px}summary{cursor:pointer;font-weight:750}h1,h2,h3{line-height:1.2}h1{font-size:1.65rem}h2{font-size:1.15rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0}label{display:block;font-weight:650}input,select,button{font:inherit;min-height:43px;border-radius:8px;padding:8px 12px}input,select{width:100%;border:1px solid #b8c8db;margin:4px 0 0;background:white;color:inherit}button{border:0;font-weight:750;cursor:pointer;background:#ffcf27;color:#142d4c;margin:4px 5px 4px 0}button.alt{background:#e5edf8}button:disabled{opacity:.55;cursor:wait}.cards div{padding:12px;border-radius:10px;background:#eef4fb}.cards span{display:block;font-size:1.3rem;font-weight:750}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;margin-top:8px}td,th{padding:9px;border-bottom:1px solid #dce5ef;vertical-align:top}td.num,th.num{text-align:right;white-space:nowrap}.muted{color:#465c72}.error{color:#9a2626}.status{white-space:nowrap;font-weight:750}.overdue{color:#9a2626}.flex{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}small{font-size:.88rem}.inner{padding:8px 4px;border:0;margin:0}.inner summary{font-size:.85rem}.back{margin-left:10px}#auth{max-width:520px;margin:12px auto}.notice{padding:0 4px}
+@media print{header,#auth,#selectBox,#status,button,form,.noprint{display:none!important}body{background:white}main{max-width:none}.scroll{overflow:visible}}
+</style></head><body><header class="flex"><div><strong>MOVITOUR</strong> · Optimustrans S. A.</div><a href="./">Volver a Movitour</a></header>
+<main><p id="status" class="notice" role="status" aria-live="polite">Cargando…</p>
+<section id="auth" hidden><h1 id="authTitle"></h1>
+<form id="login"><div class="grid"><label>Correo electrónico<input name="correo" type="email" autocomplete="username" required></label><label>Contraseña<input name="clave" type="password" autocomplete="current-password" required></label></div><button>Ingresar</button><button type="button" id="forgot" class="alt">¿Olvidaste tu contraseña?</button></form>
+<form id="reset" hidden><label>Nueva contraseña<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label><label>Confirma la contraseña<input name="confirma" type="password" autocomplete="new-password" minlength="10" required></label><button>Guardar contraseña</button></form>
+<form id="recovery" hidden><label>Correo de tu cuenta<input name="correo" type="email" autocomplete="email" required></label><button>Solicitar enlace</button><button type="button" class="alt" id="backLogin">Volver</button></form>
+<details id="signupBox" hidden><summary>Crear cuenta corporativa</summary><p class="muted">La cuenta debe confirmar su correo y ser habilitada por Movitour. Registrarse no da acceso a los datos de ninguna empresa.</p>
+<form id="signup"><label>Correo corporativo<input name="correo" type="email" autocomplete="email" required></label><label>Contraseña<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label><button>Crear cuenta</button></form></details>
+</section>
+<div id="dashboard" hidden><section class="flex"><div><h1 id="title"></h1><div class="muted" id="email"></div></div><button id="logout" type="button" class="alt">Cerrar sesión</button></section>
+<section id="selectBox" hidden><label>Empresa <select id="company"><option value="">Selecciona una empresa</option></select></label></section>
+<div id="workspace" hidden>
+<section><h2 id="companyTitle"></h2><div class="grid cards" id="cards"></div><p class="muted">El crédito disponible se calcula sobre facturas registradas pendientes de pago. No incluye servicios que todavía no se han facturado.</p></section>
+<details id="creditBox" hidden><summary>Control de crédito</summary><form id="credit"><div class="grid"><label>Cupo autorizado (USD)<input name="cupo" type="number" min="0" max="1000000000" step=".01" required></label><label>Plazo de crédito (días)<input name="plazo" type="number" min="0" max="365" required></label></div><button>Guardar cupo y plazo</button></form></details>
+<details id="invoiceBox" hidden><summary>Registrar factura emitida</summary><p class="muted">Registra el número de la factura ya emitida en Security Data. Esta pantalla no emite comprobantes tributarios.</p><form id="invoice"><div class="grid"><label>Número de factura<input name="numero" maxlength="80" required></label><label>Emisión<input name="fecha" type="date" required></label><label>Valor (USD)<input name="valor" type="number" min=".01" max="1000000000" step=".01" required></label><label>Vencimiento (opcional)<input name="vence" type="date"></label></div><button>Registrar factura</button></form></details>
+<section id="paymentBox" hidden><h2 id="payTitle"></h2><form id="payment"><input name="factura" type="hidden"><div class="grid"><label>Fecha del pago<input name="fecha" type="date" required></label><label>Valor (USD)<input name="valor" type="number" min=".01" step=".01" required></label><label>Referencia (opcional)<input name="referencia" maxlength="240"></label></div><button>Registrar pago</button><button type="button" id="cancelPay" class="alt">Cancelar</button></form></section>
+<details open><summary>Facturas y pagos</summary><div id="invoices" class="scroll"></div></details>
+<details id="accessBox" hidden><summary>Administradores de la empresa</summary><p>El administrador corporativo primero crea y confirma su cuenta en el <a href="./empresas.html" target="_blank" rel="noopener">Portal de empresas</a>. Después vincula su correo aquí y activa el acceso. Una cuenta vinculada queda suspendida inicialmente.</p><form id="link"><div class="grid"><label>Correo confirmado<input name="correo" type="email" required></label></div><button>Vincular cuenta</button></form><div id="accesses" class="scroll"></div></details>
+<details id="ridesBox" hidden open><summary>Consumos</summary><form id="ridesForm"><div class="grid"><label>Desde<input name="desde" type="date" required></label><label>Hasta<input name="hasta" type="date" required></label></div><button>Consultar</button><button type="button" class="alt" id="download" disabled>Descargar CSV</button><button type="button" class="alt" id="print" disabled>Imprimir / PDF</button></form><p id="rideCount" class="muted"></p><div id="rides" class="scroll"></div></details>
+<details id="passBox" hidden><summary>Pasajeros autorizados</summary><form id="pass"><input type="hidden" name="id"><div class="grid"><label>Nombre<input name="nombre" required maxlength="120"></label><label>Teléfono internacional<input name="telefono" type="tel" placeholder="+593991234567" required></label><label>Estado<select name="activo"><option value="true">Activo</option><option value="false">Inactivo</option></select></label></div><button>Guardar pasajero</button><button type="reset" class="alt">Limpiar</button></form><div id="passengers" class="scroll"></div></details>
+</div></div></main>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.76.1/+esm';
+const sb=createClient('https://proqjyarbrwqfzoottng.supabase.co','sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61');
+const $=id=>document.getElementById(id),internal=new URL(location.href).searchParams.get('modo')==='cartera';
+const portalURL=location.origin+location.pathname+(internal?'?modo=cartera':'');
+const usd=new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'});
+const currency=v=>v==null?'Sin configurar':usd.format(v);
+const fecha=v=>v?new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(v+'T00:00:00Z')):'—';
+const hora=v=>v?new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'}).format(new Date(v)):'—';
+let selected='',rides=[],serial=0,resetting=false,today='';
+const show=(id,on)=>{$(id).hidden=!on};
+const status=(s,err=false)=>{$('status').textContent=s||'';$('status').classList.toggle('error',err)};
+const node=(tag,s,cls)=>{const e=document.createElement(tag);if(s!=null)e.textContent=s;if(cls)e.className=cls;return e};
+function action(label,fn){const b=node('button',label,'alt');b.type='button';b.onclick=()=>run(b,fn);return b}
+function table(target,headers,rows,empty='No hay registros.') {
+ const t=node('table'),thead=node('thead'),tr=node('tr'),body=node('tbody');
+ for(const h of headers){const th=node('th',h);th.scope='col';tr.append(th)}thead.append(tr);t.append(thead);
+ for(const values of rows){const row=node('tr');for(const v of values){const d=node('td');d.append(v instanceof Node?v:String(v??'—'));row.append(d)}body.append(row)}
+ t.append(body);$(target).replaceChildren(rows.length?t:node('p',empty,'muted'));
+}
+async function rpc(accion,datos={}){
+ const {data,error}=await sb.rpc('movitour_cartera',{accion,datos:{...datos,modo:internal?'interno':'portal',...(internal&&selected?{empresa:selected}:{})}});
+ if(error)throw error;return data;
+}
+async function run(btn,job){if(btn)btn.disabled=true;status('');try{await job()}catch(e){status(e.message||'No se pudo completar la operación.',true)}finally{if(btn)btn.disabled=false}}
+function onForm(id,fn){$(id).onsubmit=e=>{e.preventDefault();const f=e.currentTarget;void run(e.submitter,()=>fn(Object.fromEntries(new FormData(f)),f));}}
+function fillForm(id,d){const f=$(id);for(const [key,val] of Object.entries(d)){const x=f.elements.namedItem(key);if(x)x.value=val??''}}
+function authScreen(which){show('login',which==='login');show('signupBox',which==='login'&&!internal);show('recovery',which==='recovery');show('reset',which==='reset');show('auth',true)}
+function clearWorkspace(){show('workspace',false);show('paymentBox',false);for(const id of ['cards','invoices','accesses','rides','passengers'])$(id).replaceChildren();rides=[];$('rideCount').textContent='';$('download').disabled=$('print').disabled=true;}
+async function refresh(){
+ const token=++serial;clearWorkspace();
+ const s=await rpc('resumen');if(token!==serial)return;
+ today=s.hoy;
+ $('companyTitle').textContent=s.nombre;
+ const summary=[['Cupo autorizado',currency(s.cupo)],['Plazo',s.plazo==null?'Sin configurar':s.plazo+' días'],['Saldo pendiente',currency(s.saldo)],['Crédito disponible',currency(s.disponible)]];
+ if(Number(s.exceso)>0)summary.push(['Exceso de cupo',currency(s.exceso)]);
+ $('cards').replaceChildren(...summary.map(([k,v])=>{const c=node('div',k);c.append(node('span',v));return c}));
+ if(internal){fillForm('credit',{cupo:s.cupo,plazo:s.plazo});$('invoice').elements.fecha.value||=today;}
+ table('invoices',['Factura','Emisión','Vencimiento','Valor','Saldo','Estado','Pagos',...(internal?['Acción']:[])],s.facturas.map(f=>{
+  const badge=node('span',f.estado+(f.mora?' · '+f.mora+' días':''),'status '+(f.mora?'overdue':''));
+  let ph='—';if(f.pagos.length){ph=node('details',null,'inner');ph.append(node('summary',f.pagos.length+' pago(s)'));for(const p of f.pagos)ph.append(node('div',fecha(p.fecha)+' · '+currency(p.valor)+(p.referencia?' · '+p.referencia:'')))}
+  return [f.numero,fecha(f.fecha),fecha(f.fecha_vencimiento),currency(f.valor),currency(f.pendiente),badge,ph,...(internal?[Number(f.pendiente)>0?action('Registrar pago',async()=>{fillForm('payment',{factura:f.id,fecha:today,valor:Number(f.pendiente).toFixed(2),referencia:''});$('payment').elements.valor.max=f.pendiente;$('payTitle').textContent='Pago de '+(f.numero||'factura');show('paymentBox',true);$('paymentBox').scrollIntoView({block:'nearest'})}):'—']:[])];
+ }));
+ for(const id of ['creditBox','invoiceBox'])show(id,internal);
+ show('accessBox',s.puede_gestionar_accesos);show('ridesBox',!internal);show('passBox',!internal);show('workspace',true);
+ if(s.puede_gestionar_accesos)await loadAccess(token);
+ if(!internal){
+  if(!$('ridesForm').elements.desde.value)fillForm('ridesForm',{desde:today.slice(0,8)+'01',hasta:today});
+  await Promise.all([loadPassengers(token),loadRides(Object.fromEntries(new FormData($('ridesForm'))),token)]);
+ }
+}
+async function loadAccess(token){const entries=await rpc('accesos');if(token!==serial)return;table('accesses',['Correo','Estado','Acción'],entries.map(a=>[a.correo,a.activo?'Activo':'Suspendido',action(a.activo?'Suspender':'Activar',async()=>{await rpc('activar',{usuario:a.id,activo:!a.activo});await loadAccess(serial);status('Acceso actualizado.')})]));}
+async function loadPassengers(token){const ps=await rpc('pasajeros');if(token!==serial)return;table('passengers',['Nombre','Teléfono','Estado','Acción'],ps.map(p=>[p.nombre,p.telefono,p.activo?'Activo':'Inactivo',action('Editar',async()=>{fillForm('pass',{...p,activo:String(p.activo)});$('pass').elements.nombre.focus()})]));}
+const rideHeaders=['N.º servicio','Fecha','Pasajero','Origen','Destino','Estado','Valor'];
+const rawRide=x=>[x.numero,hora(x.fecha),x.pasajero,x.origen,x.destino,x.estado,x.valor];
+async function loadRides(d,token=serial){
+ const rs=await rpc('consumos',d);if(token!==serial)return;
+ rides=rs.slice(0,1000);const capped=rs.length>1000;
+ $('rideCount').textContent=capped?'Hay más de 1.000 servicios. Acorta el rango para descargar un reporte completo.':rides.length+' servicio(s) · Total mostrado: '+currency(rides.reduce((sum,r)=>sum+Number(r.valor||0),0));
+ table('rides',rideHeaders,rides.map(x=>[...rawRide(x).slice(0,6),x.valor==null?'—':currency(x.valor)]),'No hay consumos en el período.');
+ $('download').disabled=$('print').disabled=capped||!rides.length;
+}
+$('download').onclick=()=>{
+ const cell=x=>{let s=String(x??'');if(typeof x!=='number'&&/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const a=node('a'),url=URL.createObjectURL(new Blob(['\uFEFF',[rideHeaders,...rides.map(rawRide)].map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.href=url;a.download='movitour-consumos.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('print').onclick=()=>window.print();
+$('cancelPay').onclick=()=>show('paymentBox',false);
+$('company').onchange=()=>{selected=$('company').value;++serial;clearWorkspace();$('invoice').reset();$('payment').reset();$('link').reset();status('');if(selected)void run(null,refresh)};
+async function start(user){
+ ++serial;clearWorkspace();show('auth',false);show('dashboard',true);show('selectBox',internal);
+ $('email').textContent=user.email||'';$('title').textContent=internal?'Cartera y crédito':'Portal de empresas';
+ if(internal){
+  const previous=selected,cs=await rpc('empresas');
+  $('company').replaceChildren(new Option('Selecciona una empresa',''),...cs.map(c=>new Option(c.nombre,c.id)));
+  const requested=previous||new URL(location.href).searchParams.get('empresa')||'';
+  $('company').value=cs.some(c=>c.id===requested)?requested:'';selected=$('company').value;
+  if(selected)await refresh();
+ }else await refresh();
+}
+onForm('login',async(d,f)=>{const {data,error}=await sb.auth.signInWithPassword({email:d.correo.trim(),password:d.clave});if(error)throw new Error('No pudimos iniciar sesión. Verifica el correo y la contraseña.');f.reset();await start(data.user)});
+onForm('signup',async(d,f)=>{const {error}=await sb.auth.signUp({email:d.correo.trim(),password:d.clave,options:{emailRedirectTo:portalURL}});if(error)throw error;f.reset();status('Revisa tu correo. Movitour debe habilitar tu cuenta antes de que puedas consultar datos.')});
+$('forgot').onclick=()=>{fillForm('recovery',{correo:$('login').elements.correo.value});authScreen('recovery');$('recovery').elements.correo.focus()};
+$('backLogin').onclick=()=>authScreen('login');
+onForm('recovery',async(d,f)=>{const {error}=await sb.auth.resetPasswordForEmail(d.correo.trim(),{redirectTo:portalURL});if(error)throw error;f.reset();authScreen('login');status('Si el correo corresponde a una cuenta, recibirás el enlace.')});
+onForm('reset',async(d,f)=>{if(d.clave!==d.confirma)throw new Error('Las contraseñas no coinciden.');const {error}=await sb.auth.updateUser({password:d.clave});if(error)throw error;resetting=false;f.reset();await sb.auth.signOut({scope:'local'});authScreen('login');status('Contraseña guardada. Ya puedes ingresar.')});
+$('logout').onclick=()=>run($('logout'),async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;++serial;selected='';clearWorkspace();show('dashboard',false);authScreen('login')});
+for(const [id,cmd,done] of [['credit','cupo','Cupo y plazo guardados.'],['invoice','factura','Factura registrada.'],['payment','pago','Pago registrado.']])onForm(id,async(d,f)=>{await rpc(cmd,d);f.reset();await refresh();status(done)});
+onForm('link',async(d,f)=>{await rpc('vincular',d);f.reset();await loadAccess(serial);status('Cuenta vinculada. Puedes activarla cuando corresponda.')});
+onForm('pass',async(d,f)=>{await rpc('guardar_pasajero',d);f.reset();await loadPassengers(serial);status('Pasajero guardado.')});
+onForm('ridesForm',d=>loadRides(d));
+$('authTitle').textContent=internal?'Acceso a Cartera':'Portal de empresas';
+sb.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY'){resetting=true;show('dashboard',false);authScreen('reset');status('')}if(event==='SIGNED_OUT'&&!resetting){++serial;clearWorkspace();show('dashboard',false);authScreen('login')}});
+void run(null,async()=>{const {data}=await sb.auth.getSession();if(resetting)return;if(data.session){const {data:u}=await sb.auth.getUser();if(u.user)return start(u.user);}authScreen('login')});
+</script></body></html>
