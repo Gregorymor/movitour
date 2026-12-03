@@ -15,7 +15,7 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;c
 <div id="dashboard" hidden><section class="flex dashboard-head"><div><h1 id="title"></h1><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><button id="logout" type="button" class="alt">Cerrar sesión</button></section>
 <section id="selectBox" class="selection" hidden><label>Conductor<select id="driver"><option value="">Selecciona un conductor</option></select></label></section>
 <div id="workspace" hidden><section><div class="flex"><div><h2 id="driverTitle"></h2><p id="profile" class="muted"></p></div><button type="button" id="print" class="alt">Imprimir / PDF</button></div>
-<nav aria-label="Secciones"><a href="#carreras">Mis carreras</a><a href="#vouchers">Mis vouchers</a><a href="#movimientos">Estado de cuenta</a><a id="docsTab" href="#documentos">Mis documentos</a></nav>
+<nav aria-label="Secciones"><a href="#carreras">Mis carreras</a><a href="#vouchers">Mis vouchers</a><a href="#movimientos">Estado de cuenta</a><a id="docsTab" href="#documentos">Mis documentos</a><a id="discipTab" href="#disciplina">Control disciplinario</a></nav>
 <form id="interval"><div class="grid"><label>Desde<input type="date" required name="desde"></label><label>Hasta<input type="date" required name="hasta"></label></div><button>Consultar período</button></form>
 <h2 id="periodTitle">Estado de cuenta</h2><div class="grid cards" id="cards"></div><p class="muted note">El saldo suma las carreras finalizadas y los ajustes a favor. Resta anticipos, multas, descuentos, cuotas, liquidaciones pagadas y cobros directos registrados. Un voucher no es un segundo ingreso ni un pago. La comisión de cada carrera se fija al finalizarla. Las cuotas mensuales programadas aparecen por separado y no se vuelven a registrar manualmente.</p>
 <p id="warning" class="warn"></p></section>
@@ -23,6 +23,7 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;c
 <details id="vouchers" open><summary>Vouchers de mis carreras</summary><div id="vouchersTable" class="scroll"></div></details>
 <details id="movimientos" open><summary>Movimientos del período</summary><div id="ledger" class="scroll"></div></details>
 <details id="documentos" open><summary>Documentos y vencimientos</summary><div id="documents" class="scroll"></div></details>
+<details id="disciplina" hidden><summary>Control disciplinario</summary><p id="discipState" class="muted"></p><form id="discipForm" hidden><p class="muted">El motivo será visible para el conductor. Una fecha prevista no levanta la suspensión: administración debe registrar la reactivación.</p><div class="grid"><label>Acción<select name="tipo" required><option value="">Selecciona</option><option value="llamado">Llamado de atención</option><option value="suspension">Suspender para despacho</option><option value="reactivacion">Reactivar para despacho</option></select></label><label id="discipFecha" hidden>Fecha prevista de fin (opcional)<input type="date" name="hasta_prevista"></label></div><label>Motivo<input name="motivo" required maxlength="750"></label><button id="discSave" type="submit">Registrar en el historial</button><p id="discStatus" role="status" aria-live="polite"></p></form><div id="discHistory" class="scroll"></div></details>
 <div id="manage" hidden>
 <details id="rulesBox" hidden><summary>Tipo, comisión y cuota mensual</summary><p class="muted">Socio: propietario que no conduce. Conductor: conduce, no es propietario. Socio conductor: propietario que también conduce. La comisión se descuenta sobre el valor del conductor al finalizar una carrera. La primera cuota mensual se registra a partir del mes siguiente; no se generan cuotas anteriores.</p><form id="rules"><div class="grid"><label>Tipo de registro<select name="categoria" required><option value="">Por clasificar</option><option value="socio">Socio</option><option value="conductor">Conductor</option><option value="socio_conductor">Socio conductor</option></select></label><label id="rulePct">Descuento por carrera (%)<input name="comision" type="number" min="0" max="100" step=".01" inputmode="decimal"></label><label id="ruleFee">Cuota fija mensual (USD)<input name="cuota" type="number" min="0" max="10000" step=".01" inputmode="decimal"></label></div><p class="muted" id="rulesDate"></p><button>Guardar tipo y condiciones</button></form></details>
 <details><summary>Registrar movimiento en la cuenta</summary><p class="muted">Registra solo movimientos ya autorizados o realizados. Aquí no se transfiere dinero ni se genera una multa automáticamente.</p><form id="movement"><div class="grid"><label>Tipo<select name="clase" required><option value="">Selecciona</option><option value="anticipo">Anticipo entregado</option><option value="multa">Multa</option><option value="descuento">Otro descuento (no comisión por carrera)</option><option value="cuota">Cuota manual (solo si no hay cuota automática)</option><option value="liquidacion">Liquidación pagada</option><option value="cobro_directo">Cobrado directo por el conductor</option><option value="ajuste_favor">Ajuste a favor del conductor</option></select></label><label>Fecha<input name="fecha" type="date" required></label><label>Importe USD<input name="valor" type="number" min=".01" max="1000000" step=".01" required></label><label>Concepto o referencia<input name="concepto" maxlength="240" required></label></div><button>Registrar movimiento</button></form></details>
@@ -63,7 +64,7 @@ async function rpc(accion,d={}){
  if(error)throw error;return data;
 }
 function authScreen(kind){show('auth',true);show('login',kind==='login');show('signupBox',kind==='login'&&!staffView);show('reset',kind==='reset');show('recovery',kind==='recovery')}
-function clear(){show('workspace',false);for(const id of ['cards','rides','vouchersTable','ledger','documents','access'])$(id).replaceChildren();$('warning').textContent=''}
+function clear(){show('workspace',false);for(const id of ['cards','rides','vouchersTable','ledger','documents','access','discHistory'])$(id).replaceChildren();$('warning').textContent=''}
 function card(k,v){const d=el('div',k);d.append(el('span',v));return d}
 const dateState=(v,h)=>!v?'Sin vencimiento':v<h?'Vencido':v===h?'Vence hoy':'Vigente';
 async function download(doc){
@@ -74,12 +75,27 @@ async function loadAccess(rev){
  const a=await rpc('acceso');if(rev!==revision)return;show('link',!a);
  grid('access',['Correo confirmado','Estado','Acción'],a?[[a.correo,a.activo?'Activo':'Suspendido',btn(a.activo?'Suspender':'Activar',async()=>{await rpc('activar',{usuario:a.id,activo:!a.activo});await loadAccess(revision);status('Acceso actualizado.')})]]:[]);
 }
+const disciplinaTipos={llamado:'Llamado de atención',suspension:'Suspensión',reactivacion:'Reactivación'};
+const disciplinaFecha=()=>{const f=$('discipForm'), visible=f.elements.tipo.value==='suspension';show('discipFecha',visible);if(!visible)f.elements.hasta_prevista.value='';};
+$('discipForm').elements.tipo.onchange=disciplinaFecha;
+function discNote(s,error=false){const n=$('discStatus');n.textContent=s;n.classList.toggle('error',error);}
+function renderDiscipline(s){
+ const visible=!internal||s.puede_gestionar_disciplina;
+ show('disciplina',visible);show('discipTab',visible);show('discipForm',Boolean(s.puede_gestionar_disciplina));
+ if(!visible)return;
+ const t=$('discipState');t.textContent=s.despacho_suspendido?'Suspendido para tomar carreras.':!s.activo?'Inhabilitado para tomar carreras.':'Sin suspensión operativa vigente.';
+ t.classList.toggle('warn',s.despacho_suspendido||!s.activo);
+ const f=$('discipForm');f.elements.tipo.querySelector('[value=suspension]').disabled=Boolean(s.despacho_suspendido);
+ f.elements.tipo.querySelector('[value=reactivacion]').disabled=!s.despacho_suspendido;f.elements.hasta_prevista.min=s.hoy;disciplinaFecha();
+ grid('discHistory',['Fecha de registro','Acción','Motivo','Fin previsto'],(s.historial_disciplina||[]).map(x=>[at(x.fecha),disciplinaTipos[x.tipo]||x.tipo,x.motivo,day(x.hasta_prevista)]),'No hay llamados de atención ni suspensiones registrados.');
+ if(location.hash==='#disciplina')$('disciplina').open=true;
+}
 function syncModeLink(){const l=$('modeLink');l.textContent=review?'Ir a Liquidaciones (administración)':'Revisar vista del conductor';l.href='./conductores.html?modo='+(review?'liquidaciones':'revision')+(selected?'&conductor='+encodeURIComponent(selected):'');}
 async function refresh(d={}){
  syncModeLink(); const rev=++revision;clear();const s=await rpc('resumen',d);if(rev!==revision)return;
  today=s.hoy;fill('interval',{desde:s.desde,hasta:s.hasta});
  $('driverTitle').textContent=s.nombre;
- $('profile').textContent=(categorias[s.categoria]||'Por clasificar')+' · Modalidad de pago: '+(s.modalidad||'sin configurar')+(s.activo?'':' · Conductor inactivo')+(s.licencia_vence?' · Licencia: '+day(s.licencia_vence):'');
+ $('profile').textContent=(s.despacho_suspendido?'Suspendido para despacho · ':'')+(categorias[s.categoria]||'Por clasificar')+' · Modalidad de pago: '+(s.modalidad||'sin configurar')+(s.activo?'':' · Conductor inactivo')+(s.licencia_vence?' · Licencia: '+day(s.licencia_vence):'');
  $('periodTitle').textContent='Estado de cuenta al '+day(s.hasta>s.hoy?s.hoy:s.hasta);
  $('cards').replaceChildren(...[['Saldo anterior',s.saldo_inicial],['Carreras finalizadas del período',s.carreras_periodo],['Ajustes a favor del período',s.ajustes],['Descuentos y cobros del período',s.deducciones],[Number(s.saldo)<0?'Saldo a regularizar':'Pendiente de liquidar',Math.abs(Number(s.saldo))]].map(([k,v])=>card(k,cash(v))));
  const alerts=[];if(s.sin_tarifa)alerts.push(s.sin_tarifa+' carrera(s) finalizada(s) sin valor asignado no suman al saldo.');if(s.sin_clasificar)alerts.push(s.sin_clasificar+' movimiento(s) histórico(s) sin clasificar no se incluyeron en el saldo.');if(s.carreras.length>1000||s.movimientos.length>1000)alerts.push('Consulta un rango menor para ver el listado completo.');$('warning').textContent=alerts.join(' ');
@@ -88,7 +104,7 @@ async function refresh(d={}){
  grid('ledger',['Fecha','Tipo','Concepto','Valor'],s.movimientos.slice(0,1000).map(m=>[day(m.fecha),classes[m.clase]||'Histórico sin clasificar',m.concepto,(m.clase?(m.clase==='ajuste_favor'?'+':'−'):'')+cash(m.valor)]));
  show('documentos',!internal);show('docsTab',!internal);
  if(!internal)grid('documents',['Documento','Vencimiento','Estado','Archivo'],s.documentos.map(x=>[x.clase,day(x.vence),dateState(x.vence,s.hoy),x.ruta?btn('Descargar',()=>download(x)):'Sin archivo']));
- show('manage',internal);show('accessBox',s.puede_gestionar_acceso);show('rulesBox',s.puede_gestionar_acceso);
+ renderDiscipline(s);show('manage',internal);show('accessBox',s.puede_gestionar_acceso);show('rulesBox',s.puede_gestionar_acceso);
  if(s.puede_gestionar_acceso){fill('rules',{categoria:s.categoria,comision:s.comision_pct,cuota:s.cuota_mensual});$('rulesDate').textContent='Si guardas un cambio a la cuota, empieza el '+day(s.cuota_desde)+'.';fieldsRules();}show('workspace',true);
  if(internal)$('movement').elements.fecha.value||=today;
  if(s.puede_gestionar_acceso)await loadAccess(rev);
@@ -99,11 +115,21 @@ async function start(u){
  ++revision;clear();show('auth',false);show('dashboard',true);show('selectBox',staffView);$('email').textContent=u.email||'';
  $('title').textContent=review?'Revisión del portal de conductores':internal?'Liquidaciones de conductores':'Portal del conductor';
  show('verifyNote',review);show('modeLink',staffView&&perfil?.activo&&perfil.rol==='administrador');
- if(staffView){const list=await rpc('conductores');$('driver').replaceChildren(new Option('Selecciona un conductor',''),...list.map(c=>new Option(c.nombre+' · '+(categorias[c.categoria]||'Por clasificar')+(c.activo?'':' · Inactivo'),c.id)));const wanted=selected||params.get('conductor')||'';selected=list.some(c=>c.id===wanted)?wanted:'';$('driver').value=selected;if(selected)await refresh();else syncModeLink();}
+ if(staffView){const list=await rpc('conductores');$('driver').replaceChildren(new Option('Selecciona un conductor',''),...list.map(c=>new Option(c.nombre+(c.despacho_suspendido?' · Suspendido':'')+' · '+(categorias[c.categoria]||'Por clasificar')+(c.activo?'':' · Inactivo'),c.id)));const wanted=selected||params.get('conductor')||'';selected=list.some(c=>c.id===wanted)?wanted:'';$('driver').value=selected;if(selected)await refresh();else syncModeLink();}
  else await refresh();
 }
-$('driver').onchange=()=>{selected=$('driver').value;++revision;clear();$('movement').reset();$('link').reset();lastRequest='';syncModeLink();if(selected)void run(null,()=>refresh());else status('')};
+$('driver').onchange=()=>{selected=$('driver').value;++revision;clear();$('movement').reset();$('link').reset();$('discipForm').reset();discNote('');lastRequest='';syncModeLink();if(selected)void run(null,()=>refresh());else status('')};
 form('interval',d=>refresh(d));
+$('discipForm').onsubmit=async e=>{
+ e.preventDefault();const f=e.currentTarget,b=$('discSave'),rev=revision,d=values(f);
+ if(b.disabled)return;b.disabled=true;discNote('Guardando…');
+ try{
+  await rpc('disciplina',d);if(rev!==revision)return;f.reset();
+  try{await refresh(values($('interval')));discNote('Entrada registrada en el historial.');}
+  catch{show('workspace',true);discNote('Entrada registrada. Actualiza la página para ver el cambio.');}
+ }catch(err){if(rev===revision)discNote(err.message||'No se pudo guardar.',true)}
+ finally{b.disabled=false}
+};
 form('rules',async(d)=>{await rpc('configurar',d);await refresh(values($('interval')));status('Tipo y condiciones guardados. No se cambiaron cargos históricos.');});
 form('movement',async(d,f)=>{
  const sig=JSON.stringify([selected,d]);if(sig!==lastRequest){movementId=crypto.randomUUID();lastRequest=sig}
