@@ -3,6 +3,7 @@
 :root{font-family:system-ui,sans-serif;color:#16304f;background:#f1f5fa}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}header{background:#112a49;color:#fff;padding:20px}header a{color:#ffd84a}header strong{font-size:1.35rem}main{max-width:1080px;margin:auto;padding:14px}section,details{background:#fff;border:1px solid #d9e3ef;border-radius:14px;padding:16px;margin:0 0 14px}summary{cursor:pointer;font-weight:750}h1,h2,h3{line-height:1.2}h1{font-size:1.65rem}h2{font-size:1.15rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0}label{display:block;font-weight:650}input,select,button{font:inherit;min-height:43px;border-radius:8px;padding:8px 12px}input,select{width:100%;border:1px solid #b8c8db;margin:4px 0 0;background:white;color:inherit}button{border:0;font-weight:750;cursor:pointer;background:#ffcf27;color:#142d4c;margin:4px 5px 4px 0}button.alt{background:#e5edf8}button:disabled{opacity:.55;cursor:wait}.cards div{padding:12px;border-radius:10px;background:#eef4fb}.cards span{display:block;font-size:1.3rem;font-weight:750}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;margin-top:8px}td,th{padding:9px;border-bottom:1px solid #dce5ef;vertical-align:top}td.num,th.num{text-align:right;white-space:nowrap}.muted{color:#465c72}.error{color:#9a2626}.status{white-space:nowrap;font-weight:750}.overdue{color:#9a2626}.flex{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}small{font-size:.88rem}.inner{padding:8px 4px;border:0;margin:0}.inner summary{font-size:.85rem}.back{margin-left:10px}#auth{max-width:520px;margin:12px auto}.notice{padding:0 4px}
 @media print{header,#auth,#selectBox,#status,button,form,.noprint{display:none!important}body{background:white}main{max-width:none}.scroll{overflow:visible}}
 .password-field{position:relative}.password-field input{padding-inline-end:54px}.password-field .password-toggle{position:absolute;inset-inline-end:4px;top:4px;min-width:44px;min-height:43px;display:grid;place-items:center;background:transparent;border:0;margin:0;padding:0;color:#16304f}.password-toggle:focus-visible{outline:2px solid #17628b;outline-offset:1px}.password-toggle .eye-slash{display:none}.password-toggle[aria-pressed=true] .eye-slash{display:inline}
+.form-note{margin:8px 0;padding:9px 11px;border-radius:8px;background:#e7f5ee;color:#1a6341;font-weight:650}.form-note:empty{display:none}.form-note.error{background:#fff1f1;color:#9a2626}
 </style></head><body><header class="flex"><div><strong>MOVITOUR</strong> · Optimustrans S. A.</div><a href="./">Volver a Movitour</a></header>
 <main><p id="status" class="notice" role="status" aria-live="polite">Cargando…</p>
 <section id="auth" hidden><h1 id="authTitle"></h1>
@@ -27,7 +28,7 @@
 <details open><summary>Facturas y pagos</summary><div id="invoices" class="scroll"></div></details>
 <details id="accessBox" hidden><summary>Administradores de la empresa</summary><p>El administrador corporativo primero crea y confirma su cuenta en el <a href="./empresas.html" target="_blank" rel="noopener">Portal de empresas</a>. Después vincula su correo aquí y activa el acceso. Una cuenta vinculada queda suspendida inicialmente.</p><form id="link"><div class="grid"><label>Correo confirmado<input name="correo" type="email" required></label></div><button>Vincular cuenta</button></form><div id="accesses" class="scroll"></div></details>
 <details id="ridesBox" hidden open><summary>Consumos</summary><form id="ridesForm"><div class="grid"><label>Desde<input name="desde" type="date" required></label><label>Hasta<input name="hasta" type="date" required></label></div><button>Consultar</button><button type="button" class="alt" id="download" disabled>Descargar CSV</button><button type="button" class="alt" id="print" disabled>Imprimir / PDF</button></form><p id="rideCount" class="muted"></p><div id="rides" class="scroll"></div></details>
-<details id="passBox" hidden><summary>Pasajeros autorizados</summary><form id="pass"><input type="hidden" name="id"><div class="grid"><label>Nombre<input name="nombre" required maxlength="120"></label><label>Teléfono internacional<input name="telefono" type="tel" placeholder="+593991234567" required></label><label>Estado<select name="activo"><option value="true">Activo</option><option value="false">Inactivo</option></select></label></div><button>Guardar pasajero</button><button type="reset" class="alt">Limpiar</button></form><div id="passengers" class="scroll"></div></details>
+<details id="passBox" hidden><summary>Pasajeros autorizados</summary><form id="pass"><input type="hidden" name="id"><div class="grid"><label>Nombre<input name="nombre" required maxlength="120"></label><label>Teléfono internacional<input name="telefono" type="tel" placeholder="+593991234567" required></label><label>Estado<select name="activo"><option value="true">Activo</option><option value="false">Inactivo</option></select></label></div><button id="passSave" type="submit">Guardar pasajero</button><button type="reset" class="alt">Limpiar</button><p id="passStatus" class="form-note" role="status" aria-live="polite" aria-atomic="true"></p></form><div id="passengers" class="scroll"></div></details>
 </div></div></main>
 <script>
 (() => {
@@ -107,7 +108,7 @@ async function refresh(){
  }
 }
 async function loadAccess(token){const entries=await rpc('accesos');if(token!==serial)return;table('accesses',['Correo','Estado','Acción'],entries.map(a=>[a.correo,a.activo?'Activo':'Suspendido',action(a.activo?'Suspender':'Activar',async()=>{await rpc('activar',{usuario:a.id,activo:!a.activo});await loadAccess(serial);status('Acceso actualizado.')})]));}
-async function loadPassengers(token){const ps=await rpc('pasajeros');if(token!==serial)return;table('passengers',['Nombre','Teléfono','Estado',...(!review?['Acción']:[])],ps.map(p=>[p.nombre,p.telefono,p.activo?'Activo':'Inactivo',...(!review?[action('Editar',async()=>{fillForm('pass',{...p,activo:String(p.activo)});$('pass').elements.nombre.focus()})]:[])]));}
+async function loadPassengers(token){const ps=await rpc('pasajeros');if(token!==serial)return;table('passengers',['Nombre','Teléfono','Estado',...(!review?['Acción']:[])],ps.map(p=>[p.nombre,p.telefono,p.activo?'Activo':'Inactivo',...(!review?[action('Editar',async()=>{fillForm('pass',{...p,activo:String(p.activo)});passengerNote('');$('pass').elements.nombre.focus()})]:[])]));}
 const rideHeaders=['N.º servicio','Fecha','Pasajero','Origen','Destino','Estado','Valor'];
 const rawRide=x=>[x.numero,hora(x.fecha),x.pasajero,x.origen,x.destino,x.estado,x.valor];
 async function loadRides(d,token=serial){
@@ -147,7 +148,32 @@ onForm('reset',async(d,f)=>{if(d.clave!==d.confirma)throw new Error('Las contras
 $('logout').onclick=()=>run($('logout'),async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;++serial;selected='';clearWorkspace();show('dashboard',false);authScreen('login')});
 for(const [id,cmd,done] of [['credit','cupo','Cupo y plazo guardados.'],['surcharge','recargo_admin','Porcentaje guardado para esta empresa.'],['invoice','factura','Factura registrada.'],['payment','pago','Pago registrado.']])onForm(id,async(d,f)=>{await rpc(cmd,d);f.reset();await refresh();status(done)});
 onForm('link',async(d,f)=>{await rpc('vincular',d);f.reset();await loadAccess(serial);status('Cuenta vinculada. Puedes activarla cuando corresponda.')});
-onForm('pass',async(d,f)=>{await rpc('guardar_pasajero',d);f.reset();await loadPassengers(serial);status('Pasajero guardado.')});
+const passengerForm=$('pass');
+function passengerNote(s,error=false){const p=$('passStatus');p.textContent=s;p.classList.toggle('error',error)}
+passengerForm.addEventListener('invalid',e=>{
+ const msg=e.target.name==='telefono'?'Escribe el teléfono en formato internacional, empezando con +.':'Completa el nombre del pasajero.';
+ passengerNote(msg,true);
+},true);
+passengerForm.addEventListener('reset',()=>passengerNote(''));
+passengerForm.onsubmit=async e=>{
+ e.preventDefault();if(review)return;
+ const f=e.currentTarget,b=$('passSave'),token=serial;if(b.disabled)return;
+ const d=Object.fromEntries(new FormData(f));
+ d.nombre=d.nombre.trim();d.telefono=d.telefono.replace(/[\s().-]/g,'');
+ if(!d.nombre){passengerNote('Escribe el nombre del pasajero.',true);f.elements.nombre.focus();return;}
+ if(!/^\+[1-9]\d{7,14}$/.test(d.telefono)){passengerNote('Usa el formato internacional, por ejemplo +593991234567.',true);f.elements.telefono.focus();return;}
+ b.disabled=true;passengerNote('Guardando pasajero…');
+ try{
+  const result=await rpc('guardar_pasajero',d);
+  if(!result?.ok||!result.id)throw new Error('No se pudo confirmar el guardado. Revisa la lista antes de volver a intentar.');
+  if(token!==serial)return;
+  f.reset();
+  passengerNote('Pasajero guardado.');
+  try{await loadPassengers(token)}catch{if(token===serial)passengerNote('Pasajero guardado. Recarga para actualizar la lista.')}
+ }catch(error){
+  if(token===serial)passengerNote(['P0001','42501'].includes(error.code)?error.message:'No se pudo confirmar el guardado. Revisa la lista antes de volver a intentar.',true);
+ }finally{b.disabled=false;}
+};
 onForm('ridesForm',d=>loadRides(d));
 $('authTitle').textContent=review?'Acceso a la vista de revisión':internal?'Acceso a Cartera':'Portal de empresas';
 sb.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY'){resetting=true;show('dashboard',false);authScreen('reset');status('')}if(event==='SIGNED_OUT'&&!resetting){++serial;clearWorkspace();show('dashboard',false);authScreen('login')}});
