@@ -11,7 +11,7 @@
 <details id="signupBox" hidden><summary>Crear cuenta corporativa</summary><p class="muted">La cuenta debe confirmar su correo y ser habilitada por Movitour. Registrarse no da acceso a los datos de ninguna empresa.</p>
 <form id="signup"><label>Correo corporativo<input name="correo" type="email" autocomplete="email" required></label><label>Contraseña<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label><button>Crear cuenta</button></form></details>
 </section>
-<div id="dashboard" hidden><section class="flex"><div><h1 id="title"></h1><div class="muted" id="email"></div></div><button id="logout" type="button" class="alt">Cerrar sesión</button></section>
+<div id="dashboard" hidden><section class="flex"><div><h1 id="title"></h1><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><button id="logout" type="button" class="alt">Cerrar sesión</button></section>
 <section id="selectBox" hidden><label>Empresa <select id="company"><option value="">Selecciona una empresa</option></select></label></section>
 <div id="workspace" hidden>
 <section><h2 id="companyTitle"></h2><div class="grid cards" id="cards"></div><p class="muted">El crédito disponible se calcula sobre facturas registradas pendientes de pago. No incluye servicios que todavía no se han facturado.</p></section>
@@ -31,8 +31,8 @@
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.76.1/+esm';
 const sb=createClient('https://proqjyarbrwqfzoottng.supabase.co','sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61');
-const $=id=>document.getElementById(id),internal=new URL(location.href).searchParams.get('modo')==='cartera';
-const portalURL=location.origin+location.pathname+(internal?'?modo=cartera':'');
+const $=id=>document.getElementById(id),internal=new URL(location.href).searchParams.get('modo')==='cartera', review=new URL(location.href).searchParams.get('modo')==='revision', staffView=internal||review;
+const portalURL=location.origin+location.pathname+(internal?'?modo=cartera':review?'?modo=revision':'');
 const usd=new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'});
 const currency=v=>v==null?'Sin configurar':usd.format(v);
 const fecha=v=>v?new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(v+'T00:00:00Z')):'—';
@@ -49,13 +49,13 @@ function table(target,headers,rows,empty='No hay registros.') {
  t.append(body);$(target).replaceChildren(rows.length?t:node('p',empty,'muted'));
 }
 async function rpc(accion,datos={}){
- const {data,error}=await sb.rpc('movitour_cartera',{accion,datos:{...datos,modo:internal?'interno':'portal',...(internal&&selected?{empresa:selected}:{})}});
+ const {data,error}=await sb.rpc('movitour_cartera',{accion,datos:{...datos,modo:review?'revision':internal?'interno':'portal',...(staffView&&selected?{empresa:selected}:{})}});
  if(error)throw error;return data;
 }
 async function run(btn,job){if(btn)btn.disabled=true;status('');try{await job()}catch(e){status(e.message||'No se pudo completar la operación.',true)}finally{if(btn)btn.disabled=false}}
 function onForm(id,fn){$(id).onsubmit=e=>{e.preventDefault();const f=e.currentTarget;void run(e.submitter,()=>fn(Object.fromEntries(new FormData(f)),f));}}
 function fillForm(id,d){const f=$(id);for(const [key,val] of Object.entries(d)){const x=f.elements.namedItem(key);if(x)x.value=val??''}}
-function authScreen(which){show('login',which==='login');show('signupBox',which==='login'&&!internal);show('recovery',which==='recovery');show('reset',which==='reset');show('auth',true)}
+function authScreen(which){show('login',which==='login');show('signupBox',which==='login'&&!staffView);show('recovery',which==='recovery');show('reset',which==='reset');show('auth',true)}
 function clearWorkspace(){show('workspace',false);show('paymentBox',false);for(const id of ['cards','invoices','accesses','rides','passengers'])$(id).replaceChildren();rides=[];$('rideCount').textContent='';$('download').disabled=$('print').disabled=true;}
 function updateSurchargeQuote(){
  const input=$('surchargeBase'),value=input.value;
@@ -65,8 +65,9 @@ function updateSurchargeQuote(){
  $('surchargeQuote').textContent='Servicios: '+currency(cent/100)+' · Gastos administrativos ('+feeRate+'%): '+currency(fee/100)+' · Total estimado sin impuestos: '+currency((cent+fee)/100);
 }
 $('surchargeBase').oninput=updateSurchargeQuote;
+function syncModeLink(){const l=$('modeLink');l.textContent=review?'Ir a Cartera (administración)':'Revisar vista del cliente';l.href='./empresas.html?modo='+(review?'cartera':'revision')+(selected?'&empresa='+encodeURIComponent(selected):'');}
 async function refresh(){
- const token=++serial;clearWorkspace();
+ syncModeLink(); const token=++serial;clearWorkspace();
  const s=await rpc('resumen');if(token!==serial)return;
  today=s.hoy;
  $('companyTitle').textContent=s.nombre;
@@ -81,7 +82,7 @@ async function refresh(){
   return [f.numero,fecha(f.fecha),fecha(f.fecha_vencimiento),currency(f.valor),f.gastos_admin_valor==null?'—':currency(f.gastos_admin_valor),currency(f.pendiente),badge,ph,...(internal?[Number(f.pendiente)>0?action('Registrar pago',async()=>{fillForm('payment',{factura:f.id,fecha:today,valor:Number(f.pendiente).toFixed(2),referencia:''});$('payment').elements.valor.max=f.pendiente;$('payTitle').textContent='Pago de '+(f.numero||'factura');show('paymentBox',true);$('paymentBox').scrollIntoView({block:'nearest'})}):'—']:[])];
  }));
  for(const id of ['creditBox','surchargeBox','invoiceBox'])show(id,internal);
- show('accessBox',s.puede_gestionar_accesos);show('ridesBox',!internal);show('passBox',!internal);show('workspace',true);
+ show('accessBox',s.puede_gestionar_accesos);show('ridesBox',!internal);show('passBox',!internal);show('pass',!review);show('workspace',true);
  if(s.puede_gestionar_accesos)await loadAccess(token);
  if(!internal){
   if(!$('ridesForm').elements.desde.value)fillForm('ridesForm',{desde:today.slice(0,8)+'01',hasta:today});
@@ -89,7 +90,7 @@ async function refresh(){
  }
 }
 async function loadAccess(token){const entries=await rpc('accesos');if(token!==serial)return;table('accesses',['Correo','Estado','Acción'],entries.map(a=>[a.correo,a.activo?'Activo':'Suspendido',action(a.activo?'Suspender':'Activar',async()=>{await rpc('activar',{usuario:a.id,activo:!a.activo});await loadAccess(serial);status('Acceso actualizado.')})]));}
-async function loadPassengers(token){const ps=await rpc('pasajeros');if(token!==serial)return;table('passengers',['Nombre','Teléfono','Estado','Acción'],ps.map(p=>[p.nombre,p.telefono,p.activo?'Activo':'Inactivo',action('Editar',async()=>{fillForm('pass',{...p,activo:String(p.activo)});$('pass').elements.nombre.focus()})]));}
+async function loadPassengers(token){const ps=await rpc('pasajeros');if(token!==serial)return;table('passengers',['Nombre','Teléfono','Estado',...(!review?['Acción']:[])],ps.map(p=>[p.nombre,p.telefono,p.activo?'Activo':'Inactivo',...(!review?[action('Editar',async()=>{fillForm('pass',{...p,activo:String(p.activo)});$('pass').elements.nombre.focus()})]:[])]));}
 const rideHeaders=['N.º servicio','Fecha','Pasajero','Origen','Destino','Estado','Valor'];
 const rawRide=x=>[x.numero,hora(x.fecha),x.pasajero,x.origen,x.destino,x.estado,x.valor];
 async function loadRides(d,token=serial){
@@ -105,16 +106,19 @@ $('download').onclick=()=>{
 };
 $('print').onclick=()=>window.print();
 $('cancelPay').onclick=()=>show('paymentBox',false);
-$('company').onchange=()=>{selected=$('company').value;++serial;clearWorkspace();$('invoice').reset();$('surcharge').reset();$('surchargeBase').value='';$('surchargeQuote').textContent='';$('payment').reset();$('link').reset();status('');if(selected)void run(null,refresh)};
+$('company').onchange=()=>{selected=$('company').value;++serial;clearWorkspace();$('invoice').reset();$('surcharge').reset();$('surchargeBase').value='';$('surchargeQuote').textContent='';$('payment').reset();$('link').reset();status('');syncModeLink();if(selected)void run(null,refresh)};
 async function start(user){
- ++serial;clearWorkspace();show('auth',false);show('dashboard',true);show('selectBox',internal);
- $('email').textContent=user.email||'';$('title').textContent=internal?'Cartera y crédito':'Portal de empresas';
- if(internal){
+ const {data:perfil}=await sb.from('perfiles').select('rol,activo').eq('id',user.id).maybeSingle();
+ if(!staffView&&perfil?.activo&&perfil.rol==='administrador'){location.replace('./empresas.html?modo=revision');return}
+ ++serial;clearWorkspace();show('auth',false);show('dashboard',true);show('selectBox',staffView);
+ $('email').textContent=user.email||'';$('title').textContent=review?'Revisión del portal de empresas':internal?'Cartera y crédito':'Portal de empresas';
+ show('verifyNote',review);show('modeLink',staffView&&perfil?.activo&&perfil.rol==='administrador');
+ if(staffView){
   const previous=selected,cs=await rpc('empresas');
   $('company').replaceChildren(new Option('Selecciona una empresa',''),...cs.map(c=>new Option(c.nombre,c.id)));
   const requested=previous||new URL(location.href).searchParams.get('empresa')||'';
   $('company').value=cs.some(c=>c.id===requested)?requested:'';selected=$('company').value;
-  if(selected)await refresh();
+  if(selected)await refresh();else syncModeLink();
  }else await refresh();
 }
 onForm('login',async(d,f)=>{const {data,error}=await sb.auth.signInWithPassword({email:d.correo.trim(),password:d.clave});if(error)throw new Error('No pudimos iniciar sesión. Verifica el correo y la contraseña.');f.reset();await start(data.user)});
@@ -128,7 +132,7 @@ for(const [id,cmd,done] of [['credit','cupo','Cupo y plazo guardados.'],['surcha
 onForm('link',async(d,f)=>{await rpc('vincular',d);f.reset();await loadAccess(serial);status('Cuenta vinculada. Puedes activarla cuando corresponda.')});
 onForm('pass',async(d,f)=>{await rpc('guardar_pasajero',d);f.reset();await loadPassengers(serial);status('Pasajero guardado.')});
 onForm('ridesForm',d=>loadRides(d));
-$('authTitle').textContent=internal?'Acceso a Cartera':'Portal de empresas';
+$('authTitle').textContent=review?'Acceso a la vista de revisión':internal?'Acceso a Cartera':'Portal de empresas';
 sb.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY'){resetting=true;show('dashboard',false);authScreen('reset');status('')}if(event==='SIGNED_OUT'&&!resetting){++serial;clearWorkspace();show('dashboard',false);authScreen('login')}});
 void run(null,async()=>{const {data}=await sb.auth.getSession();if(resetting)return;if(data.session){const {data:u}=await sb.auth.getUser();if(u.user)return start(u.user);}authScreen('login')});
 </script></body></html>

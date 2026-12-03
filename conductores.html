@@ -12,7 +12,7 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;c
 <details id="signupBox" hidden><summary>Crear cuenta de conductor</summary><p class="muted">La cuenta debe confirmar su correo y ser habilitada por Movitour. Registrarse no da acceso a los datos de ningún conductor.</p>
 <form id="signup"><label>Correo personal<input name="correo" type="email" autocomplete="email" required></label><label>Contraseña<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label><button>Crear cuenta</button></form></details>
 </section>
-<div id="dashboard" hidden><section class="flex dashboard-head"><div><h1 id="title"></h1><div class="muted" id="email"></div></div><button id="logout" type="button" class="alt">Cerrar sesión</button></section>
+<div id="dashboard" hidden><section class="flex dashboard-head"><div><h1 id="title"></h1><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><button id="logout" type="button" class="alt">Cerrar sesión</button></section>
 <section id="selectBox" class="selection" hidden><label>Conductor<select id="driver"><option value="">Selecciona un conductor</option></select></label></section>
 <div id="workspace" hidden><section><div class="flex"><div><h2 id="driverTitle"></h2><p id="profile" class="muted"></p></div><button type="button" id="print" class="alt">Imprimir / PDF</button></div>
 <nav aria-label="Secciones"><a href="#carreras">Mis carreras</a><a href="#vouchers">Mis vouchers</a><a href="#movimientos">Estado de cuenta</a><a id="docsTab" href="#documentos">Mis documentos</a></nav>
@@ -31,8 +31,8 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;c
 <script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.76.1/+esm';
 const sb=createClient('https://proqjyarbrwqfzoottng.supabase.co','sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61');
-const $=s=>document.getElementById(s), params=new URL(location.href).searchParams, internal=params.get('modo')==='liquidaciones';
-const redirect=location.origin+location.pathname+(internal?'?modo=liquidaciones':'');
+const $=s=>document.getElementById(s), params=new URL(location.href).searchParams, internal=params.get('modo')==='liquidaciones', review=new URL(location.href).searchParams.get('modo')==='revision', staffView=internal||review;
+const redirect=location.origin+location.pathname+(internal?'?modo=liquidaciones':review?'?modo=revision':'');
 const money=new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}),cash=n=>n==null?'—':money.format(n);
 const day=s=>s?new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(s.slice(0,10)+'T00:00:00Z')):'—';
 const at=s=>s?new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'}).format(new Date(s)):'—';
@@ -59,10 +59,10 @@ function fieldsRules(){const kind=$('rules').elements.categoria.value;show('rule
 $('rules').elements.categoria.onchange=fieldsRules;
 let selected='',revision=0,resetting=false,today='',movementId='',lastRequest='';
 async function rpc(accion,d={}){
- const {data,error}=await sb.rpc('movitour_conductor',{accion,datos:{...d,modo:internal?'interno':'portal',...(internal&&selected?{conductor:selected}:{})}});
+ const {data,error}=await sb.rpc('movitour_conductor',{accion,datos:{...d,modo:review?'revision':internal?'interno':'portal',...(staffView&&selected?{conductor:selected}:{})}});
  if(error)throw error;return data;
 }
-function authScreen(kind){show('auth',true);show('login',kind==='login');show('signupBox',kind==='login'&&!internal);show('reset',kind==='reset');show('recovery',kind==='recovery')}
+function authScreen(kind){show('auth',true);show('login',kind==='login');show('signupBox',kind==='login'&&!staffView);show('reset',kind==='reset');show('recovery',kind==='recovery')}
 function clear(){show('workspace',false);for(const id of ['cards','rides','vouchersTable','ledger','documents','access'])$(id).replaceChildren();$('warning').textContent=''}
 function card(k,v){const d=el('div',k);d.append(el('span',v));return d}
 const dateState=(v,h)=>!v?'Sin vencimiento':v<h?'Vencido':v===h?'Vence hoy':'Vigente';
@@ -74,8 +74,9 @@ async function loadAccess(rev){
  const a=await rpc('acceso');if(rev!==revision)return;show('link',!a);
  grid('access',['Correo confirmado','Estado','Acción'],a?[[a.correo,a.activo?'Activo':'Suspendido',btn(a.activo?'Suspender':'Activar',async()=>{await rpc('activar',{usuario:a.id,activo:!a.activo});await loadAccess(revision);status('Acceso actualizado.')})]]:[]);
 }
+function syncModeLink(){const l=$('modeLink');l.textContent=review?'Ir a Liquidaciones (administración)':'Revisar vista del conductor';l.href='./conductores.html?modo='+(review?'liquidaciones':'revision')+(selected?'&conductor='+encodeURIComponent(selected):'');}
 async function refresh(d={}){
- const rev=++revision;clear();const s=await rpc('resumen',d);if(rev!==revision)return;
+ syncModeLink(); const rev=++revision;clear();const s=await rpc('resumen',d);if(rev!==revision)return;
  today=s.hoy;fill('interval',{desde:s.desde,hasta:s.hasta});
  $('driverTitle').textContent=s.nombre;
  $('profile').textContent=(categorias[s.categoria]||'Por clasificar')+' · Modalidad de pago: '+(s.modalidad||'sin configurar')+(s.activo?'':' · Conductor inactivo')+(s.licencia_vence?' · Licencia: '+day(s.licencia_vence):'');
@@ -93,12 +94,15 @@ async function refresh(d={}){
  if(s.puede_gestionar_acceso)await loadAccess(rev);
 }
 async function start(u){
- ++revision;clear();show('auth',false);show('dashboard',true);show('selectBox',internal);$('email').textContent=u.email||'';
- $('title').textContent=internal?'Liquidaciones de conductores':'Portal del conductor';
- if(internal){const list=await rpc('conductores');$('driver').replaceChildren(new Option('Selecciona un conductor',''),...list.map(c=>new Option(c.nombre+' · '+(categorias[c.categoria]||'Por clasificar')+(c.activo?'':' · Inactivo'),c.id)));const wanted=selected||params.get('conductor')||'';selected=list.some(c=>c.id===wanted)?wanted:'';$('driver').value=selected;if(selected)await refresh();}
+ const {data:perfil}=await sb.from('perfiles').select('rol,activo').eq('id',u.id).maybeSingle();
+ if(!staffView&&perfil?.activo&&perfil.rol==='administrador'){location.replace('./conductores.html?modo=revision');return}
+ ++revision;clear();show('auth',false);show('dashboard',true);show('selectBox',staffView);$('email').textContent=u.email||'';
+ $('title').textContent=review?'Revisión del portal de conductores':internal?'Liquidaciones de conductores':'Portal del conductor';
+ show('verifyNote',review);show('modeLink',staffView&&perfil?.activo&&perfil.rol==='administrador');
+ if(staffView){const list=await rpc('conductores');$('driver').replaceChildren(new Option('Selecciona un conductor',''),...list.map(c=>new Option(c.nombre+' · '+(categorias[c.categoria]||'Por clasificar')+(c.activo?'':' · Inactivo'),c.id)));const wanted=selected||params.get('conductor')||'';selected=list.some(c=>c.id===wanted)?wanted:'';$('driver').value=selected;if(selected)await refresh();else syncModeLink();}
  else await refresh();
 }
-$('driver').onchange=()=>{selected=$('driver').value;++revision;clear();$('movement').reset();$('link').reset();lastRequest='';if(selected)void run(null,()=>refresh());else status('')};
+$('driver').onchange=()=>{selected=$('driver').value;++revision;clear();$('movement').reset();$('link').reset();lastRequest='';syncModeLink();if(selected)void run(null,()=>refresh());else status('')};
 form('interval',d=>refresh(d));
 form('rules',async(d)=>{await rpc('configurar',d);await refresh(values($('interval')));status('Tipo y condiciones guardados. No se cambiaron cargos históricos.');});
 form('movement',async(d,f)=>{
@@ -114,7 +118,7 @@ $('backLogin').onclick=()=>authScreen('login');
 form('recovery',async(d,f)=>{const {error}=await sb.auth.resetPasswordForEmail(d.correo.trim(),{redirectTo:redirect});if(error)throw error;f.reset();authScreen('login');status('Si el correo corresponde a una cuenta, recibirás un enlace.')});
 form('reset',async(d,f)=>{if(d.clave!==d.confirma)throw new Error('Las contraseñas no coinciden.');const {error}=await sb.auth.updateUser({password:d.clave});if(error)throw error;resetting=false;f.reset();await sb.auth.signOut({scope:'local'});authScreen('login');status('Contraseña guardada.')});
 $('logout').onclick=()=>run($('logout'),async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;++revision;selected='';clear();show('dashboard',false);authScreen('login')});
-$('authTitle').textContent=internal?'Acceso a liquidaciones':'Portal del conductor';
+$('authTitle').textContent=review?'Acceso a la vista de revisión':internal?'Acceso a liquidaciones':'Portal del conductor';
 sb.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY'){resetting=true;show('dashboard',false);authScreen('reset');status('')}if(event==='SIGNED_OUT'&&!resetting){++revision;clear();show('dashboard',false);authScreen('login')}});
 void run(null,async()=>{const {data}=await sb.auth.getSession();if(resetting)return;if(data.session){const {data:u}=await sb.auth.getUser();if(u.user)return start(u.user);}authScreen('login')});
 </script></body></html>
