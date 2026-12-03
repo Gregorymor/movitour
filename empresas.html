@@ -16,7 +16,12 @@
 <div id="workspace" hidden>
 <section><h2 id="companyTitle"></h2><div class="grid cards" id="cards"></div><p class="muted">El crédito disponible se calcula sobre facturas registradas pendientes de pago. No incluye servicios que todavía no se han facturado.</p></section>
 <details id="creditBox" hidden><summary>Control de crédito</summary><form id="credit"><div class="grid"><label>Cupo autorizado (USD)<input name="cupo" type="number" min="0" max="1000000000" step=".01" required></label><label>Plazo de crédito (días)<input name="plazo" type="number" min="0" max="365" required></label></div><button>Guardar cupo y plazo</button></form></details>
-<details id="invoiceBox" hidden><summary>Registrar factura emitida</summary><p class="muted">Registra el número de la factura ya emitida en Security Data. Esta pantalla no emite comprobantes tributarios.</p><form id="invoice"><div class="grid"><label>Número de factura<input name="numero" maxlength="80" required></label><label>Emisión<input name="fecha" type="date" required></label><label>Valor (USD)<input name="valor" type="number" min=".01" max="1000000000" step=".01" required></label><label>Vencimiento (opcional)<input name="vence" type="date"></label></div><button>Registrar factura</button></form></details>
+<details id="surchargeBox" hidden><summary>Gastos administrativos de facturación</summary>
+<p class="muted">El porcentaje general es 10%. Deja la casilla vacía para usarlo, o ingresa el porcentaje acordado con esta empresa. El cambio no altera facturas emitidas.</p>
+<form id="surcharge"><div class="grid"><label>Porcentaje especial (%)<input name="tasa" type="number" min="0" max="100" step=".01" placeholder="10 por defecto"></label></div><button>Guardar porcentaje</button></form>
+<label>Subtotal de servicios para estimar el recargo (USD)<input id="surchargeBase" type="number" min="0" max="1000000000" step=".01" placeholder="Ej. 100.00"></label><p id="surchargeQuote" aria-live="polite" class="muted"></p>
+</details>
+<details id="invoiceBox" hidden><summary>Registrar factura emitida</summary><p class="muted">Registra el total exacto de la factura emitida en Security Data. Si el recargo ya figura en ella, puedes anotarlo como desglose. No se vuelve a sumar ni se emiten comprobantes en esta pantalla.</p><form id="invoice"><div class="grid"><label>Número de factura<input name="numero" maxlength="80" required></label><label>Emisión<input name="fecha" type="date" required></label><label>Total ya emitido (USD)<input name="valor" type="number" min=".01" max="1000000000" step=".01" required></label><label>Recargo ya incluido (USD, opcional)<input name="gastos_admin_valor" type="number" min="0" max="1000000000" step=".01"></label><label>Vencimiento (opcional)<input name="vence" type="date"></label></div><button>Registrar factura</button></form></details>
 <section id="paymentBox" hidden><h2 id="payTitle"></h2><form id="payment"><input name="factura" type="hidden"><div class="grid"><label>Fecha del pago<input name="fecha" type="date" required></label><label>Valor (USD)<input name="valor" type="number" min=".01" step=".01" required></label><label>Referencia (opcional)<input name="referencia" maxlength="240"></label></div><button>Registrar pago</button><button type="button" id="cancelPay" class="alt">Cancelar</button></form></section>
 <details open><summary>Facturas y pagos</summary><div id="invoices" class="scroll"></div></details>
 <details id="accessBox" hidden><summary>Administradores de la empresa</summary><p>El administrador corporativo primero crea y confirma su cuenta en el <a href="./empresas.html" target="_blank" rel="noopener">Portal de empresas</a>. Después vincula su correo aquí y activa el acceso. Una cuenta vinculada queda suspendida inicialmente.</p><form id="link"><div class="grid"><label>Correo confirmado<input name="correo" type="email" required></label></div><button>Vincular cuenta</button></form><div id="accesses" class="scroll"></div></details>
@@ -32,7 +37,7 @@ const usd=new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'});
 const currency=v=>v==null?'Sin configurar':usd.format(v);
 const fecha=v=>v?new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(v+'T00:00:00Z')):'—';
 const hora=v=>v?new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'}).format(new Date(v)):'—';
-let selected='',rides=[],serial=0,resetting=false,today='';
+let selected='',rides=[],serial=0,resetting=false,today='',feeRate=10;
 const show=(id,on)=>{$(id).hidden=!on};
 const status=(s,err=false)=>{$('status').textContent=s||'';$('status').classList.toggle('error',err)};
 const node=(tag,s,cls)=>{const e=document.createElement(tag);if(s!=null)e.textContent=s;if(cls)e.className=cls;return e};
@@ -52,21 +57,30 @@ function onForm(id,fn){$(id).onsubmit=e=>{e.preventDefault();const f=e.currentTa
 function fillForm(id,d){const f=$(id);for(const [key,val] of Object.entries(d)){const x=f.elements.namedItem(key);if(x)x.value=val??''}}
 function authScreen(which){show('login',which==='login');show('signupBox',which==='login'&&!internal);show('recovery',which==='recovery');show('reset',which==='reset');show('auth',true)}
 function clearWorkspace(){show('workspace',false);show('paymentBox',false);for(const id of ['cards','invoices','accesses','rides','passengers'])$(id).replaceChildren();rides=[];$('rideCount').textContent='';$('download').disabled=$('print').disabled=true;}
+function updateSurchargeQuote(){
+ const input=$('surchargeBase'),value=input.value;
+ if(!value||!input.validity.valid){$('surchargeQuote').textContent='';return;}
+ const cent=Math.round(Number(value)*100),basis=Math.round(feeRate*100);
+ const fee=Number((BigInt(cent)*BigInt(basis)+5000n)/10000n);
+ $('surchargeQuote').textContent='Servicios: '+currency(cent/100)+' · Gastos administrativos ('+feeRate+'%): '+currency(fee/100)+' · Total estimado sin impuestos: '+currency((cent+fee)/100);
+}
+$('surchargeBase').oninput=updateSurchargeQuote;
 async function refresh(){
  const token=++serial;clearWorkspace();
  const s=await rpc('resumen');if(token!==serial)return;
  today=s.hoy;
  $('companyTitle').textContent=s.nombre;
- const summary=[['Cupo autorizado',currency(s.cupo)],['Plazo',s.plazo==null?'Sin configurar':s.plazo+' días'],['Saldo pendiente',currency(s.saldo)],['Crédito disponible',currency(s.disponible)]];
+ feeRate=Number(s.recargo_admin_pct??10);
+ const summary=[['Gastos administrativos vigentes',feeRate+'%'],['Cupo autorizado',currency(s.cupo)],['Plazo',s.plazo==null?'Sin configurar':s.plazo+' días'],['Saldo pendiente',currency(s.saldo)],['Crédito disponible',currency(s.disponible)]];
  if(Number(s.exceso)>0)summary.push(['Exceso de cupo',currency(s.exceso)]);
  $('cards').replaceChildren(...summary.map(([k,v])=>{const c=node('div',k);c.append(node('span',v));return c}));
- if(internal){fillForm('credit',{cupo:s.cupo,plazo:s.plazo});$('invoice').elements.fecha.value||=today;}
- table('invoices',['Factura','Emisión','Vencimiento','Valor','Saldo','Estado','Pagos',...(internal?['Acción']:[])],s.facturas.map(f=>{
+ if(internal){fillForm('credit',{cupo:s.cupo,plazo:s.plazo});fillForm('surcharge',{tasa:s.recargo_admin_personalizado?feeRate:''});$('invoice').elements.fecha.value||=today;updateSurchargeQuote();}
+ table('invoices',['Factura','Emisión','Vencimiento','Total emitido','Recargo incluido','Saldo','Estado','Pagos',...(internal?['Acción']:[])],s.facturas.map(f=>{
   const badge=node('span',f.estado+(f.mora?' · '+f.mora+' días':''),'status '+(f.mora?'overdue':''));
   let ph='—';if(f.pagos.length){ph=node('details',null,'inner');ph.append(node('summary',f.pagos.length+' pago(s)'));for(const p of f.pagos)ph.append(node('div',fecha(p.fecha)+' · '+currency(p.valor)+(p.referencia?' · '+p.referencia:'')))}
-  return [f.numero,fecha(f.fecha),fecha(f.fecha_vencimiento),currency(f.valor),currency(f.pendiente),badge,ph,...(internal?[Number(f.pendiente)>0?action('Registrar pago',async()=>{fillForm('payment',{factura:f.id,fecha:today,valor:Number(f.pendiente).toFixed(2),referencia:''});$('payment').elements.valor.max=f.pendiente;$('payTitle').textContent='Pago de '+(f.numero||'factura');show('paymentBox',true);$('paymentBox').scrollIntoView({block:'nearest'})}):'—']:[])];
+  return [f.numero,fecha(f.fecha),fecha(f.fecha_vencimiento),currency(f.valor),f.gastos_admin_valor==null?'—':currency(f.gastos_admin_valor),currency(f.pendiente),badge,ph,...(internal?[Number(f.pendiente)>0?action('Registrar pago',async()=>{fillForm('payment',{factura:f.id,fecha:today,valor:Number(f.pendiente).toFixed(2),referencia:''});$('payment').elements.valor.max=f.pendiente;$('payTitle').textContent='Pago de '+(f.numero||'factura');show('paymentBox',true);$('paymentBox').scrollIntoView({block:'nearest'})}):'—']:[])];
  }));
- for(const id of ['creditBox','invoiceBox'])show(id,internal);
+ for(const id of ['creditBox','surchargeBox','invoiceBox'])show(id,internal);
  show('accessBox',s.puede_gestionar_accesos);show('ridesBox',!internal);show('passBox',!internal);show('workspace',true);
  if(s.puede_gestionar_accesos)await loadAccess(token);
  if(!internal){
@@ -91,7 +105,7 @@ $('download').onclick=()=>{
 };
 $('print').onclick=()=>window.print();
 $('cancelPay').onclick=()=>show('paymentBox',false);
-$('company').onchange=()=>{selected=$('company').value;++serial;clearWorkspace();$('invoice').reset();$('payment').reset();$('link').reset();status('');if(selected)void run(null,refresh)};
+$('company').onchange=()=>{selected=$('company').value;++serial;clearWorkspace();$('invoice').reset();$('surcharge').reset();$('surchargeBase').value='';$('surchargeQuote').textContent='';$('payment').reset();$('link').reset();status('');if(selected)void run(null,refresh)};
 async function start(user){
  ++serial;clearWorkspace();show('auth',false);show('dashboard',true);show('selectBox',internal);
  $('email').textContent=user.email||'';$('title').textContent=internal?'Cartera y crédito':'Portal de empresas';
@@ -110,7 +124,7 @@ $('backLogin').onclick=()=>authScreen('login');
 onForm('recovery',async(d,f)=>{const {error}=await sb.auth.resetPasswordForEmail(d.correo.trim(),{redirectTo:portalURL});if(error)throw error;f.reset();authScreen('login');status('Si el correo corresponde a una cuenta, recibirás el enlace.')});
 onForm('reset',async(d,f)=>{if(d.clave!==d.confirma)throw new Error('Las contraseñas no coinciden.');const {error}=await sb.auth.updateUser({password:d.clave});if(error)throw error;resetting=false;f.reset();await sb.auth.signOut({scope:'local'});authScreen('login');status('Contraseña guardada. Ya puedes ingresar.')});
 $('logout').onclick=()=>run($('logout'),async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;++serial;selected='';clearWorkspace();show('dashboard',false);authScreen('login')});
-for(const [id,cmd,done] of [['credit','cupo','Cupo y plazo guardados.'],['invoice','factura','Factura registrada.'],['payment','pago','Pago registrado.']])onForm(id,async(d,f)=>{await rpc(cmd,d);f.reset();await refresh();status(done)});
+for(const [id,cmd,done] of [['credit','cupo','Cupo y plazo guardados.'],['surcharge','recargo_admin','Porcentaje guardado para esta empresa.'],['invoice','factura','Factura registrada.'],['payment','pago','Pago registrado.']])onForm(id,async(d,f)=>{await rpc(cmd,d);f.reset();await refresh();status(done)});
 onForm('link',async(d,f)=>{await rpc('vincular',d);f.reset();await loadAccess(serial);status('Cuenta vinculada. Puedes activarla cuando corresponda.')});
 onForm('pass',async(d,f)=>{await rpc('guardar_pasajero',d);f.reset();await loadPassengers(serial);status('Pasajero guardado.')});
 onForm('ridesForm',d=>loadRides(d));
