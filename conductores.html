@@ -112,7 +112,8 @@ async function refresh(d={}){
  if(s.puede_gestionar_acceso)await loadAccess(rev);
 }
 async function start(u){
- const {data:perfil}=await sb.from('perfiles').select('rol,activo').eq('id',u.id).maybeSingle();
+ const {data:perfil,error:perfilError}=await sb.from('perfiles').select('rol,activo').eq('id',u.id).maybeSingle();
+ if(staffView&&(perfilError||!perfil?.activo||perfil.rol!=='administrador')){++revision;clear();show('dashboard',false);location.replace('./conductores.html');return;}
  if(!staffView&&perfil?.activo&&perfil.rol==='administrador'){location.replace('./conductores.html?modo=revision');return}
  ++revision;clear();show('auth',false);show('dashboard',true);show('changePassword',!staffView);show('changePasswordBox',false);show('selectBox',staffView);$('email').textContent=u.email||'';
  $('title').textContent=review?'Revisión del portal de conductores':internal?'Liquidaciones de conductores':'Portal del conductor';
