@@ -24,34 +24,35 @@ private data class OperationRow(
 )
 
 class DispatchRideRepository(private val client: SupabaseClient) {
+    private val acceptance = AcceptRideService(client)
+
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         return client.from("operaciones").select {
             filter { eq("conductor_id", driverId) }
             order("fecha_servicio", Order.ASCENDING)
-        }.decodeList<OperationRow>().map { row ->
+        }.decodeList<OperationRow>().mapNotNull { row ->
+            val status = when (row.estado) {
+                "asignada" -> RideStatus.PENDING
+                "aceptada" -> RideStatus.ACCEPTED
+                "en_curso" -> RideStatus.BOARDED
+                "finalizada" -> RideStatus.COMPLETED
+                "cancelada" -> RideStatus.REJECTED
+                else -> return@mapNotNull null
+            }
             AssignedRide(
                 id = row.id,
                 origin = row.origen,
                 destination = row.destino,
                 requestedTime = row.fechaServicio,
                 driverFare = row.valorConductor?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
-                status = when (row.estado.lowercase()) {
-                    "aceptada", "aceptado" -> RideStatus.ACCEPTED
-                    "abordada", "abordado" -> RideStatus.BOARDED
-                    "terminada", "terminado", "finalizada" -> RideStatus.COMPLETED
-                    "rechazada", "rechazado" -> RideStatus.REJECTED
-                    else -> RideStatus.PENDING
-                }
+                status = status
             )
         }
     }
 
-    /**
-     * State transitions MUST be implemented as an authenticated server-side RPC
-     * with ownership, suspension and previous-state checks in one transaction.
-     * Do not issue an unrestricted client-side UPDATE to operaciones.
-     */
-    suspend fun acceptRide(rideId: String): Nothing =
-        error("Pendiente: RPC segura de aceptación para operación $rideId")
+    suspend fun acceptRide(rideId: String) {
+        acceptance.accept(rideId).getOrThrow()
+    }
 }
+
