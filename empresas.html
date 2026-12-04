@@ -17,7 +17,7 @@
 <section id="selectBox" hidden><label>Empresa <select id="company"><option value="">Selecciona una empresa</option></select></label></section>
 <div id="workspace" hidden>
 <section><h2 id="companyTitle"></h2><div class="grid cards" id="cards"></div><p class="muted">El crédito disponible se calcula sobre facturas registradas pendientes de pago. No incluye servicios que todavía no se han facturado.</p></section>
-<details id="accessBox" hidden><summary>Administradores de la empresa</summary><p>El administrador corporativo primero crea y confirma su cuenta en el <a href="./empresas.html" target="_blank" rel="noopener">Portal de empresas</a>. Después vincula su correo aquí y activa el acceso. Una cuenta vinculada queda suspendida inicialmente.</p><form id="link"><div class="grid"><label>Correo confirmado<input name="correo" type="email" required></label></div><button>Vincular cuenta</button></form><div id="accesses" class="scroll"></div></details>
+<details id="accessBox" hidden><summary>Administradores de la empresa</summary><p>El administrador corporativo primero crea y confirma su cuenta en el <a href="./empresas.html" target="_blank" rel="noopener">Portal de empresas</a>. Después vincula su correo aquí y activa el acceso. Una cuenta vinculada queda suspendida inicialmente.</p><form id="link"><div class="grid"><label>Correo confirmado<input name="correo" type="email" required></label></div><button id="linkSave" type="submit">Vincular cuenta</button><p id="linkStatus" class="form-note" role="status" aria-live="polite"></p></form><div id="accesses" class="scroll"></div></details>
 <details id="creditBox" hidden><summary>Control de crédito</summary><form id="credit"><div class="grid"><label>Cupo autorizado (USD)<input name="cupo" type="number" min="0" max="1000000000" step=".01" required></label><label>Plazo de crédito (días)<input name="plazo" type="number" min="0" max="365" required></label></div><button>Guardar cupo y plazo</button></form></details>
 <details id="surchargeBox" hidden><summary>Gastos administrativos de facturación</summary>
 <p class="muted">El porcentaje general es 10%. Deja la casilla vacía para usarlo, o ingresa el porcentaje acordado con esta empresa. El cambio no altera facturas emitidas.</p>
@@ -159,7 +159,21 @@ onForm('reset',async(d,f)=>{if(d.clave!==d.confirma)throw new Error('Las contras
 $('backAdmin').onclick=()=>location.assign('./index.html');
 $('logout').onclick=()=>run($('logout'),async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;++serial;selected='';clearWorkspace();show('dashboard',false);authScreen('login')});
 for(const [id,cmd,done] of [['credit','cupo','Cupo y plazo guardados.'],['surcharge','recargo_admin','Porcentaje guardado para esta empresa.'],['invoice','factura','Factura registrada.'],['payment','pago','Pago registrado.']])onForm(id,async(d,f)=>{await rpc(cmd,d);f.reset();await refresh();status(done)});
-onForm('link',async(d,f)=>{await rpc('vincular',d);f.reset();await loadAccess(serial);status('Cuenta vinculada. Puedes activarla cuando corresponda.')});
+const linkForm=$('link');
+function linkNote(message,error=false){const p=$('linkStatus');p.textContent=message;p.classList.toggle('error',error);}
+linkForm.addEventListener('invalid',()=>linkNote('Ingresa un correo electrónico válido.',true),true);
+linkForm.addEventListener('reset',()=>linkNote(''));
+linkForm.onsubmit=async e=>{
+ e.preventDefault();const b=$('linkSave'),token=serial;if(b.disabled)return;
+ if(!internal||!selected){linkNote('Selecciona una empresa en cartera y crédito.',true);return;}
+ const correo=linkForm.elements.correo.value.trim().toLowerCase();
+ b.disabled=true;linkNote('Verificando y vinculando cuenta…');
+ try{await rpc('vincular',{correo});if(token!==serial)return;
+ linkForm.reset();linkNote('Solicitud de vinculación completada. Revisa el estado de la cuenta y actívala cuando corresponda.');
+ try{await loadAccess(token);}catch(err){if(token===serial)linkNote('La solicitud terminó, pero no se pudo actualizar la lista. Recarga antes de repetir.',true);}
+ }catch(err){if(token===serial)linkNote('No se pudo vincular: '+(err.message||'Error de conexión. Verifica que la cuenta exista y esté confirmada.'),true);}
+ finally{b.disabled=false;}
+};
 const passengerForm=$('pass');
 function passengerNote(s,error=false){const p=$('passStatus');p.textContent=s;p.classList.toggle('error',error)}
 passengerForm.addEventListener('invalid',e=>{
