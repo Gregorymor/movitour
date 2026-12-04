@@ -129,6 +129,8 @@ async function start(user){
  ++serial;show('dashboard',false);clearWorkspace();authScreen('login');
  try{
  const {data:perfil}=await sb.from('perfiles').select('rol,activo').eq('id',user.id).maybeSingle();
+ if(!staffView&&perfil?.activo&&perfil.rol==='administrador'){location.replace('./empresas.html?modo=revision');return;}
+ if(staffView&&(!perfil?.activo||perfil.rol!=='administrador'))throw new Error('Acceso administrativo denegado.');
  show('selectBox',staffView);
  if(staffView){
  const previous=selected,cs=await rpc('empresas');
