@@ -21,6 +21,7 @@ fun MovitourConductoresApp() {
     var correo by remember { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
     var modoDemostracion by remember { mutableStateOf(false) }
+    var aceptadas by remember { mutableStateOf(setOf<String>()) }
     val carreras = remember {
         listOf(
             CarreraVista("DEMO-001", "Oficina corporativa", "Aeropuerto", "Asignada"),
@@ -52,7 +53,7 @@ fun MovitourConductoresApp() {
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Button(onClick = { modoDemostracion = true }) {
+                    Button(onClick = { clave = ""; modoDemostracion = true }) {
                         Text("Ver demostración")
                     }
                 } else {
@@ -64,9 +65,10 @@ fun MovitourConductoresApp() {
                                     Text(carrera.id, style = MaterialTheme.typography.titleMedium)
                                     Text("Origen: ${carrera.origen}")
                                     Text("Destino: ${carrera.destino}")
-                                    Text("Estado: ${carrera.estado}")
-                                    Button(onClick = { /* Pendiente: RPC segura de aceptación */ }, enabled = false) {
-                                        Text("Aceptar carrera — próximamente")
+                                    val aceptada = carrera.id in aceptadas
+                                    Text(if (aceptada) "Estado: Aceptada (demo)" else "Estado: ${carrera.estado}")
+                                    Button(onClick = { aceptadas = aceptadas + carrera.id }, enabled = !aceptada) {
+                                        Text("Aceptar carrera")
                                     }
                                 }
                             }
