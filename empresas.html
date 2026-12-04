@@ -13,7 +13,7 @@
 <details id="signupBox" hidden><summary>Crear cuenta corporativa</summary><p class="muted">La cuenta debe confirmar su correo y ser habilitada por Movitour. Registrarse no da acceso a los datos de ninguna empresa.</p>
 <form id="signup"><label>Correo corporativo<input name="correo" type="email" autocomplete="email" required></label><div><label for="portal-clave-4">Contraseña</label><div class="password-field"><input id="portal-clave-4" name="clave" type="password" autocomplete="new-password" minlength="10" required><button type="button" class="password-toggle" aria-label="Mostrar contraseña" aria-controls="portal-clave-4" aria-pressed="false" title="Mostrar u ocultar contraseña"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div></div><button>Crear cuenta</button></form></details>
 </section>
-<div id="dashboard" hidden><section class="flex"><div><h1 id="title"></h1><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><button id="logout" type="button" class="alt">Cerrar sesión</button></section>
+<div id="dashboard" hidden><section class="flex"><div><h1 id="title"></h1><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="backAdmin" type="button" class="alt" hidden>← Volver al panel de administración</button><button id="logout" type="button" class="alt">Cerrar sesión</button></div></section>
 <section id="selectBox" hidden><label>Empresa <select id="company"><option value="">Selecciona una empresa</option></select></label></section>
 <div id="workspace" hidden>
 <section><h2 id="companyTitle"></h2><div class="grid cards" id="cards"></div><p class="muted">El crédito disponible se calcula sobre facturas registradas pendientes de pago. No incluye servicios que todavía no se han facturado.</p></section>
@@ -141,6 +141,7 @@ async function start(user){
  }else{await refresh();}
  $('email').textContent=user.email||'';$('title').textContent=review?'Revisión del portal de empresas':internal?'Cartera y crédito':'Portal de empresas';
  show('verifyNote',review);show('modeLink',staffView&&perfil?.activo&&perfil.rol==='administrador');
+ show('backAdmin',!!(staffView&&perfil?.activo&&perfil.rol==='administrador'));
  show('auth',false);show('dashboard',true);
  }catch(e){
  ++serial;selected='';clearWorkspace();show('dashboard',false);authScreen('login');
@@ -154,6 +155,7 @@ $('forgot').onclick=()=>{fillForm('recovery',{correo:$('login').elements.correo.
 $('backLogin').onclick=()=>authScreen('login');
 onForm('recovery',async(d,f)=>{const {error}=await sb.auth.resetPasswordForEmail(d.correo.trim(),{redirectTo:portalURL});if(error)throw error;f.reset();authScreen('login');status('Si el correo corresponde a una cuenta, recibirás el enlace.')});
 onForm('reset',async(d,f)=>{if(d.clave!==d.confirma)throw new Error('Las contraseñas no coinciden.');const {error}=await sb.auth.updateUser({password:d.clave});if(error)throw error;resetting=false;f.reset();await sb.auth.signOut({scope:'local'});authScreen('login');status('Contraseña guardada. Ya puedes ingresar.')});
+$('backAdmin').onclick=()=>location.assign('./index.html');
 $('logout').onclick=()=>run($('logout'),async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;++serial;selected='';clearWorkspace();show('dashboard',false);authScreen('login')});
 for(const [id,cmd,done] of [['credit','cupo','Cupo y plazo guardados.'],['surcharge','recargo_admin','Porcentaje guardado para esta empresa.'],['invoice','factura','Factura registrada.'],['payment','pago','Pago registrado.']])onForm(id,async(d,f)=>{await rpc(cmd,d);f.reset();await refresh();status(done)});
 onForm('link',async(d,f)=>{await rpc('vincular',d);f.reset();await loadAccess(serial);status('Cuenta vinculada. Puedes activarla cuando corresponda.')});
