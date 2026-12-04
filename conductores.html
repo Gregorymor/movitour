@@ -135,7 +135,7 @@ form('movement',async(d,f)=>{
  const sig=JSON.stringify([selected,d]);if(sig!==lastRequest){movementId=crypto.randomUUID();lastRequest=sig}
  await rpc('movimiento',{...d,id:movementId});f.reset();lastRequest='';await refresh(values($('interval')));status('Movimiento registrado en el estado de cuenta.');
 });
-form('createAccess',async(d,f)=>{const {data,error}=await sb.functions.invoke('crear-acceso-conductor',{body:{conductor:selected,correo:d.correo.trim()}});if(error)throw error;f.reset();await loadAccess(revision);status(data?.mensaje||'Cuenta creada.');});
+form('createAccess',async(d,f)=>{const {data,error}=await sb.functions.invoke('crear-acceso-conductor',{body:{conductor:selected,correo:d.correo.trim()}});if(error)throw error;f.reset();await loadAccess(revision);status(data?.mensaje||'Cuenta creada.');if(data?.temporal)window.prompt('Contraseña temporal. Entrégala personalmente al conductor y activa su cuenta.',data.temporal);});
 form('link',async(d,f)=>{await rpc('vincular',d);f.reset();await loadAccess(revision);status('Cuenta vinculada. Actívala después de verificar su identidad.')});
 $('print').onclick=()=>window.print();
 form('login',async(d,f)=>{const {data,error}=await sb.auth.signInWithPassword({email:d.correo.trim(),password:d.clave});if(error)throw new Error('No pudimos iniciar sesión. Verifica tu correo y contraseña.');f.reset();await start(data.user)});
