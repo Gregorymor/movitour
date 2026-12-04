@@ -1,7 +1,7 @@
 package com.movitour.driver.data
 
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.Serializable
 
 /**

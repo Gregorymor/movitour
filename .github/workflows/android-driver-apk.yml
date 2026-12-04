@@ -1,0 +1,26 @@
+name: Movitour Android APK
+on:
+  push:
+    branches: [android-apk-prueba]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: gradle -p android-driver :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Movitour-Android-prueba
+          path: android-driver/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
