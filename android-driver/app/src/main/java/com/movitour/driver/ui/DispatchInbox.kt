@@ -6,11 +6,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.movitour.driver.data.DispatchRideRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * Wires the incoming ride screen to the real dispatch read repository.
  * Requires the authenticated driver's ID resolved server-side and RLS in Supabase.
- * Accept/board/complete must wait for an authorized atomic RPC.
  */
 @Composable
 fun DispatchInbox(
@@ -21,6 +22,10 @@ fun DispatchInbox(
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var acceptingRideId by remember { mutableStateOf<String?>(null) }
+    var acceptanceMessage by remember { mutableStateOf<String?>(null) }
+    var acceptanceError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(repository, authenticatedDriverId, refresh) {
@@ -28,6 +33,8 @@ fun DispatchInbox(
         error = null
         try {
             rides = repository.assignedRides(authenticatedDriverId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             error = "No se pudieron consultar las carreras. Verifica tu conexión y permisos."
         } finally {
@@ -38,11 +45,12 @@ fun DispatchInbox(
     Column(modifier = modifier.padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Carreras de despacho", style = MaterialTheme.typography.titleLarge)
-            OutlinedButton(onClick = { refresh++ }, enabled = !loading) { Text("Actualizar") }
+            OutlinedButton(onClick = { refresh++ }, enabled = !loading && acceptingRideId == null) { Text("Actualizar") }
         }
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
-        // Read-only until backend RPC validates driver status and ownership.
+        acceptanceMessage?.let { Text(it) }
+        acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         rides.forEach { ride ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -50,8 +58,44 @@ fun DispatchInbox(
                     Text("Destino: ${ride.destination}")
                     Text("Hora: ${ride.requestedTime}")
                     Text("Tarifa conductor: ${ride.driverFare}")
-                    Text("Estado: ${ride.status}")
-                    Text("Aceptar carrera: pendiente de validación segura en servidor")
+                    val status = when (ride.status) {
+                        RideStatus.PENDING -> "Asignada"
+                        RideStatus.ACCEPTED -> "Aceptada"
+                        RideStatus.BOARDED -> "En curso"
+                        RideStatus.COMPLETED -> "Finalizada"
+                        RideStatus.REJECTED -> "Cancelada"
+                    }
+                    Text("Estado: $status")
+                    if (ride.status == RideStatus.PENDING) {
+                        Button(
+                            enabled = !loading && acceptingRideId == null,
+                            onClick = {
+                                if (acceptingRideId == null) {
+                                    acceptingRideId = ride.id
+                                    acceptanceError = null
+                                    acceptanceMessage = null
+                                    scope.launch {
+                                        try {
+                                            repository.acceptRide(ride.id)
+                                            rides = rides.map {
+                                                if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED)
+                                                else it
+                                            }
+                                            acceptanceMessage = "Carrera aceptada."
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (e: Exception) {
+                                            acceptanceError = "No se pudo confirmar la aceptación. Actualiza el listado para verificar el estado."
+                                        } finally {
+                                            acceptingRideId = null
+                                        }
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(if (acceptingRideId == ride.id) "Confirmando…" else "Aceptar carrera")
+                        }
+                    }
                 }
             }
         }
