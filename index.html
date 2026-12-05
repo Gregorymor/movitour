@@ -146,6 +146,22 @@ async function loadEmpresas(){
  const normalizarBusqueda=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-EC').trim();
  const empresasBusqueda=new Map(es.map(e=>[String(e.id),e.razon_social]));
  const filasPasajeros=[...$('passList').querySelectorAll('[data-pass]')];
+ if(role==='administrador'){
+ const refLink=document.createElement('a');refLink.href='./referidos.html';refLink.textContent='Abrir formulario de referidos (prueba)';refLink.style.display='block';refLink.style.margin='12px 0';$('passList').before(refLink);
+ for(const boton of filasPasajeros){
+ const p=ps[Number(boton.dataset.pass)],group=document.createElement('div');group.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';boton.before(group);group.append(boton);
+ const mensaje=document.createElement('button');mensaje.type='button';mensaje.className='secondary';mensaje.textContent='Enviar mensaje';group.append(mensaje);
+ const invitacion=document.createElement('button');invitacion.type='button';invitacion.className='secondary';invitacion.textContent='Invitación de referidos';group.append(invitacion);
+ const compose=(inv)=>{const d=document.createElement('dialog');d.style.cssText='width:min(92vw,520px);border:1px solid #dfe6ef;border-radius:14px;padding:20px';const h=document.createElement('h3');h.textContent=inv?'Invitación al programa de referidos':'Enviar mensaje';const name=document.createElement('p');name.textContent=p.nombre;const note=document.createElement('p');note.textContent=inv?'Vista previa: los códigos personales todavía no están habilitados. No se puede enviar esta invitación como definitiva.':'Envía promociones únicamente a destinatarios que hayan autorizado recibirlas.';const t=document.createElement('textarea');t.rows=6;t.style.width='100%';t.value=inv?'Te invitamos a conocer el futuro programa de referidos Movitour. Transporte ejecutivo y turismo.':'Hola, '+p.nombre+'. Te saludamos de Movitour. ';d.append(h,name,note,t);
+ const add=(label,fn,disabled=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=disabled;b.style.margin='6px';b.onclick=fn;d.append(b);};
+ let tel=String(p.telefono||'').replace(/[^0-9]/g,'');if(/^09[0-9]{8}$/.test(tel))tel='593'+tel.slice(1);if(/^9[0-9]{8}$/.test(tel))tel='593'+tel;
+ add('WhatsApp',()=>window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(t.value),'_blank','noopener,noreferrer'),inv||!/^5939[0-9]{8}$/.test(tel));
+ add('Correo',()=>{location.href='mailto:'+encodeURIComponent(String(p.correo||'').trim())+'?subject='+encodeURIComponent('Movitour | Información')+'&body='+encodeURIComponent(t.value)},inv||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(p.correo||'').trim()));
+ add('Cerrar',()=>d.close());d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();};
+ mensaje.onclick=()=>compose(false);invitacion.onclick=()=>compose(true);
+ }
+ }
+
  const filtrarPasajeros=()=>{const palabras=normalizarBusqueda($('passSearch').value).split(/\s+/).filter(Boolean),empresa=$('passCompany').value;let visibles=0;for(const boton of filasPasajeros){const p=ps[Number(boton.dataset.pass)];const texto=normalizarBusqueda(p.nombre+' '+(empresasBusqueda.get(String(p.empresa_id))||''));const coincide=(!empresa||String(p.empresa_id)===empresa)&&palabras.every(t=>texto.includes(t));boton.closest('.row').classList.toggle('hide',!coincide);if(coincide)visibles++;}$('passCount').textContent=visibles?visibles+' de '+ps.length+' usuarios registrados':'No se encontraron usuarios.';};
  $('passSearch').addEventListener('input',filtrarPasajeros);$('passCompany').addEventListener('change',filtrarPasajeros);$('passClear').onclick=()=>{$('passSearch').value='';$('passCompany').value='';filtrarPasajeros();};filtrarPasajeros();
  const ef=$('empresaForm'),pf=$('passForm');const actualizarDepartamentos=()=>{const id=pf.elements.empresa_id.value,actual=pf.elements.departamento_id.value,opts=departamentos.filter(d=>d.empresa_id===id);pf.elements.departamento_id.innerHTML='<option value="">Sin departamento</option>'+opts.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.nombre)+'</option>').join('');pf.elements.departamento_id.value=opts.some(d=>d.id===actual)?actual:'';pf.elements.departamento_id.disabled=!opts.length;};pf.elements.empresa_id.addEventListener('change',actualizarDepartamentos);actualizarDepartamentos();prepararTelefonoInternacional(ef.elements.telefono);prepararTelefonoInternacional(pf.elements.telefono);
