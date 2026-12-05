@@ -51,6 +51,8 @@ private fun DriverApp() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<Pair<DispatchRideRepository, String>?>(null) }
+    var logoutAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     Scaffold { padding ->
@@ -61,6 +63,9 @@ private fun DriverApp() {
             val current = session
             if (current != null) {
                 DispatchInbox(current.first, current.second)
+                OutlinedButton(onClick = { confirmLogout = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Cerrar sesión") }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, title = { Text("Cerrar sesión") }, text = { Text("Confirma que deseas salir de tu cuenta.") }, confirmButton = { TextButton(onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { logoutAction?.invoke(); session = null; logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
             } else {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF112A49))) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -109,6 +114,7 @@ private fun DriverApp() {
                                 error = "La cuenta necesita un acceso activo de conductor."
                             } else {
                                 secret = ""
+                                logoutAction = { client.auth.signOut() }
                                 session = DispatchRideRepository(client) to access.driverId
                             }
                         } catch (cancelled: CancellationException) {
