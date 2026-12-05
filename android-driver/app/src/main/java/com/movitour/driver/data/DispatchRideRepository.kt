@@ -4,6 +4,8 @@ import com.movitour.driver.ui.AssignedRide
 import com.movitour.driver.ui.RideStatus
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.*
 import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -22,6 +24,8 @@ private data class OperationRow(
     @SerialName("valor_conductor") val valorConductor: Double? = null,
     val estado: String
 )
+
+data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String)
 
 class DispatchRideRepository(private val client: SupabaseClient) {
     private val acceptance = AcceptRideService(client)
@@ -48,6 +52,19 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 driverFare = row.valorConductor?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
                 status = status
             )
+        }
+    }
+
+    suspend fun portalHistory(): List<PortalRide> {
+        val summary = client.postgrest.rpc("movitour_conductor", buildJsonObject {
+            put("accion", "resumen")
+            put("datos", buildJsonObject { put("modo", "portal") })
+        }).decodeAs<JsonObject>()
+        val rows = summary["carreras"] as? JsonArray ?: error("Historial no disponible")
+        return rows.map { item ->
+            val row = item.jsonObject
+            fun field(key: String) = (row[key] as? JsonPrimitive)?.contentOrNull ?: "—"
+            PortalRide(field("numero"), field("fecha"), field("origen"), field("destino"), field("estado"), field("valor"))
         }
     }
 
