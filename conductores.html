@@ -115,11 +115,12 @@ async function start(u){
  const {data:perfil,error:perfilError}=await sb.from('perfiles').select('rol,activo').eq('id',u.id).maybeSingle();
  if(staffView&&(perfilError||!perfil?.activo||perfil.rol!=='administrador')){++revision;clear();show('dashboard',false);location.replace('./conductores.html');return;}
  if(!staffView&&perfil?.activo&&perfil.rol==='administrador'){location.replace('./conductores.html?modo=revision');return}
- ++revision;clear();show('auth',false);show('dashboard',true);show('changePassword',!staffView);show('changePasswordBox',false);show('selectBox',staffView);$('email').textContent=u.email||'';
+ ++revision;clear();show('dashboard',false);show('changePassword',false);show('changePasswordBox',false);show('auth',false);show('changePasswordBox',false);show('selectBox',staffView);$('email').textContent=u.email||'';
  $('title').textContent=review?'Revisión del portal de conductores':internal?'Liquidaciones de conductores':'Portal del conductor';
  show('verifyNote',review);show('modeLink',staffView&&perfil?.activo&&perfil.rol==='administrador');
  if(staffView){const list=await rpc('conductores');$('driver').replaceChildren(new Option('Selecciona un conductor',''),...list.map(c=>new Option(c.nombre+(c.despacho_suspendido?' · Suspendido':'')+' · '+(categorias[c.categoria]||'Por clasificar')+(c.activo?'':' · Inactivo'),c.id)));const wanted=selected||params.get('conductor')||'';selected=list.some(c=>c.id===wanted)?wanted:'';$('driver').value=selected;if(selected)await refresh();else syncModeLink();}
- else await refresh();
+ else {try{await refresh();}catch(e){++revision;clear();show('dashboard',false);show('changePassword',false);show('changePasswordBox',false);authScreen('login');status('Este portal es exclusivo para conductores autorizados. Verifica tu cuenta o vuelve al panel principal.',true);return;}}
+ show('auth',false);show('dashboard',true);show('changePassword',!staffView);status('');
 }
 $('driver').onchange=()=>{selected=$('driver').value;++revision;clear();$('movement').reset();$('link').reset();$('discipForm').reset();discNote('');lastRequest='';syncModeLink();if(selected)void run(null,()=>refresh());else status('')};
 form('interval',d=>refresh(d));
