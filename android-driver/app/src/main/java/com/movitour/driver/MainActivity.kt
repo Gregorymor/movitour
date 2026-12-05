@@ -83,7 +83,7 @@ private fun DriverApp() {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://moviturs.com/conductores.html"))) }) { Text("Recuperar contraseña / acceso web") }
-                Button(modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFCF27), contentColor = Color(0xFF112A49)), enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty(), onClick = {
+                Button(modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFCF27), contentColor = Color(0xFF112A49), disabledContainerColor = Color(0xFFFFE8A0), disabledContentColor = Color(0xFF48566A)), enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty(), onClick = {
                     busy = true
                     error = null
                     val loginEmail = emailAddress.trim()
@@ -131,7 +131,7 @@ private fun DriverApp() {
                             busy = false
                         }
                     }
-                }) { Text(if (busy) "Ingresando…" else "Ingresar") }
+                }) { Text(if (busy) "Ingresando…" else "Iniciar sesión", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
                     }
                 }
                 Text("Acceso seguro · Alfa 0.1", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
