@@ -55,7 +55,16 @@ private fun DriverApp() {
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    Scaffold { padding ->
+    Scaffold(topBar = {
+        if (session != null) {
+            Surface(color = Color(0xFF112A49), contentColor = Color.White) {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Mi cuenta", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { confirmLogout = true }, enabled = !busy, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFFCF27))) { Text("Cerrar sesión") }
+                }
+            }
+        }
+    }) { padding ->
         Column(
             Modifier.padding(padding).fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -63,7 +72,6 @@ private fun DriverApp() {
             val current = session
             if (current != null) {
                 DispatchInbox(current.first, current.second)
-                OutlinedButton(onClick = { confirmLogout = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Cerrar sesión") }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, title = { Text("Cerrar sesión") }, text = { Text("Confirma que deseas salir de tu cuenta.") }, confirmButton = { TextButton(onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { logoutAction?.invoke(); session = null; logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
             } else {
