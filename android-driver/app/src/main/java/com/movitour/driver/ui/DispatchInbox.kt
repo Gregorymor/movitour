@@ -87,7 +87,11 @@ fun DispatchInbox(
             history.forEach { ride ->
                 val companyCode = ride.number.substringBefore("-").uppercase()
                 val palette = listOf(Color(0xFFEAF2FC), Color(0xFFE8F5ED), Color(0xFFFFF3DE), Color(0xFFF1EAF9), Color(0xFFE6F4F5), Color(0xFFFCEDE8))
-                val tint = palette[(companyCode.hashCode() and Int.MAX_VALUE) % palette.size]
+                val tint = when (companyCode) {
+                    "TRI" -> Color(0xFFEAF2FC)
+                    "VEN" -> Color(0xFFE8F5ED)
+                    else -> palette[(companyCode.hashCode() and Int.MAX_VALUE) % palette.size]
+                }
                 val localDate = try {
                     val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
                     val formatter = java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm", java.util.Locale("es", "EC"))
