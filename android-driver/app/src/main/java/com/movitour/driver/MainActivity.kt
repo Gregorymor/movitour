@@ -18,7 +18,9 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
-import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -26,7 +28,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-private data class DriverAccess(@SerialName("conductor_id") val driverId: String)
+private data class DriverAccess(@SerialName("id") val driverId: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,7 +58,7 @@ private fun DriverApp() {
                 DispatchInbox(current.first, current.second)
             } else {
                 Text("Movitour Conductores", style = MaterialTheme.typography.headlineSmall)
-                Text("Transporte ejecutivo y turismo")
+                Text("Transporte ejecutivo y turismo · V4")
                 OutlinedTextField(emailAddress, { emailAddress = it }, label = { Text("Correo") }, singleLine = true)
                 OutlinedTextField(secret, { secret = it }, label = { Text("Contraseña") }, singleLine = true, visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Ver") } })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -85,14 +87,10 @@ private fun DriverApp() {
                                 password = loginPassword
                             }
                             authenticated = true
-                            val user = checkNotNull(client.auth.currentUserOrNull())
-                            val access = client.from("accesos_conductores")
-                                .select(Columns.list("conductor_id")) {
-                                    filter {
-                                        eq("usuario_id", user.id)
-                                        eq("activo", true)
-                                    }
-                                }.decodeList<DriverAccess>().singleOrNull()
+                            val access = client.postgrest.rpc("movitour_conductor", buildJsonObject {
+                                put("accion", "resumen")
+                                put("datos", buildJsonObject { put("modo", "portal") })
+                            }).decodeAs<DriverAccess>()
                             if (access == null) {
                                 error = "La cuenta necesita un acceso activo de conductor."
                             } else {
