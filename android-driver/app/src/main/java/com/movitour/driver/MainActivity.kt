@@ -79,7 +79,7 @@ private fun DriverApp() {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         com.movitour.driver.ui.MovitourLogo()
                         Text("Transporte ejecutivo y turismo", color = Color.White, textAlign = TextAlign.Center)
-                        Text("OPTIMUSTRANS S. A.", color = Color(0xFFFFCF27), style = MaterialTheme.typography.labelLarge)
+
                     }
                 }
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
