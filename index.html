@@ -166,7 +166,7 @@ async function loadEmpresas(){
  const empresasBusqueda=new Map(es.map(e=>[String(e.id),e.razon_social]));
  const filasPasajeros=[...$('passList').querySelectorAll('[data-pass]')];
  if(role==='administrador'){
- const refLink=document.createElement('a');refLink.href='./referidos.html';refLink.textContent='Abrir formulario de referidos (prueba)';refLink.style.display='block';refLink.style.margin='12px 0';$('passList').before(refLink);
+ const refLink=document.createElement('a');refLink.href='./referidos.html';refLink.textContent='Abrir formulario de referidos (prueba) ↗';refLink.style.cssText='display:inline-flex;align-items:center;justify-content:center;max-width:100%;box-sizing:border-box;margin:16px 0;padding:13px 20px;background:#23467c;color:#fff;border:1px solid #23467c;border-radius:9px;font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 2px 5px #23467c26;';$('passList').before(refLink);
  for(const boton of filasPasajeros){
  const p=ps[Number(boton.dataset.pass)],group=document.createElement('div');group.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';boton.before(group);group.append(boton);
  const mensaje=document.createElement('button');mensaje.type='button';mensaje.className='secondary';mensaje.textContent='Enviar mensaje';group.append(mensaje);
