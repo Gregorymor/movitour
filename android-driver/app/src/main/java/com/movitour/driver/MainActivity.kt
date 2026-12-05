@@ -57,8 +57,9 @@ private fun DriverApp() {
             if (current != null) {
                 DispatchInbox(current.first, current.second)
             } else {
-                Text("Movitour Conductores", style = MaterialTheme.typography.headlineSmall)
-                Text("Transporte ejecutivo y turismo · V4")
+                com.movitour.driver.ui.MovitourLogo()
+                Text("Portal del conductor", style = MaterialTheme.typography.headlineSmall)
+                Text("Transporte ejecutivo y turismo · Alfa 0.1")
                 OutlinedTextField(emailAddress, { emailAddress = it }, label = { Text("Correo") }, singleLine = true)
                 OutlinedTextField(secret, { secret = it }, label = { Text("Contraseña") }, singleLine = true, visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Ver") } })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
