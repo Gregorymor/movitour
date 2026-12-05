@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.movitour.driver.data.DispatchRideRepository
 import kotlinx.coroutines.CancellationException
@@ -42,11 +43,27 @@ fun DispatchInbox(
         }
     }
 
-    Column(modifier = modifier.padding(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Carreras de despacho", style = MaterialTheme.typography.titleLarge)
-            OutlinedButton(onClick = { refresh++ }, enabled = !loading && acceptingRideId == null) { Text("Actualizar") }
+    val navy = Color(0xFF112A49)
+    val yellow = Color(0xFFFFCF27)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = navy), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MOVITOUR", color = yellow, style = MaterialTheme.typography.headlineMedium)
+                Text("Transporte ejecutivo y turismo", color = Color.White)
+                Text("Panel del conductor", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                Text("Sesión iniciada · Alfa 0.1", color = Color.White)
+            }
         }
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F4F9))) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Mis servicios asignados", style = MaterialTheme.typography.titleLarge, color = navy)
+                Text(if (loading) "Consultando servicios…" else if (error != null) "Consulta no disponible" else "${rides.size} servicios en el listado", color = navy)
+                Button(onClick = { refresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
+            }
+        }
+        OutlinedButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://moviturs.com/conductores.html"))) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir portal web del conductor") }
+        Text("Consulta documentos, vouchers y estado de cuenta en el portal web.", style = MaterialTheme.typography.bodySmall)
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         acceptanceMessage?.let { Text(it) }
@@ -99,6 +116,6 @@ fun DispatchInbox(
                 }
             }
         }
-        if (!loading && error == null && rides.isEmpty()) Text("No hay carreras asignadas.")
+        if (!loading && error == null && rides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sin servicios asignados", style = MaterialTheme.typography.titleMedium); Text("Cuando despacho te asigne un servicio, aparecerá aquí al actualizar el listado.") } }
     }
 }
