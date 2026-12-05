@@ -9,6 +9,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.movitour.driver.data.DispatchRideRepository
@@ -33,7 +38,7 @@ private data class DriverAccess(@SerialName("id") val driverId: String)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { DriverApp() } }
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) { DriverApp() } }
     }
 }
 
@@ -50,22 +55,30 @@ private fun DriverApp() {
 
     Scaffold { padding ->
         Column(
-            Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
+            Modifier.padding(padding).fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val current = session
             if (current != null) {
                 DispatchInbox(current.first, current.second)
             } else {
-                com.movitour.driver.ui.MovitourLogo()
-                Text("Portal del conductor", style = MaterialTheme.typography.headlineSmall)
-                Text("Transporte ejecutivo y turismo · Alfa 0.1")
-                OutlinedTextField(emailAddress, { emailAddress = it }, label = { Text("Correo") }, singleLine = true)
-                OutlinedTextField(secret, { secret = it }, label = { Text("Contraseña") }, singleLine = true, visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Ver") } })
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF112A49))) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.movitour.driver.ui.MovitourLogo()
+                        Text("Transporte ejecutivo y turismo", color = Color.White, textAlign = TextAlign.Center)
+                        Text("OPTIMUSTRANS S. A.", color = Color(0xFFFFCF27), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Bienvenido", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF112A49))
+                Text("Ingresa a tu portal de conductor.")
+                OutlinedTextField(emailAddress, { emailAddress = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Contraseña") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Ver") } })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://moviturs.com/conductores.html"))) }) { Text("Recuperar contraseña / acceso web") }
-                Button(enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty(), onClick = {
+                Button(modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFCF27), contentColor = Color(0xFF112A49)), enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty(), onClick = {
                     busy = true
                     error = null
                     val loginEmail = emailAddress.trim()
@@ -113,6 +126,9 @@ private fun DriverApp() {
                         }
                     }
                 }) { Text(if (busy) "Ingresando…" else "Ingresar") }
+                    }
+                }
+                Text("Acceso seguro · Alfa 0.1", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
             }
         }
     }
