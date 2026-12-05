@@ -1,1 +1,18 @@
-{"id":"/despacho.html","name":"Movitour Despacho","short_name":"Movitour","start_url":"/despacho.html","scope":"/","display":"standalone","background_color":"#f3f6fa","theme_color":"#112a49","icons":[{"src":"/despacho-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+  "id": "/despacho.html",
+  "name": "Movitour Despacho",
+  "short_name": "Movitour Despacho",
+  "start_url": "/despacho.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f6fa",
+  "theme_color": "#112a49",
+  "icons": [
+    {
+      "src": "/movitour-driver-icon.svg?v=3",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
