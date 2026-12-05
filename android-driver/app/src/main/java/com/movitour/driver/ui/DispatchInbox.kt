@@ -84,7 +84,34 @@ fun DispatchInbox(
             if (historyLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             else if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
             else if (history.isEmpty()) Text("Sin carreras en el período del portal.")
-            history.forEach { ride -> Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { Text("Servicio ${ride.number}", style = MaterialTheme.typography.titleMedium); Text(ride.date); Text("${ride.origin} → ${ride.destination}"); Text("${ride.status} · Valor: ${ride.fare}") } } }
+            history.forEach { ride ->
+                val companyCode = ride.number.substringBefore("-").uppercase()
+                val palette = listOf(Color(0xFFEAF2FC), Color(0xFFE8F5ED), Color(0xFFFFF3DE), Color(0xFFF1EAF9), Color(0xFFE6F4F5), Color(0xFFFCEDE8))
+                val tint = palette[(companyCode.hashCode() and Int.MAX_VALUE) % palette.size]
+                val localDate = try {
+                    val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
+                    val formatter = java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm", java.util.Locale("es", "EC"))
+                    formatter.timeZone = java.util.TimeZone.getTimeZone("America/Guayaquil")
+                    parser.parse(ride.date)?.let { formatter.format(it) } ?: ride.date
+                } catch (e: Exception) { ride.date }
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("SERVICIO", style = MaterialTheme.typography.labelSmall, color = navy)
+                        Text(ride.number, style = MaterialTheme.typography.titleLarge, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text(localDate, style = MaterialTheme.typography.bodySmall, color = navy)
+                        HorizontalDivider(color = navy.copy(alpha = 0.12f))
+                        Text("ORIGEN", style = MaterialTheme.typography.labelSmall, color = navy)
+                        Text(ride.origin, color = navy)
+                        Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
+                        Text(ride.destination, color = navy)
+                        HorizontalDivider(color = navy.copy(alpha = 0.12f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(ride.status.replaceFirstChar { it.uppercase() }, color = navy, style = MaterialTheme.typography.labelLarge)
+                            Text(ride.fare.toDoubleOrNull()?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: ride.fare, color = navy, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
