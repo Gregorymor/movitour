@@ -26,13 +26,17 @@ fun DispatchInbox(
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
     var historyError by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
-    LaunchedEffect(repository, showHistory) {
+    var showHistory by remember { mutableStateOf(true) }
+    var historyLoading by remember { mutableStateOf(true) }
+    var historyRefresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(repository, showHistory, historyRefresh) {
         if (showHistory) {
             historyError = false
+            historyLoading = true
             try { history = repository.portalHistory() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (e: Exception) { historyError = true }
+            finally { historyLoading = false }
         }
     }
     var loading by remember { mutableStateOf(false) }
@@ -59,31 +63,29 @@ fun DispatchInbox(
 
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
-    val context = androidx.compose.ui.platform.LocalContext.current
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = navy), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MovitourLogo()
+                Text("MOVITOUR", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text("Transporte ejecutivo y turismo", color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                 Text("Panel del conductor", color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
-                Text("Sesión iniciada · Alfa 0.1", color = Color(0xFFFFCF27), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
             }
         }
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F4F9))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Mis servicios asignados", style = MaterialTheme.typography.titleLarge, color = navy)
                 Text(if (loading) "Consultando servicios…" else if (error != null) "Consulta no disponible" else "${rides.size} servicios en el listado", color = navy)
-                Button(onClick = { refresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
+                Button(onClick = { refresh++; historyRefresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
             }
         }
         Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar historial" else "Mis carreras · Historial") }
         if (showHistory) {
-            if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
+            if (historyLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            else if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
             else if (history.isEmpty()) Text("Sin carreras en el período del portal.")
             history.forEach { ride -> Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { Text("Servicio ${ride.number}", style = MaterialTheme.typography.titleMedium); Text(ride.date); Text("${ride.origin} → ${ride.destination}"); Text("${ride.status} · Valor: ${ride.fare}") } } }
         }
-        Button(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://moviturs.com/conductores.html"))) }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text("Abrir portal web del conductor") }
-        Text("Consulta documentos, vouchers y estado de cuenta en el portal web.", style = MaterialTheme.typography.bodySmall)
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         acceptanceMessage?.let { Text(it) }
@@ -137,6 +139,7 @@ fun DispatchInbox(
             }
         }
         if (!loading && error == null && rides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sin servicios asignados", style = MaterialTheme.typography.titleMedium); Text("Cuando despacho te asigne un servicio, aparecerá aquí al actualizar el listado.") } }
+        Text("Sesión iniciada · Alfa 0.1", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
     }
 }
 
