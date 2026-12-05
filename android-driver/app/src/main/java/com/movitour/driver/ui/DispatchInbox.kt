@@ -24,6 +24,17 @@ fun DispatchInbox(
     modifier: Modifier = Modifier
 ) {
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
+    var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
+    var historyError by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    LaunchedEffect(repository, showHistory) {
+        if (showHistory) {
+            historyError = false
+            try { history = repository.portalHistory() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: Exception) { historyError = true }
+        }
+    }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var acceptingRideId by remember { mutableStateOf<String?>(null) }
@@ -65,7 +76,13 @@ fun DispatchInbox(
                 Button(onClick = { refresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
             }
         }
-        OutlinedButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://moviturs.com/conductores.html"))) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir portal web del conductor") }
+        Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar historial" else "Mis carreras · Historial") }
+        if (showHistory) {
+            if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
+            else if (history.isEmpty()) Text("Sin carreras en el período del portal.")
+            history.forEach { ride -> Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { Text("Servicio ${ride.number}", style = MaterialTheme.typography.titleMedium); Text(ride.date); Text("${ride.origin} → ${ride.destination}"); Text("${ride.status} · Valor: ${ride.fare}") } } }
+        }
+        Button(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://moviturs.com/conductores.html"))) }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text("Abrir portal web del conductor") }
         Text("Consulta documentos, vouchers y estado de cuenta en el portal web.", style = MaterialTheme.typography.bodySmall)
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
