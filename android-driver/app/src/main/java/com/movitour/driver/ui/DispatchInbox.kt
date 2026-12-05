@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
@@ -49,11 +51,11 @@ fun DispatchInbox(
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = navy), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MovitourLogo()
-                Text("Transporte ejecutivo y turismo", color = Color.White)
-                Text("Panel del conductor", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                Text("Sesión iniciada · Alfa 0.1", color = Color.White)
+                Text("Transporte ejecutivo y turismo", color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+                Text("Panel del conductor", color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
+                Text("Sesión iniciada · Alfa 0.1", color = Color(0xFFFFCF27), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
             }
         }
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F4F9))) {
