@@ -108,7 +108,17 @@ async function refresh(){
  }
 }
 async function loadAccess(token){const entries=await rpc('accesos');if(token!==serial)return;table('accesses',['Correo','Estado','Acción'],entries.map(a=>[a.correo,a.activo?'Activo':'Suspendido',action(a.activo?'Suspender':'Activar',async()=>{await rpc('activar',{usuario:a.id,activo:!a.activo});await loadAccess(serial);status('Acceso actualizado.')})]));}
-async function loadPassengers(token){const ps=await rpc('pasajeros');if(token!==serial)return;table('passengers',['Nombre','Teléfono','Estado',...(!review?['Acción']:[])],ps.map(p=>[p.nombre,p.telefono,p.activo?'Activo':'Inactivo',...(!review?[action('Editar',async()=>{fillForm('pass',{...p,activo:String(p.activo)});passengerNote('');$('pass').elements.nombre.focus()})]:[])]));}
+function passengerActions(p){
+ const group=node('div');group.style.cssText='display:flex;gap:6px;flex-wrap:wrap;align-items:center';
+ const edit=action('Editar',async()=>{fillForm('pass',{...p,activo:String(p.activo)});passengerNote('');$('pass').elements.nombre.focus()});
+ const phone=String(p.telefono||'').replace(/[\s()-]/g,'');
+ const valid=/^\+[1-9]\d{7,14}$/.test(phone);
+ const wa=node('a','WhatsApp');wa.style.cssText='display:inline-block;padding:9px 12px;border-radius:8px;background:#16854b;color:white;text-decoration:none;font-weight:700';
+ if(valid&&p.activo){wa.href='https://wa.me/'+phone.slice(1)+'?text='+encodeURIComponent('Hola, '+p.nombre+'. Te saludamos de Movitour.');wa.target='_blank';wa.rel='noopener noreferrer'}else{wa.removeAttribute('href');wa.style.opacity='.55';wa.setAttribute('aria-disabled','true');wa.title='Requiere pasajero activo y teléfono internacional válido'}
+ const ref=node('button','Referidos');ref.type='button';ref.style.cssText='background:#102944;color:#ffcc24';ref.onclick=()=>passengerNote('La invitación personalizada requiere un código de referido verificado. Esta función aún no está habilitada.',true);
+ group.append(edit,wa,ref);return group;
+}
+async function loadPassengers(token){const ps=await rpc('pasajeros');if(token!==serial)return;table('passengers',['Nombre','Teléfono','Estado',...(!review?['Acción']:[])],ps.map(p=>[p.nombre,p.telefono,p.activo?'Activo':'Inactivo',...(!review?[passengerActions(p)]:[])]));}
 const rideHeaders=['N.º servicio','Fecha','Pasajero','Origen','Destino','Estado','Valor'];
 const rawRide=x=>[x.numero,hora(x.fecha),x.pasajero,x.origen,x.destino,x.estado,x.valor];
 async function loadRides(d,token=serial){
