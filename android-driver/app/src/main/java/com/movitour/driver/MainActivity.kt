@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
 private fun DriverApp() {
     var emailAddress by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
-    var publicKey by remember { mutableStateOf(BuildConfig.MOVITOUR_KEY) }
+    val publicKey = BuildConfig.MOVITOUR_KEY.ifBlank { "sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61" }
+    var showPassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<Pair<DispatchRideRepository, String>?>(null) }
@@ -55,14 +56,11 @@ private fun DriverApp() {
                 DispatchInbox(current.first, current.second)
             } else {
                 Text("Movitour Conductores", style = MaterialTheme.typography.headlineSmall)
-                if (BuildConfig.MOVITOUR_KEY.isEmpty()) {
-                    OutlinedTextField(publicKey, { publicKey = it }, label = { Text("Clave publicable de Movitour") }, singleLine = true)
-                }
+                Text("Transporte ejecutivo y turismo")
                 OutlinedTextField(emailAddress, { emailAddress = it }, label = { Text("Correo") }, singleLine = true)
-                OutlinedTextField(secret, { secret = it }, label = { Text("Contraseña") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(secret, { secret = it }, label = { Text("Contraseña") }, singleLine = true, visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Ver") } })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty() &&
-                    publicKey.trim().matches(Regex("sb_publishable_[A-Za-z0-9_-]+")), onClick = {
+                Button(enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty(), onClick = {
                     busy = true
                     error = null
                     val loginEmail = emailAddress.trim()
