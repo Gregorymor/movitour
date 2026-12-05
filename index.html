@@ -106,9 +106,9 @@ async function loadAdministracion(){
  const editCompany=document.createElement('button');editCompany.type='button';editCompany.textContent='🔒 Modificar datos';saveCompany.before(editCompany);
  const cancelCompany=document.createElement('button');cancelCompany.type='button';cancelCompany.textContent='Cancelar cambios';saveCompany.after(cancelCompany);
  let companyEditing=false,companySaving=false,companySnapshot=companyInputs.map(x=>x.value);
- function lockCompany(){companyEditing=false;companyInputs.forEach(x=>{x.readOnly=true;x.style.backgroundColor='#f1f4f8'});saveCompany.hidden=true;saveCompany.style.display='none';saveCompany.disabled=true;cancelCompany.style.display='none';editCompany.style.display='';}
+ function lockCompany(){companyEditing=false;companyInputs.forEach(x=>{x.readOnly=true;x.disabled=true;x.style.backgroundColor='#e5e9ef';x.style.cursor='not-allowed';x.style.opacity='1'});saveCompany.hidden=true;saveCompany.style.display='none';saveCompany.disabled=true;cancelCompany.style.display='none';editCompany.style.display='';}
  lockCompany();
- editCompany.onclick=()=>{companyEditing=true;companyInputs.forEach(x=>{x.readOnly=false;x.style.backgroundColor=''});saveCompany.hidden=false;saveCompany.style.display='';saveCompany.disabled=false;cancelCompany.style.display='';editCompany.style.display='none';$('companySaveStatus').textContent='Modo edición habilitado.';};
+ editCompany.onclick=()=>{companyEditing=true;companyInputs.forEach(x=>{x.readOnly=false;x.disabled=false;x.style.backgroundColor='';x.style.cursor='';x.style.opacity=''});saveCompany.hidden=false;saveCompany.style.display='';saveCompany.disabled=false;cancelCompany.style.display='';editCompany.style.display='none';$('companySaveStatus').textContent='Modo edición habilitado.';};
  cancelCompany.onclick=()=>{if(companySaving)return;companyInputs.forEach((x,i)=>x.value=companySnapshot[i]);lockCompany();$('companySaveStatus').textContent='Cambios descartados.';};
  cf.onsubmit=async ev=>{
  ev.preventDefault();
