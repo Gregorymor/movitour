@@ -1,4 +1,4 @@
-const menu = '¡Hola! Soy Sofi, tu asistente de Movitour. Escribe TAXI para solicitar una carrera o ASESOR para pedir atención humana.';
+const menu = 'Hola, soy Sofi, asistente de Movitour. Escribe TAXI para solicitar una carrera o ASESOR para pedir atención humana.';
 const pedirOrigen = 'Envíame la dirección de origen o comparte tu ubicación de WhatsApp.';
 const pedirDestino = '¿Cuál es la dirección de destino?';
 const pedirHora = '¿Para cuándo necesitas el taxi? Escribe AHORA o una fecha y hora como 20/12/2026 14:30 (hora de Ecuador continental).';
