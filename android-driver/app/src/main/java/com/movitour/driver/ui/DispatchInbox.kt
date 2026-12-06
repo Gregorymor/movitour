@@ -56,6 +56,19 @@ fun DispatchInbox(
                 val pending = latest.filter { it.status == RideStatus.PENDING }.map { it.id }.toSet()
                 if (knownPending != null && (pending - knownPending).isNotEmpty()) {
                     acceptanceMessage = "Nueva carrera asignada."
+                    try {
+                        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 80)
+                        try {
+                            tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 500)
+                            kotlinx.coroutines.delay(550)
+                        } finally {
+                            tone.release()
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep the visual alert even if audio is unavailable.
+                    }
                 }
                 knownPending = pending
                 if (acceptingRideId == null) rides = latest
