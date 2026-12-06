@@ -49,15 +49,25 @@ fun DispatchInbox(
 
     LaunchedEffect(repository, authenticatedDriverId, refresh) {
         loading = true
-        error = null
-        try {
-            rides = repository.assignedRides(authenticatedDriverId)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            error = "No se pudieron consultar las carreras. Verifica tu conexión y permisos."
-        } finally {
-            loading = false
+        var knownPending: Set<String>? = null
+        while (true) {
+            try {
+                val latest = repository.assignedRides(authenticatedDriverId)
+                val pending = latest.filter { it.status == RideStatus.PENDING }.map { it.id }.toSet()
+                if (knownPending != null && (pending - knownPending).isNotEmpty()) {
+                    acceptanceMessage = "Nueva carrera asignada."
+                }
+                knownPending = pending
+                if (acceptingRideId == null) rides = latest
+                error = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                error = "No se pudieron consultar las carreras. Verifica tu conexión y permisos."
+            } finally {
+                loading = false
+            }
+            kotlinx.coroutines.delay(10000)
         }
     }
 
@@ -169,7 +179,7 @@ fun DispatchInbox(
                 }
             }
         }
-        if (!loading && error == null && rides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sin servicios asignados", style = MaterialTheme.typography.titleMedium); Text("Cuando despacho te asigne un servicio, aparecerá aquí al actualizar el listado.") } }
+        if (!loading && error == null && rides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sin servicios asignados", style = MaterialTheme.typography.titleMedium); Text("Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
         Text("Sesión iniciada · Alfa 0.1", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
     }
 }
