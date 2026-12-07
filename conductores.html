@@ -177,6 +177,35 @@ function tarjetaVoucherAdmin(o,v,registro){
  campo('Neto sin otros cargos',o.comision==null||o.valor==null?'—':cash(Number(o.valor)-Number(o.comision)));
  tarjeta.append(dl);return tarjeta;
 }
+
+const pasajerosPorConsulta=new WeakMap();
+function obtenerPasajerosAdmin(s,todas){
+ let registro=pasajerosPorConsulta.get(s);
+ if(registro)return registro;
+ const ids=[...new Set(todas.map(o=>o.id).filter(Boolean))];
+ registro={nombres:new Map(),cargando:ids.length>0,error:false};
+ pasajerosPorConsulta.set(s,registro);
+ if(ids.length)void cargarNombresPasajeros(s,ids,registro,revision,selected);
+ return registro;
+}
+async function cargarNombresPasajeros(s,ids,registro,rev,conductor){
+ if(!staffView||!conductor)return;
+ try{
+  for(let i=0;i<ids.length;i+=100){
+   const r=await sb.from('operaciones').select('id,pasajero:empleados!operaciones_empleado_id_fkey(nombre)').eq('conductor_id',conductor).in('id',ids.slice(i,i+100));
+   if(rev!==revision||selected!==conductor)return;
+   if(r.error)throw r.error;
+   for(const row of r.data||[]){
+    const n=String(row.pasajero?.nombre??'').trim();
+    if(n)registro.nombres.set(row.id,n);
+   }
+  }
+ }catch(_){registro.error=true;}
+ if(rev!==revision||selected!==conductor)return;
+ registro.cargando=false;
+ const active=$('driverSection').value;
+ if(consultaCarrerasConductor===s&&['carreras','movimientos'].includes(active))pintarCarrerasConductor(active);
+}
 function pintarCarrerasConductor(active){
  const s=consultaCarrerasConductor;if(!s)return;
  const todas=s.carreras||[],{efectivo,conVoucher}=separarCarrerasConductor(todas,s.vouchers||[]);
@@ -184,7 +213,11 @@ function pintarCarrerasConductor(active){
  if(active==='movimientos'||active==='carreras'){
   const fil=active==='carreras'?efectivo:todas;
   $('rideSectionNote').textContent=fil.length+' carrera'+(fil.length===1?'':'s')+' del '+day(s.desde)+' al '+day(s.hasta)+'.'+corte+(active==='movimientos'?' Solo las finalizadas cuentan para el saldo.':'');
-  grid('rides',['Servicio','Fecha','Origen','Destino','Unidad','Estado','Forma de pago','Valor conductor','Comisión'],fil.slice(0,1000).map(o=>[o.numero,rideDate(o.fecha),o.origen,o.destino,o.unidad,states[o.estado]||o.estado,pay[o.forma_pago]||o.forma_pago,cash(o.valor),o.comision==null?'—':cash(o.comision)+' ('+o.pct+'%)']),active==='carreras'?'No hay carreras en efectivo en este período.':'No hay carreras en estas fechas. Cambia el período para revisar otras fechas.');
+  const registro=staffView?obtenerPasajerosAdmin(s,todas):null;
+  if(registro?.error)$('rideSectionNote').textContent+=' No se pudieron consultar todos los nombres. Vuelve a consultar el período.';
+  grid('rides',['Servicio','Fecha',...(registro?['Pasajero']:[]),'Origen','Destino','Unidad','Estado','Forma de pago','Valor conductor','Comisión'],
+   fil.slice(0,1000).map(o=>[o.numero,rideDate(o.fecha),...(registro?[registro.nombres.get(o.id)||(registro.cargando?'Cargando…':registro.error?'No disponible':'No registrado')]:[]),o.origen,o.destino,o.unidad,states[o.estado]||o.estado,pay[o.forma_pago]||o.forma_pago,cash(o.valor),o.comision==null?'—':cash(o.comision)+' ('+o.pct+'%)']),
+   active==='carreras'?'No hay carreras en efectivo en este período.':'No hay carreras en estas fechas. Cambia el período para revisar otras fechas.');
  }
  if(active==='vouchers'){
   $('voucherSectionNote').textContent='El código de voucher es el número de la solicitud. El estado indica si hay una validación registrada. No se incluyen las carreras en efectivo.'+corte;
