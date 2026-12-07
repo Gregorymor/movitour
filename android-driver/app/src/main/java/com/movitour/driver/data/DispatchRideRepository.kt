@@ -25,7 +25,7 @@ private data class OperationRow(
     val estado: String
 )
 
-data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String)
+data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—")
 
 class DispatchRideRepository(private val client: SupabaseClient) {
     private val acceptance = AcceptRideService(client)
@@ -64,7 +64,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         return rows.map { item ->
             val row = item.jsonObject
             fun field(key: String) = (row[key] as? JsonPrimitive)?.contentOrNull ?: "—"
-            PortalRide(field("numero"), field("fecha"), field("origen"), field("destino"), field("estado"), field("valor"))
+            PortalRide(field("numero"), field("fecha"), field("origen"), field("destino"), field("estado"), field("valor"), field("usuario"))
         }
     }
 
