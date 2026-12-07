@@ -153,6 +153,7 @@ async function refresh(d={}){
  if(!internal)grid('documents',['Documento','Vencimiento','Estado','Archivo'],s.documentos.map(x=>[x.clase,day(x.vence),dateState(x.vence,s.hoy),x.ruta?btn('Descargar',()=>download(x)):'Sin archivo']));
  renderDiscipline(s);opcionesSeccionConductor(!internal,!internal||Boolean(s.puede_gestionar_disciplina));show('manage',internal);show('accessBox',internal&&s.puede_gestionar_acceso);show('rulesBox',s.puede_gestionar_acceso);
  if(s.puede_gestionar_acceso){fill('rules',{categoria:s.categoria,comision:s.comision_pct,cuota:s.cuota_mensual});$('rulesDate').textContent='Si guardas un cambio a la cuota, empieza el '+day(s.cuota_desde)+'.';fieldsRules();}show('workspace',true);show('privateRef',!staffView&&s.activo&&!s.despacho_suspendido);
+ if(internal&&s.puede_gestionar_acceso&&['#accessBox','#acceso'].includes(location.hash)){const access=$('accessBox');access.open=true;requestAnimationFrame(()=>{if(rev===revision&&!access.hidden)access.scrollIntoView({block:'start'});});}
  if(internal)$('movement').elements.fecha.value||=today;
  if(s.puede_gestionar_acceso)await loadAccess(rev);
 }
