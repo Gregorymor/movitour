@@ -1,0 +1,60 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; form-action 'none'; base-uri 'none'"><title>Prueba de Sofi · Movitour</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#eef4f8;color:#16334d;font:16px system-ui,sans-serif}main{max-width:680px;margin:auto;padding:20px 12px}header,section,aside{padding:16px;border-radius:16px;margin-bottom:12px;background:white;border:1px solid #ccdbe6}header{background:#123b5d;color:white}header img{width:165px;height:auto;border-radius:6px;display:block;margin-bottom:12px}h1{margin:8px 0}.badge{background:#ffe090;color:#403100;border-radius:999px;padding:4px 10px;font-weight:700;font-size:.8rem}header p{margin:0}#chat{max-height:43vh;overflow:auto;display:flex;flex-direction:column;gap:8px}#chat p{margin:0;background:#edf4fb;border-radius:12px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:94%;align-self:flex-start}#chat .mine{background:#def2e6;align-self:flex-end}.row,form{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}button,input{font:inherit;padding:10px;border:1px solid #98aec0;border-radius:9px;color:inherit}button{background:#e7f1fa;cursor:pointer}button:disabled{opacity:.45;cursor:default}button[type=submit]{background:#143b58;color:white}input{flex:1 1 165px;min-width:0}summary{cursor:pointer;font-weight:bold}small{display:block;margin-top:7px}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #407fbb;outline-offset:2px}</style></head><body><main>
+<header><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour"><span class="badge">SIMULACIÓN</span><h1>Prueba de Sofi</h1><p>Ensaya el protocolo con datos ficticios. No envía WhatsApps, no guarda la conversación y no crea carreras.</p></header>
+<section aria-label="Chat de prueba"><div role="log" aria-live="polite" id="chat" aria-label="Conversación"></div><div id="opts" class="row"></div><form autocomplete="off"><input id="input" aria-label="Mensaje de prueba" maxlength="240" placeholder="Escribe un mensaje de prueba"><button type="submit">Enviar</button></form></section>
+<aside><details open><summary>Simular a la operadora</summary><small>Asignar no confirma. La confirmación solo aparece cuando el conductor acepta.</small><div class="row"><button data-act="assign">Asignar unidad</button><button data-act="accept">El conductor acepta</button><button data-act="unavailable">No hay unidad</button><button data-act="finish">Finalizar</button><button id="reset">Reiniciar prueba</button></div></details></aside></main><script>
+const hello='Hola, soy Sofi, asistente de Movitour. ¿En qué puedo ayudarle?';
+const start=()=>({step:'menu',d:{},msg:hello,buttons:['Pedir taxi','Encomiendas','Atención humana']});
+function turn(s,input,now=Date.now()){
+ const v=input.trim().slice(0,240), n=v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const d={...s.d}, go=(step,msg,buttons=[])=>({step,d,msg,buttons});
+ const review=()=>go('review','Revise su solicitud:\nPasajero: '+d.name+'\nOrigen: '+d.origin+'\nReferencia: '+(d.ref||'Sin referencia')+'\nGPS de origen: '+(d.gps||'No indicado')+'\nDestino: '+d.dest+'\nCuándo: '+d.when+'\nPago: '+d.pay+(d.company?' · '+d.company:'')+'\nTarifa y disponibilidad por verificar. Todavía no hay unidad confirmada.',['Enviar solicitud','Corregir datos','Atención humana']);
+ if(!v)return s;
+ if(n==='reiniciar')return start();
+ if(['atencion humana','hablar con una persona','reclamo'].includes(n))return go('human','Derivación simulada a la operadora con los datos ya ingresados. No se envió a una persona real.');
+ if(n==='emergencia')return go('human','Si hay peligro inmediato, contacte a los servicios de emergencia. No espere una respuesta del chat.');
+ if(n==='cancelar solicitud'&&['pending','assigned','confirmed'].includes(s.step))return go('canceled','En operación real, la operadora verifica la cancelación. No se canceló ninguna carrera real.');
+ switch(s.step){
+ case 'menu':if(n.includes('taxi')||n.includes('carrera'))return go('name','¿A nombre de quién solicitamos el taxi? Use un nombre ficticio.');
+ if(n.includes('encomienda'))return go('human','Una operadora puede revisar su encomienda y cotizarla. Derivación simulada.');
+ return start();
+ case 'name':d.name=v;return go('origin','¿Dónde recogemos al pasajero? Use una dirección ficticia.');
+ case 'origin':d.origin=v;return go('reference','¿Hay una referencia de recogida?',['Omitir']);
+ case 'reference':d.ref=n==='omitir'?'':v;return go('gps','Pegue el enlace GPS del origen o elija Omitir.',['Omitir']);
+ case 'gps':
+ if(n!=='omitir'){try{const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password)throw Error();d.gps=v;}catch{return go('gps','Indique un enlace GPS https:// válido o elija Omitir.',['Omitir']);}}
+ return go('dest','¿Cuál es el destino?');
+ case 'dest':d.dest=v;return go('when','¿Necesita el taxi ahora o quiere programarlo?',['Ahora','Programar']);
+ case 'when':if(n==='programar')return go('time','Indique fecha y hora: AAAA-MM-DD HH:MM, hora de Ecuador.');
+ if(n!=='ahora')return go('when','Seleccione Ahora o Programar.',['Ahora','Programar']);
+ d.when='Ahora';return go('payment','¿Cómo pagará el servicio?',['Efectivo','Crédito corporativo']);
+ case 'time':{
+ const p=/^(\d{4}-\d{2}-\d{2}) ((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(v);
+ const a=p?Date.parse(p[1]+'T'+p[2]+':00Z'):NaN,b=p?Date.parse(p[1]+'T'+p[2]+':00-05:00'):NaN;
+ if(!p||!Number.isFinite(a)||new Date(a).toISOString().slice(0,10)!==p[1]||!Number.isFinite(b)||b<=now)return go('time','Indique fecha y hora futuras válidas: AAAA-MM-DD HH:MM (Ecuador).');
+ d.when=v+' (Ecuador)';return go('payment','¿Cómo pagará el servicio?',['Efectivo','Crédito corporativo']);}
+ case 'payment':if(n==='efectivo'){d.pay='Efectivo';return review();}
+ if(n==='credito corporativo'){d.pay='Crédito corporativo sujeto a validación';return go('company','¿Cuál es la empresa? Use un nombre ficticio. La operadora verificará que el pasajero esté autorizado y activo.');}
+ return go('payment','Seleccione Efectivo o Crédito corporativo.',['Efectivo','Crédito corporativo']);
+ case 'company':d.company=v;return review();
+ case 'review':
+ if(n==='corregir datos')return {...start(),step:'name',msg:'Volvamos a ingresar los datos. ¿A nombre de quién solicita el taxi?',buttons:[]};
+ if(n==='enviar solicitud')return go('pending','Solicitud de prueba recibida. La operadora revisará la tarifa y la disponibilidad. Aún no tiene unidad confirmada.',['Cancelar solicitud','Atención humana']);
+ return review();
+ default:return go(s.step,'El estado no cambia por un mensaje del pasajero. Puede pedir atención humana o reiniciar la prueba.',['Atención humana']);
+ }}
+function simulate(s,action){
+ const go=(step,msg,buttons=[])=>({...s,step,msg,buttons});
+ const opts=['Cancelar solicitud','Atención humana'];
+ if(s.step==='pending'&&action==='assign')return go('assigned','Unidad de prueba asignada. Aún esperamos que el conductor acepte.',opts);
+ if(s.step==='assigned'&&action==='accept')return go('confirmed','Servicio de prueba confirmado. El conductor de demostración aceptó.',opts);
+ if(s.step==='confirmed'&&action==='finish')return go('finished','Servicio de prueba finalizado. Gracias por viajar con Movitour.');
+ if(['pending','assigned'].includes(s.step)&&action==='unavailable')return go('unavailable','No hay una unidad disponible. Puede solicitar atención humana para revisar otra hora.',['Atención humana']);
+ return s;
+}
+
+const $=s=>document.querySelector(s), chat=$('#chat'),field=$('#input');let st=start();
+function line(value,mine=false){const el=document.createElement('p');el.className=mine?'mine':'';el.textContent=(mine?'Tú: ':'Sofi: ')+value;chat.append(el);chat.scrollTop=chat.scrollHeight;}
+function paint(){line(st.msg);$('#opts').replaceChildren();for(const v of st.buttons){const b=document.createElement('button');b.textContent=v;b.onclick=()=>send(v);$('#opts').append(b);}for(const b of document.querySelectorAll('[data-act]'))b.disabled=simulate(st,b.dataset.act)===st;}
+function send(v){if(!v.trim())return;line(v,true);field.value='';st=turn(st,v);paint();}
+$('form').onsubmit=e=>{e.preventDefault();send(field.value);};$('#reset').onclick=()=>{st=start();chat.replaceChildren();field.value='';paint();};for(const b of document.querySelectorAll('[data-act]'))b.onclick=()=>{const n=simulate(st,b.dataset.act);if(n!==st){st=n;paint();}};paint();</script></body></html>
