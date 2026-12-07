@@ -187,14 +187,22 @@ function actualizarSeleccionPago(){
   else centavos+=Math.round(item.neto*100);
  }
  const superaSaldo=centavos>0&&centavos>pagosCarrera.saldoCentavos;
- $('paySelected').textContent=pagosSeleccion.size?pagosSeleccion.size+' seleccionada(s) · '+cash(centavos/100)+(superaSaldo?' · Supera el saldo consultado':''):'Selecciona carreras listas para preparar una liquidación.';
+ const hayListas=pagosCarrera.filas.some(item=>item.estado==='lista'&&item.neto>0);
+ const hayPendientes=pagosCarrera.filas.some(item=>item.estado==='pendiente'||item.estado==='revision');
+ const faltaFinalizar=pagosCarrera.filas.some(item=>item.estado==='por_finalizar');
+ const orientacion=pagosCarrera.legacy?'Hay pagos anteriores sin detalle. No se permite preparar otro hasta conciliarlos.':
+  hayListas?'Marca la casilla de una carrera «Lista para pagar».':
+  hayPendientes?'No hay carreras listas. Abre «Ver detalle» y aprueba las carreras que ya revisaste.':
+  faltaFinalizar?'No hay carreras listas. Primero finaliza en Despacho los servicios que ya se realizaron.':
+  'No hay carreras listas para pagar en estas fechas.';
+ $('paySelected').textContent=pagosSeleccion.size?pagosSeleccion.size+' seleccionada(s) · '+cash(centavos/100)+(superaSaldo?' · Supera el saldo consultado':''):orientacion;
  $('payPrepare').disabled=!pagosSeleccion.size||pagosCarrera.legacy||superaSaldo;
  return {centavos,superaSaldo,items:[...pagosSeleccion].map(id=>actuales.get(id))};
 }
 function detalleDatosPago(o,datos){
  const box=el('div',null,'pay-facts');
  for(const [k,v] of [['Servicio',o.numero],['Fecha',rideDate(o.fecha)],['Origen',o.origen],['Destino',o.destino],['Unidad',o.unidad],['Forma de pago',pay[o.forma_pago]||o.forma_pago],['Estado de la carrera',states[o.estado]||o.estado],...datos]){
-  const pair=el('div');pair.append(el('strong',k),el('span',v==null||v===''?'—':String(v)));box.append(pair);
+  const pair=el('div'),dato=el('span');dato.append(v instanceof Node?v:String(v==null||v===''?'—':v));pair.append(el('strong',k),dato);box.append(pair);
  }
  return box;
 }
@@ -246,7 +254,8 @@ function pintarPagosCarrera(){
    check.onchange=()=>{if(check.checked&&pagosSeleccion.size>=100){check.checked=false;$('payProblem').textContent='Puedes seleccionar hasta 100 carreras por liquidación.';return;}if(check.checked)pagosSeleccion.add(o.id);else pagosSeleccion.delete(o.id);actualizarSeleccionPago();};first.append(check);
   }
   const info=el('div',null,'pay-card-info'),badge=el('span',etiquetasPago[estado],'pay-badge pay-badge-'+estado);
-  info.append(el('strong',o.numero||'Sin número'),el('span',rideDate(o.fecha)+' · '+(pay[o.forma_pago]||o.forma_pago||'Sin forma de pago'),'muted'),badge);
+  const metadata=el('span',null,'muted');const fechaVisible=rideDate(o.fecha);metadata.append((fechaVisible instanceof Node?[...fechaVisible.children].map(n=>n.textContent).join(' · '):fechaVisible)+' · '+(pay[o.forma_pago]||o.forma_pago||'Sin forma de pago'));
+  info.append(el('strong',o.numero||'Sin número'),metadata,badge);
   if(estado==='revision'&&m?.motivo)info.append(el('span','Motivo: '+m.motivo,'muted'));
   if(estado==='pagada'&&m?.fecha_pago)info.append(el('span',day(m.fecha_pago)+' · Ref. '+m.referencia,'muted'));
   first.append(info,el('strong',neto==null?'—':cash(neto),'pay-card-amount'));
