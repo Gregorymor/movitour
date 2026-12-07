@@ -107,7 +107,8 @@ function updateSurchargeQuote(){
  $('surchargeQuote').textContent='Servicios: '+currency(cent/100)+' · Gastos administrativos ('+feeRate+'%): '+currency(fee/100)+' · Total estimado sin impuestos: '+currency((cent+fee)/100);
 }
 $('surchargeBase').oninput=updateSurchargeQuote;
-function syncModeLink(){const l=$('modeLink');l.textContent=review?'Ir a Cartera (administración)':'Revisar vista del cliente';l.href='./empresas.html?modo='+(review?'cartera':'revision')+(selected?'&empresa='+encodeURIComponent(selected):'');}
+let puedeConfigurarCartera=false;
+function syncModeLink(){const l=$('modeLink');l.hidden=!puedeConfigurarCartera;l.textContent=review?'Ir a Cartera (administración)':'Revisar vista del cliente';l.href='./empresas.html?modo='+(review?'cartera':'revision')+(selected?'&empresa='+encodeURIComponent(selected):'');}
 show('portalLogo',!staffView);show('staffBrand',staffView);
 async function showPortalCompany(summary,token){
  let rucLabel='No disponible',codigo='';
@@ -141,7 +142,8 @@ async function refresh(){
   let ph='—';if(f.pagos.length){ph=node('details',null,'inner');ph.append(node('summary',f.pagos.length+' pago(s)'));for(const p of f.pagos)ph.append(node('div',fecha(p.fecha)+' · '+currency(p.valor)+(p.referencia?' · '+p.referencia:'')))}
   return [f.numero,fecha(f.fecha),fecha(f.fecha_vencimiento),currency(f.valor),f.gastos_admin_valor==null?'—':currency(f.gastos_admin_valor),currency(f.pendiente),badge,ph,...(internal?[Number(f.pendiente)>0?action('Registrar pago',async()=>{fillForm('payment',{factura:f.id,fecha:today,valor:Number(f.pendiente).toFixed(2),referencia:''});$('payment').elements.valor.max=f.pendiente;$('payTitle').textContent='Pago de '+(f.numero||'factura');show('paymentBox',true);$('paymentBox').scrollIntoView({block:'nearest'})}):'—']:[])];
  }));
- for(const id of ['creditBox','surchargeBox','invoiceBox'])show(id,internal);
+ for(const id of ['creditBox','surchargeBox'])show(id,internal&&puedeConfigurarCartera);
+ show('invoiceBox',internal);
  show('accessBox',s.puede_gestionar_accesos);show('ridesBox',!internal);show('passBox',!internal);show('pass',!review);show('workspace',true);
  if(s.puede_gestionar_accesos)await loadAccess(token);
  if(!internal){
@@ -210,7 +212,9 @@ async function start(user){
  try{
  const {data:perfil}=await sb.from('perfiles').select('rol,activo').eq('id',user.id).maybeSingle();
  if(!staffView&&perfil?.activo&&perfil.rol==='administrador'){location.replace('./empresas.html?modo=revision');return;}
- if(staffView&&(!perfil?.activo||perfil.rol!=='administrador'))throw new Error('Acceso administrativo denegado.');
+ if(staffView&&(!perfil?.activo||(perfil.rol!=='administrador'&&(review||perfil.rol!=='finanzas'))))throw new Error('Acceso administrativo denegado.');
+  if(internal&&perfil.rol==='finanzas'){const x=await sb.rpc('movitour_gestion_personal',{accion:'mi_acceso'});if(x.error||x.data?.personalizado&&!x.data.modulos.includes('facturacion'))throw new Error('No tienes acceso a Facturación.');}
+  puedeConfigurarCartera=perfil?.rol==='administrador';
  show('selectBox',staffView);
  if(staffView){
  const previous=selected,cs=await rpc('empresas');
