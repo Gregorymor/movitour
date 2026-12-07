@@ -5,6 +5,8 @@
 nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;color:#173758;border-radius:8px;padding:9px;text-decoration:none;font-weight:700}.pill{padding:4px 7px;border-radius:8px;background:#eef4fb;white-space:nowrap}.warn{color:#9a2626}.selection{position:sticky;top:0;z-index:1}.money{white-space:nowrap}.dashboard-head{margin-bottom:10px}.muted.note{padding:8px 0}details{scroll-margin-top:85px}@media print{nav,#manage,.selection,.accessOnly{display:none!important}details{break-inside:avoid}}
 .password-wrap{position:relative;display:block}.password-wrap input{padding-right:48px}.password-toggle{position:absolute;right:4px;top:4px;min-height:36px;padding:5px 8px;margin:0;background:transparent;color:#16304f}.password-toggle svg{display:block;width:22px;height:22px}.driverIdentity{display:grid;grid-template-columns:116px minmax(0,1fr) auto;align-items:start;gap:20px;padding:16px 0}.identityPortrait{width:116px;height:116px;border-radius:12px;background:#eef4fb;display:grid;place-items:center;overflow:hidden;text-align:center;font-size:12px}.identityPortrait[hidden]{display:none}.identityPortrait img{width:100%;height:100%;object-fit:cover}.identityData{align-self:center;min-width:0}.identityData h2{margin:0 0 6px}.identityData p{margin:0 0 8px}.identityVehicles{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;align-items:flex-start}.identityActions{display:flex;justify-content:flex-end;margin:0 0 12px}@media(max-width:600px){.driverIdentity{grid-template-columns:88px minmax(0,1fr);gap:12px}.identityPortrait{width:88px;height:88px}.identityVehicles{grid-column:1/-1;justify-content:flex-start}}
 .invite-email{margin-top:14px;padding:14px;background:#f1f5fa}.invite-email [data-envelope]{overflow-wrap:anywhere}.invite-email-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.invite-email-actions a{display:inline-flex;align-items:center;min-height:44px;padding:8px 10px;color:#112a49;font-weight:750}.invite-email-actions [data-mail]{background:#e0ebf6;border-radius:8px;text-decoration:none}
+
+.invite-email textarea[data-wa-text]{display:block;width:100%;padding:10px;margin-top:4px;font:inherit;color:#112a49;background:white;border:1px solid #b8c8db;border-radius:8px;resize:vertical}
 </style><link rel="manifest" href="./conductores.webmanifest"><meta name="theme-color" content="#112a49"><link rel="icon" href="./movitour-driver-icon.svg" type="image/svg+xml"><style>nav[aria-label="Secciones"]{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:4px 0 9px;scrollbar-width:thin}nav[aria-label="Secciones"] a{flex:0 0 auto;white-space:nowrap}nav[aria-label="Secciones"] a[aria-current="true"]{background:#112a49;color:#fff;box-shadow:inset 0 -3px #ffcf27}#disciplina>summary{display:none}#disciplina[open]{padding-top:12px}</style><style>.driver-brand{padding:20px 16px;text-align:center;border-bottom:3px solid #ffcf27}.driver-brand-inner{display:flex;align-items:center;justify-content:center;gap:16px;max-width:1080px;margin:auto}.driver-brand-inner img{flex:none;object-fit:contain}.driver-brand-copy{display:flex;flex-direction:column;gap:4px;text-align:left;min-width:0}.driver-brand-copy strong{font-size:1.65rem;letter-spacing:.07em;line-height:1.1}.driver-legal{font-size:.95rem;color:#ffcf27;font-weight:600}.driver-brand-copy small{font-size:.86rem;line-height:1.4;color:#e4edf8}.driver-back{display:inline-block;margin-top:16px;padding:8px 14px;border:1px solid #ffffff45;border-radius:8px;text-decoration:none;font-size:.85rem}@media(max-width:480px){.driver-brand-inner{flex-direction:column;gap:9px}.driver-brand-copy{text-align:center}.driver-brand{padding:16px 12px}.driver-back{margin-top:12px}}</style></head><body><header class="driver-brand"><div class="driver-brand-inner"><img src="./movitour-driver-icon.svg?v=2" alt="Logotipo Movitour" width="76" height="76"><div class="driver-brand-copy"><strong>MOVITOUR</strong><small>Transporte ejecutivo y turismo</small></div></div><a class="driver-back" href="./">← Volver al panel principal</a></header><main>
 <p id="status" class="notice" role="status" aria-live="polite">Cargando…</p>
 <section id="auth" hidden><h1 id="authTitle"></h1>
@@ -180,16 +182,39 @@ function crearCorreoReferido(kind,nombre,personal){
  '<tr><td style="padding:12px 24px;background:#eef4fa;color:#34495f;font-size:13px">Transporte corporativo y ejecutivo · Guayaquil, Ecuador</td></tr></tbody></table>';
  return {subject,texto,html};
 }
+
+function prepararEnlaceReferidoWhatsApp(pais,telefono,mensaje){
+ const c=String(pais??'').trim(),raw=String(telefono??'').trim(),compacto=raw.replace(/[\s().-]/g,'');
+ if(!/^\+[1-9]\d{0,2}$/.test(c)||!/^\+?\d+$/.test(compacto))throw new Error('Revisa el código de país y el número.');
+ const codigo=c.slice(1);
+ let local=compacto;
+ if(compacto.startsWith('+')){
+  if(!compacto.startsWith(c))throw new Error('El número pegado no coincide con el código de país. Ajusta el código y vuelve a intentar.');
+  local=compacto.slice(c.length);
+ }else if(c==='+593'&&local.length===12&&local.startsWith('593'))local=local.slice(3);
+ if(c==='+593'&&/^09\d{8}$/.test(local))local=local.slice(1);
+ if(!/^[1-9]\d{5,13}$/.test(local)||(c==='+593'&&!/^9\d{8}$/.test(local))||codigo.length+local.length>15)throw new Error(c==='+593'?'Ingresa un celular de Ecuador: 09XXXXXXXX, 9XXXXXXXX o +5939XXXXXXXX.':'Revisa el número sin el cero inicial y con el código de país correcto.');
+ const numero=codigo+local,texto=encodeURIComponent(mensaje);
+ return {numero,chat:'https://wa.me/'+numero+'?text='+texto,elegir:'https://wa.me/?text='+texto};
+}
 document.querySelectorAll('[data-ref-kind]').forEach(b=>{
  const f=document.createElement('form');f.hidden=true;
- f.innerHTML='<label>Nombre de la persona invitada<input name="nombre" required maxlength="120" autocomplete="off"></label><label>Medio de invitación<select name="medio" required><option value="">Selecciona una opción</option><option value="whatsapp">WhatsApp</option><option value="correo">Correo electrónico</option></select></label><div data-phone hidden><label>Número de WhatsApp</label><div style="display:grid;grid-template-columns:85px minmax(0,1fr);gap:8px;align-items:center"><div style="min-width:0"><input name="pais" value="+593" pattern="[+][1-9][0-9]{0,2}" inputmode="tel"></div><div style="min-width:0"><input name="telefono" type="tel" inputmode="numeric" placeholder="999123456"></div></div><small>Ingresa el número sin el cero inicial.</small></div><div data-email hidden><label>Correo electrónico<input name="correo" type="email"></label></div><button type="submit">Preparar invitación</button><button type="button" class="alt" data-cancel>Cancelar</button><p role="status" aria-live="polite"></p>';
+ f.innerHTML='<label>Nombre de la persona invitada<input name="nombre" required maxlength="120" autocomplete="off"></label><label>Medio de invitación<select name="medio" required><option value="">Selecciona una opción</option><option value="whatsapp">WhatsApp</option><option value="correo">Correo electrónico</option></select></label><div data-phone hidden><label>Número de WhatsApp</label><div style="display:grid;grid-template-columns:85px minmax(0,1fr);gap:8px;align-items:center"><div style="min-width:0"><input name="pais" value="+593" pattern="[+][1-9][0-9]{0,2}" inputmode="tel"></div><div style="min-width:0"><input name="telefono" type="tel" inputmode="tel" autocomplete="off" placeholder="0999123456"></div></div><small>Puedes escribir el número local o pegarlo completo con el código de país.</small></div><div data-email hidden><label>Correo electrónico<input name="correo" type="email"></label></div><button type="submit">Preparar invitación</button><button type="button" class="alt" data-cancel>Cancelar</button><p role="status" aria-live="polite"></p>';
  b.after(f);const e=f.elements,p=f.querySelector('[data-phone]'),m=f.querySelector('[data-email]'),note=f.querySelector('[role=status]');
  const panel=document.createElement('section');panel.hidden=true;panel.className='invite-email';
  panel.innerHTML='<h3>Vista previa de la invitación</h3><p class="muted" data-envelope></p><div data-art></div><p class="muted">Copia la plantilla, abre tu correo y pégala en el cuerpo del mensaje.</p><div class="invite-email-actions"><button type="button" data-copy>1. Copiar plantilla con formato</button> <a data-mail>2. Abrir mi correo</a> <a data-plain>Usar versión sin formato</a></div><p class="muted" role="status" aria-live="polite" data-copy-status></p>';
  f.after(panel);
+ const waPanel=document.createElement('section');waPanel.hidden=true;waPanel.className='invite-email';
+ waPanel.innerHTML='<h3>Invitación por WhatsApp</h3><p class="muted" data-wa-number></p><label>Mensaje preparado<textarea data-wa-text readonly rows="5"></textarea></label><div class="invite-email-actions"><a data-wa-open style="background:#18704b;color:white;border-radius:8px;text-decoration:none">Abrir WhatsApp con este número</a><a data-wa-choose>Elegir contacto en WhatsApp</a><button type="button" class="alt" data-wa-copy>Copiar mensaje</button></div><p class="muted" role="status" aria-live="polite" data-wa-status></p>';
+ panel.after(waPanel);
+ const waText=waPanel.querySelector('[data-wa-text]'),waStatus=waPanel.querySelector('[data-wa-status]');
+ waPanel.querySelector('[data-wa-copy]').onclick=async()=>{
+  try{await navigator.clipboard.writeText(waText.value);waStatus.textContent='Mensaje copiado. Abre el chat correcto y pégalo.'}
+  catch(_){waText.focus();waText.select();waStatus.textContent='Seleccioné el mensaje. Toca Copiar y pégalo en el chat correcto.'}
+ };
  const art=panel.querySelector('[data-art]'),feedback=panel.querySelector('[data-copy-status]');
  let preparado=null;
- function limpiarCorreo(){preparado=null;panel.hidden=true;feedback.textContent=''}
+ function limpiarCorreo(){preparado=null;panel.hidden=true;feedback.textContent='';waPanel.hidden=true;waStatus.textContent='';waText.value='';for(const a of waPanel.querySelectorAll('a'))a.removeAttribute('href')}
  f.addEventListener('input',limpiarCorreo);
  panel.querySelector('[data-copy]').onclick=async()=>{
   if(!preparado)return;
@@ -206,7 +231,16 @@ document.querySelectorAll('[data-ref-kind]').forEach(b=>{
  function sync(){limpiarCorreo();const w=e.medio.value==='whatsapp',c=e.medio.value==='correo';p.hidden=!w;m.hidden=!c;e.pais.disabled=e.telefono.disabled=!w;e.pais.required=e.telefono.required=w;e.correo.disabled=!c;e.correo.required=c;note.textContent='';}
  e.medio.onchange=sync;sync();b.onclick=()=>{f.hidden=false;e.nombre.focus()};f.querySelector('[data-cancel]').onclick=()=>{f.reset();sync();f.hidden=true};
  f.onsubmit=event=>{event.preventDefault();const name=e.nombre.value.trim().replace(/[*_~`\r\n]/g,' ');if(!name){note.textContent='Ingresa el nombre.';return;}const kind=b.dataset.refKind;const personal=b.closest('#privateRef')?$('driverTitle').textContent.trim():'';const body='Hola, '+name+'.\n\n'+(personal?personal+' te invita a conocer Movitour. ':'Te invitamos a conocer Movitour. ')+(kind==='conductor'?'Conoce nuestras oportunidades de incorporación como conductor. El registro está sujeto a verificación y autorización.':'Conoce nuestros servicios de transporte ejecutivo y turismo.')+'\n\nhttps://www.moviturs.com\n\nMovitour';
- if(e.medio.value==='whatsapp'){const country=e.pais.value.trim(),phone=e.telefono.value.trim();if(!/^\+[1-9]\d{0,2}$/.test(country)||!(/^[1-9]\d{5,13}$/.test(phone))||(country==='+593'&&!/^9\d{8}$/.test(phone))||country.length-1+phone.length>15){note.textContent='Revisa el código internacional y el número sin cero inicial.';return;}window.open('https://wa.me/'+country.slice(1)+phone+'?text='+encodeURIComponent('*MOVITOUR*\n\n'+body.replace('Hola, '+name+'.','Hola, *'+name+'*.')),'_blank','noopener,noreferrer');}
+ if(e.medio.value==='whatsapp'){
+  const msg='*MOVITOUR*\n\n'+body.replace('Hola, '+name+'.','Hola, *'+name+'*.');
+  try{
+   const links=prepararEnlaceReferidoWhatsApp(e.pais.value,e.telefono.value,msg);
+   waPanel.querySelector('[data-wa-number]').textContent='Número: +'+links.numero+'. Revisa el destinatario antes de continuar.';
+   waText.value=msg;waPanel.querySelector('[data-wa-open]').href=links.chat;waPanel.querySelector('[data-wa-choose]').href=links.elegir;
+   waPanel.hidden=false;waStatus.textContent='';note.textContent='El mensaje está listo. Tú decides cuándo enviarlo.';waPanel.scrollIntoView({block:'nearest',behavior:'smooth'});
+  }catch(err){waPanel.hidden=true;note.textContent=err.message;}
+  return;
+ }
  else if(e.medio.value==='correo'){
   preparado=crearCorreoReferido(kind,name,personal);
   const correo=e.correo.value.trim(),mail='mailto:'+encodeURIComponent(correo).replace(/%40/gi,'@')+'?subject='+encodeURIComponent(preparado.subject);
