@@ -17,6 +17,8 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;c
 .invite-email{margin-top:14px;padding:14px;background:#f1f5fa}.invite-email [data-envelope]{overflow-wrap:anywhere}.invite-email-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.invite-email-actions a{display:inline-flex;align-items:center;min-height:44px;padding:8px 10px;color:#112a49;font-weight:750}.invite-email-actions [data-mail]{background:#e0ebf6;border-radius:8px;text-decoration:none}
 
 .invite-email textarea[data-wa-text]{display:block;width:100%;padding:10px;margin-top:4px;font:inherit;color:#112a49;background:white;border:1px solid #b8c8db;border-radius:8px;resize:vertical}
+
+.driver-menu{max-width:100%;margin:10px 0 16px;padding:12px 14px;background:#edf3fa;border:1px solid #d3dfed;border-radius:10px}.driver-menu select{min-width:0;margin-top:6px;background:#fff;font-weight:700}.driver-menu select:focus-visible{outline:2px solid #1b6a96;outline-offset:2px}
 </style><link rel="manifest" href="./conductores.webmanifest"><meta name="theme-color" content="#112a49"><link rel="icon" href="./movitour-driver-icon.svg" type="image/svg+xml"><style>nav[aria-label="Secciones"]{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:4px 0 9px;scrollbar-width:thin}nav[aria-label="Secciones"] a{flex:0 0 auto;white-space:nowrap}nav[aria-label="Secciones"] a[aria-current="true"]{background:#112a49;color:#fff;box-shadow:inset 0 -3px #ffcf27}#disciplina{padding:0;border-color:#d1deed}
 #disciplina>summary{display:block;list-style:none;position:relative;min-height:46px;padding:12px 43px 12px 14px;color:#112a49;background:#eaf1f9;border-radius:13px;cursor:pointer}
 #disciplina>summary::-webkit-details-marker{display:none}#disciplina>summary::after{content:"+";position:absolute;right:15px;top:50%;transform:translateY(-50%);font-size:1.25rem;font-weight:800}
@@ -33,16 +35,16 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;c
 <div id="dashboard" hidden><section class="flex dashboard-head"><div><h1 id="title"></h1><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><div><button id="changePassword" type="button" class="alt" hidden>Cambiar mi contraseña</button><button id="logout" type="button" class="alt">Cerrar sesión</button></div></section>
 <section id="changePasswordBox" hidden><h2>Cambiar mi contraseña</h2><form id="changePasswordForm"><div class="grid"><label>Contraseña actual<input name="actual" type="password" autocomplete="current-password" required></label><label>Nueva contraseña<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label><label>Confirmar nueva contraseña<input name="confirma" type="password" autocomplete="new-password" minlength="10" required></label></div><button>Guardar nueva contraseña</button><button type="button" class="alt" id="cancelPassword">Cancelar</button><p id="passwordStatus" role="status" aria-live="polite"></p></form></section><section id="selectBox" class="selection" hidden><label>Conductor<select id="driver"><option value="">Selecciona un conductor</option></select></label></section>
 <div id="workspace" hidden><div id="privateRef" hidden style="margin:16px 0"><details><summary style="background:#102944;color:#ffcc24;border:1px solid #ffcc24;border-radius:10px;padding:12px;text-align:center;font-weight:700;cursor:pointer">Referir conductores</summary><p class="muted">Invita a un conductor a conocer Movitour. La incorporación requiere autorización.</p><button type="button" data-ref-kind="conductor">Preparar invitación</button></details><details><summary style="background:#102944;color:#ffcc24;border:1px solid #ffcc24;border-radius:10px;padding:12px;text-align:center;font-weight:700;cursor:pointer">Referir pasajeros</summary><p class="muted">Invita a un pasajero a conocer nuestros servicios.</p><button type="button" data-ref-kind="pasajero">Preparar invitación</button></details><p class="muted">Los códigos y recompensas aún no están habilitados.</p></div><details id="accessBox" class="accessOnly" hidden open><summary>Acceso individual del conductor</summary><p>El conductor debe registrarse en el <a href="./conductores.html">portal</a> y confirmar el correo. Vincúlalo aquí y actívalo cuando hayas comprobado su identidad. La cuenta queda suspendida al vincularse.</p><form id="createAccess"><label>Correo del conductor<input name="correo" type="email" required></label><button type="submit">Gestionar acceso</button><p class="muted">Selecciona si deseas crear una cuenta nueva o vincular una existente. La activación requiere verificar la identidad.</p></form><form id="link" hidden><input name="correo" type="hidden"></form><p id="accessStatus" role="status" aria-live="polite"></p><div id="access" class="scroll"></div></details><section><div id="driverIdentity" class="driverIdentity"><div id="portrait" class="identityPortrait"><img id="driverPhoto" alt="Foto del conductor" hidden><span id="photoNote">Sin fotografía</span></div><div class="identityData"><h2 id="driverTitle"></h2><div id="profile" class="muted identityProfile"></div><div id="assignedVehicles"></div></div><div id="vehiclePhotos" class="identityVehicles"></div></div><div class="identityActions"><button type="button" id="print" class="alt">Imprimir / PDF</button></div>
-<nav aria-label="Secciones"><a href="#carreras">Mis carreras</a><a href="#vouchers">Mis vouchers</a><a href="#movimientos">Estado de cuenta</a><a id="docsTab" href="#documentos">Mis documentos</a><a id="discipTab" href="#disciplina">Control disciplinario</a></nav>
-<details id="disciplina" hidden><summary>Control disciplinario</summary><div class="discip-body"><p id="discipState" class="muted"></p><form id="discipForm" hidden><p class="muted">El motivo será visible para el conductor. Una fecha prevista no levanta la suspensión: administración debe registrar la reactivación.</p><div class="grid"><label>Acción<select name="tipo" required><option value="">Selecciona</option><option value="llamado">Llamado de atención</option><option value="suspension">Suspender para despacho</option><option value="reactivacion">Reactivar para despacho</option></select></label><label id="discipFecha" hidden>Fecha prevista de fin (opcional)<input type="date" name="hasta_prevista"></label></div><label>Motivo<input name="motivo" required maxlength="750"></label><button id="discSave" type="submit">Registrar en el historial</button><p id="discStatus" role="status" aria-live="polite"></p></form><div id="discHistory" class="scroll"></div></div></details>
-<form id="interval"><div class="grid"><label>Desde<input type="date" required name="desde"></label><label>Hasta<input type="date" required name="hasta"></label></div><button>Consultar período</button></form>
-<h2 id="periodTitle">Estado de cuenta</h2><div class="grid cards" id="cards"></div><p class="muted note">El saldo suma las carreras finalizadas y los ajustes a favor. Resta anticipos, multas, descuentos, cuotas, liquidaciones pagadas y cobros directos registrados. Un voucher no es un segundo ingreso ni un pago. La comisión de cada carrera se fija al finalizarla. Las cuotas mensuales programadas aparecen por separado y no se vuelven a registrar manualmente.</p>
-<p id="warning" class="warn"></p></section>
-<details id="carreras" open><summary>Carreras asignadas</summary><div id="rides" class="scroll"></div></details>
-<details id="vouchers" open><summary>Vouchers de mis carreras</summary><div id="vouchersTable" class="scroll"></div></details>
-<details id="movimientos" open><summary>Movimientos del período</summary><div id="ledger" class="scroll"></div></details>
-<details id="documentos" open><summary>Documentos y vencimientos</summary><div id="documents" class="scroll"></div></details>
+<div class="driver-menu noprint"><label for="driverSection">¿Qué quieres consultar?</label><select id="driverSection"><option value="">Selecciona una sección</option><option value="carreras">Mis carreras</option><option value="vouchers">Mis vouchers</option><option value="movimientos">Estado de cuenta</option><option value="documentos" hidden disabled>Mis documentos</option><option value="disciplina" hidden disabled>Control disciplinario</option></select></div>
+<form id="interval" hidden><div class="grid"><label>Desde<input type="date" required name="desde"></label><label>Hasta<input type="date" required name="hasta"></label></div><button>Consultar período</button></form>
+<div id="accountSummary" hidden><h2 id="periodTitle">Estado de cuenta</h2><div class="grid cards" id="cards"></div><p class="muted note">El saldo suma las carreras finalizadas y los ajustes a favor. Resta anticipos, multas, descuentos, cuotas, liquidaciones pagadas y cobros directos registrados. Un voucher no es un segundo ingreso ni un pago. La comisión de cada carrera se fija al finalizarla. Las cuotas mensuales programadas aparecen por separado y no se vuelven a registrar manualmente.</p>
+<p id="warning" class="warn"></p></div></section>
+<details id="carreras" hidden><summary>Carreras asignadas</summary><div id="rides" class="scroll"></div></details>
+<details id="vouchers" hidden><summary>Vouchers de mis carreras</summary><div id="vouchersTable" class="scroll"></div></details>
+<details id="movimientos" hidden><summary>Movimientos del período</summary><div id="ledger" class="scroll"></div></details>
+<details id="documentos" hidden><summary>Documentos y vencimientos</summary><div id="documents" class="scroll"></div></details>
 
+<details id="disciplina" hidden><summary>Control disciplinario</summary><div class="discip-body"><p id="discipState" class="muted"></p><form id="discipForm" hidden><p class="muted">El motivo será visible para el conductor. Una fecha prevista no levanta la suspensión: administración debe registrar la reactivación.</p><div class="grid"><label>Acción<select name="tipo" required><option value="">Selecciona</option><option value="llamado">Llamado de atención</option><option value="suspension">Suspender para despacho</option><option value="reactivacion">Reactivar para despacho</option></select></label><label id="discipFecha" hidden>Fecha prevista de fin (opcional)<input type="date" name="hasta_prevista"></label></div><label>Motivo<input name="motivo" required maxlength="750"></label><button id="discSave" type="submit">Registrar en el historial</button><p id="discStatus" role="status" aria-live="polite"></p></form><div id="discHistory" class="scroll"></div></div></details>
 <div id="manage" hidden>
 <details id="rulesBox" hidden><summary>Tipo, comisión y cuota mensual</summary><p class="muted">Socio: propietario que no conduce. Conductor: conduce, no es propietario. Socio conductor: propietario que también conduce. La comisión se descuenta sobre el valor del conductor al finalizar una carrera. La primera cuota mensual se registra a partir del mes siguiente; no se generan cuotas anteriores.</p><form id="rules"><div class="grid"><label>Tipo de registro<select name="categoria" required><option value="">Por clasificar</option><option value="socio">Socio</option><option value="conductor">Conductor</option><option value="socio_conductor">Socio conductor</option></select></label><label id="rulePct">Descuento por carrera (%)<input name="comision" type="number" min="0" max="100" step=".01" inputmode="decimal"></label><label id="ruleFee">Cuota fija mensual (USD)<input name="cuota" type="number" min="0" max="10000" step=".01" inputmode="decimal"></label></div><p class="muted" id="rulesDate"></p><button>Guardar tipo y condiciones</button></form></details>
 <details><summary>Registrar movimiento en la cuenta</summary><p class="muted">Registra solo movimientos ya autorizados o realizados. Aquí no se transfiere dinero ni se genera una multa automáticamente.</p><form id="movement"><div class="grid"><label>Tipo<select name="clase" required><option value="">Selecciona</option><option value="anticipo">Anticipo entregado</option><option value="multa">Multa</option><option value="descuento">Otro descuento (no comisión por carrera)</option><option value="cuota">Cuota manual (solo si no hay cuota automática)</option><option value="liquidacion">Liquidación pagada</option><option value="cobro_directo">Cobrado directo por el conductor</option><option value="ajuste_favor">Ajuste a favor del conductor</option></select></label><label>Fecha<input name="fecha" type="date" required></label><label>Importe USD<input name="valor" type="number" min=".01" max="1000000" step=".01" required></label><label>Concepto o referencia<input name="concepto" maxlength="240" required></label></div><button>Registrar movimiento</button></form></details>
@@ -100,17 +102,40 @@ const disciplinaTipos={llamado:'Llamado de atención',suspension:'Suspensión',r
 const disciplinaFecha=()=>{const f=$('discipForm'), visible=f.elements.tipo.value==='suspension';show('discipFecha',visible);if(!visible)f.elements.hasta_prevista.value='';};
 $('discipForm').elements.tipo.onchange=disciplinaFecha;
 function discNote(s,error=false){const n=$('discStatus');n.textContent=s;n.classList.toggle('error',error);}
-let disciplinaDesdeEnlace=location.hash==='#disciplina';
+const seccionesConductor=['carreras','vouchers','movimientos','documentos','disciplina'];
+let seccionConductor=location.hash.slice(1);
+const periodosConductor=new Set(['carreras','vouchers','movimientos']);
+function tomarSeccionConductor(){
+ const menu=$('driverSection'),opt=[...menu.options].find(o=>o.value===seccionConductor&&!o.disabled);
+ const active=opt?.value||'';
+ menu.value=active;
+ for(const id of seccionesConductor){const panel=$(id),visible=id===active;panel.hidden=!visible;panel.open=visible;}
+ show('accountSummary',active==='movimientos');
+ show('interval',periodosConductor.has(active));
+}
+function opcionesSeccionConductor(docs,disc){
+ const menu=$('driverSection');
+ for(const [k,allowed] of [['documentos',docs],['disciplina',disc]]){
+  const opt=[...menu.options].find(o=>o.value===k);opt.hidden=opt.disabled=!allowed;
+ }
+ tomarSeccionConductor();
+}
+$('driverSection').onchange=()=>{
+ seccionConductor=$('driverSection').value;tomarSeccionConductor();
+ if(seccionConductor)history.replaceState(null,'','#'+seccionConductor);
+ else if(seccionesConductor.includes(location.hash.slice(1)))history.replaceState(null,'',location.pathname+location.search);
+};
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(!h||seccionesConductor.includes(h)){seccionConductor=h;tomarSeccionConductor();}});
 function renderDiscipline(s){
  const visible=!internal||s.puede_gestionar_disciplina;
- show('disciplina',visible);show('discipTab',visible);show('discipForm',Boolean(s.puede_gestionar_disciplina));
+ show('discipForm',Boolean(s.puede_gestionar_disciplina));
  if(!visible)return;
  const t=$('discipState');t.textContent=s.despacho_suspendido?'Suspendido para tomar carreras.':!s.activo?'Inhabilitado para tomar carreras.':'Sin suspensión operativa vigente.';
  t.classList.toggle('warn',s.despacho_suspendido||!s.activo);
  const f=$('discipForm');f.elements.tipo.querySelector('[value=suspension]').disabled=Boolean(s.despacho_suspendido);
  f.elements.tipo.querySelector('[value=reactivacion]').disabled=!s.despacho_suspendido;f.elements.hasta_prevista.min=s.hoy;disciplinaFecha();
  grid('discHistory',['Fecha de registro','Acción','Motivo','Fin previsto'],(s.historial_disciplina||[]).map(x=>[at(x.fecha),disciplinaTipos[x.tipo]||x.tipo,x.motivo,day(x.hasta_prevista)]),'No hay llamados de atención ni suspensiones registrados.');
- if(disciplinaDesdeEnlace){$('disciplina').open=true;disciplinaDesdeEnlace=false;}
+
 }
 function syncModeLink(){const l=$('modeLink');l.textContent=review?'Ir a Liquidaciones (administración)':'Revisar vista del conductor';l.href='./conductores.html?modo='+(review?'liquidaciones':'revision')+(selected?'&conductor='+encodeURIComponent(selected):'');}
 async function refresh(d={}){
@@ -124,9 +149,9 @@ async function refresh(d={}){
  grid('rides',['Servicio','Fecha','Origen','Destino','Unidad','Estado','Forma de pago','Valor conductor','Comisión'],s.carreras.slice(0,1000).map(o=>[o.numero,rideDate(o.fecha),o.origen,o.destino,o.unidad,states[o.estado]||o.estado,pay[o.forma_pago]||o.forma_pago,cash(o.valor),o.comision==null?'—':cash(o.comision)+' ('+o.pct+'%)']));
  grid('vouchersTable',['Servicio','Voucher','Fecha','Estado','Validación','Valor conductor','Neto sin otros cargos'],s.vouchers.slice(0,1000).map(v=>[v.numero,v.codigo,at(v.fecha),states[v.estado]||v.estado,at(v.validado),cash(v.valor),v.comision==null?'—':cash(Number(v.valor)-Number(v.comision))]));
  grid('ledger',['Fecha','Tipo','Concepto','Valor'],s.movimientos.slice(0,1000).map(m=>[day(m.fecha),classes[m.clase]||'Histórico sin clasificar',m.concepto,(m.clase?(m.clase==='ajuste_favor'?'+':'−'):'')+cash(m.valor)]));
- show('documentos',!internal);show('docsTab',!internal);
+
  if(!internal)grid('documents',['Documento','Vencimiento','Estado','Archivo'],s.documentos.map(x=>[x.clase,day(x.vence),dateState(x.vence,s.hoy),x.ruta?btn('Descargar',()=>download(x)):'Sin archivo']));
- renderDiscipline(s);show('manage',internal);show('accessBox',internal&&s.puede_gestionar_acceso);show('rulesBox',s.puede_gestionar_acceso);
+ renderDiscipline(s);opcionesSeccionConductor(!internal,!internal||Boolean(s.puede_gestionar_disciplina));show('manage',internal);show('accessBox',internal&&s.puede_gestionar_acceso);show('rulesBox',s.puede_gestionar_acceso);
  if(s.puede_gestionar_acceso){fill('rules',{categoria:s.categoria,comision:s.comision_pct,cuota:s.cuota_mensual});$('rulesDate').textContent='Si guardas un cambio a la cuota, empieza el '+day(s.cuota_desde)+'.';fieldsRules();}show('workspace',true);show('privateRef',!staffView&&s.activo&&!s.despacho_suspendido);
  if(internal)$('movement').elements.fecha.value||=today;
  if(s.puede_gestionar_acceso)await loadAccess(rev);
@@ -268,4 +293,4 @@ document.querySelectorAll('[data-ref-kind]').forEach(b=>{
  }
  note.textContent='Revisa la invitación en tu aplicación y envíala si estás de acuerdo. El código de referido aún no está habilitado.';};
 });
-</script><script>document.addEventListener('DOMContentLoaded',()=>{const nav=document.querySelector('nav[aria-label="Secciones"]');if(!nav)return;const links=[...nav.querySelectorAll('a')];function mark(){const hash=location.hash;links.forEach(a=>{const active=a.hash===hash||(!hash&&a===links[0]);if(active)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});}nav.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;const panel=document.getElementById(a.hash.slice(1));if(panel&&panel.tagName==='DETAILS')panel.open=true;});window.addEventListener('hashchange',mark);mark();});</script></body></html>
+</script></body></html>
