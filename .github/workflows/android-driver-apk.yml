@@ -20,7 +20,48 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'
-      - run: gradle -p android-driver :app:assembleDebug
+      - name: Restore permanent signing key
+        env:
+          MOVITOUR_KEYSTORE_BASE64: ${{ secrets.MOVITOUR_KEYSTORE_BASE64 }}
+          MOVITOUR_KEYSTORE_PASSWORD: ${{ secrets.MOVITOUR_KEYSTORE_PASSWORD }}
+          MOVITOUR_KEY_PASSWORD: ${{ secrets.MOVITOUR_KEY_PASSWORD }}
+          MOVITOUR_KEY_ALIAS: ${{ secrets.MOVITOUR_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          for name in MOVITOUR_KEYSTORE_BASE64 MOVITOUR_KEYSTORE_PASSWORD MOVITOUR_KEY_PASSWORD MOVITOUR_KEY_ALIAS; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing repository secret $name; refusing to create an APK with a temporary signature."
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$MOVITOUR_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/movitour-signing.jks"
+          keytool -list -keystore "$RUNNER_TEMP/movitour-signing.jks" -storepass:env MOVITOUR_KEYSTORE_PASSWORD -alias "$MOVITOUR_KEY_ALIAS" >/dev/null
+      - name: Build and sign APK
+        env:
+          MOVITOUR_KEYSTORE_PASSWORD: ${{ secrets.MOVITOUR_KEYSTORE_PASSWORD }}
+          MOVITOUR_KEY_PASSWORD: ${{ secrets.MOVITOUR_KEY_PASSWORD }}
+          MOVITOUR_KEY_ALIAS: ${{ secrets.MOVITOUR_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          gradle -p android-driver :app:assembleDebug \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/movitour-signing.jks" \
+            -Pandroid.injected.signing.store.password="$MOVITOUR_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$MOVITOUR_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$MOVITOUR_KEY_PASSWORD"
+      - name: Verify signing certificate
+        env:
+          MOVITOUR_KEYSTORE_PASSWORD: ${{ secrets.MOVITOUR_KEYSTORE_PASSWORD }}
+          MOVITOUR_KEY_ALIAS: ${{ secrets.MOVITOUR_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/movitour-signing.jks" -storepass:env MOVITOUR_KEYSTORE_PASSWORD -alias "$MOVITOUR_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          actual=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android-driver/app/build/outputs/apk/debug/app-debug.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "$expected" = "$actual"
+          echo "Verified certificate SHA-256: $actual"
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/movitour-signing.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: Movitour-Android-prueba
