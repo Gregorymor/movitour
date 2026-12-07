@@ -28,7 +28,7 @@ nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;c
 #disciplina>summary{display:block;list-style:none;position:relative;min-height:46px;padding:12px 43px 12px 14px;color:#112a49;background:#eaf1f9;border-radius:13px;cursor:pointer}
 #disciplina>summary::-webkit-details-marker{display:none}#disciplina>summary::after{content:"+";position:absolute;right:15px;top:50%;transform:translateY(-50%);font-size:1.25rem;font-weight:800}
 #disciplina[open]>summary{background:#112a49;color:#fff;border-radius:13px 13px 0 0;border-bottom:3px solid #ffcf27}#disciplina[open]>summary::after{content:"−"}
-#disciplina>summary:focus-visible{outline:2px solid #1b6a96;outline-offset:2px}#disciplina .discip-body{padding:12px 14px 14px}#disciplina .discip-body>p:first-child{margin:0 0 10px}#disciplina .discip-body .grid{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}</style><style>.driver-brand{padding:18px 16px;text-align:center;border-bottom:3px solid #ffcf27}.driver-brand-inner{display:flex;justify-content:center;align-items:center;margin:0 auto}.driver-brand-inner img{display:block;width:min(100%,440px);height:auto;aspect-ratio:3/1;object-fit:contain;border-radius:10px;background:white}.driver-back{display:inline-block;margin-top:12px;padding:8px 14px;border:1px solid #ffffff45;border-radius:8px;text-decoration:none;font-size:.85rem}@media(max-width:480px){.driver-brand{padding:14px 12px}.driver-brand-inner img{width:min(100%,360px)}}</style></head><body><header class="driver-brand"><div class="driver-brand-inner"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour · Transporte ejecutivo y turismo" width="1536" height="512"></div><a class="driver-back" href="./">← Volver al panel principal</a></header><main>
+#disciplina>summary:focus-visible{outline:2px solid #1b6a96;outline-offset:2px}#disciplina .discip-body{padding:12px 14px 14px}#disciplina .discip-body>p:first-child{margin:0 0 10px}#disciplina .discip-body .grid{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}</style><style>.driver-brand{padding:18px 16px;text-align:center;border-bottom:3px solid #ffcf27}.driver-brand-inner{display:flex;justify-content:center;align-items:center;margin:0 auto}.driver-brand-inner img{display:block;width:min(100%,440px);height:auto;aspect-ratio:3/1;object-fit:contain;border-radius:10px;background:white}.driver-back{display:inline-block;margin-top:12px;padding:8px 14px;border:1px solid #ffffff45;border-radius:8px;text-decoration:none;font-size:.85rem}@media(max-width:480px){.driver-brand{padding:14px 12px}.driver-brand-inner img{width:min(100%,360px)}}</style><style>.admin-voucher-card{border:1px solid #d5e0ed;border-radius:12px;padding:12px;margin:0 0 10px;background:#f8fbff;overflow-wrap:anywhere}.admin-voucher-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}.admin-voucher-heading small,.admin-voucher-heading strong{display:block}.admin-voucher-heading strong{font-size:1.07rem}.admin-voucher-state{font-weight:700;color:#183b5b;background:#e5eff8;border-radius:999px;padding:4px 8px;font-size:.84rem}.admin-voucher-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px 12px;margin:0}.admin-voucher-grid dt{font-size:.81rem;font-weight:700;color:#435970}.admin-voucher-grid dd{margin:2px 0 0}.admin-voucher-wide{grid-column:1/-1;white-space:pre-wrap}</style></head><body><header class="driver-brand"><div class="driver-brand-inner"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour · Transporte ejecutivo y turismo" width="1536" height="512"></div><a class="driver-back" href="./">← Volver al panel principal</a></header><main>
 <p id="status" class="notice" role="status" aria-live="polite">Cargando…</p>
 <section id="auth" hidden><h1 id="authTitle"></h1>
 <form id="login"><div class="grid"><label>Correo electrónico<input name="correo" type="email" autocomplete="username" required></label><label>Contraseña<input name="clave" type="password" autocomplete="current-password" required></label></div><button>Ingresar</button><button type="button" id="forgot" class="alt">¿Olvidaste tu contraseña?</button></form>
@@ -141,6 +141,42 @@ function separarCarrerasConductor(carreras,vouchers){
  }
  return {efectivo,conVoucher};
 }
+const datosVouchersPorConsulta=new WeakMap();
+async function cargarDatosVouchersAdmin(s,filas,registro,rev,conductor){
+ const ids=[...new Set(filas.map(({o})=>o.id).filter(Boolean))];
+ try{
+  for(let i=0;i<ids.length;i+=60){
+   const r=await sb.from('operaciones').select('id,origen,destino,espera_minutos,comentarios,empresa:empresas!operaciones_empresa_id_fkey(razon_social),pasajero:empleados!operaciones_empleado_id_fkey(nombre)').eq('conductor_id',conductor).in('id',ids.slice(i,i+60));
+   if(rev!==revision||selected!==conductor)return;
+   if(r.error)throw r.error;
+   for(const v of r.data||[])registro.filas.set(v.id,v);
+  }
+ }catch(e){registro.error=true;}
+ if(rev!==revision||selected!==conductor)return;
+ registro.cargando=false;
+ if(consultaCarrerasConductor===s&&$('driverSection').value==='vouchers')pintarCarrerasConductor('vouchers');
+}
+function tarjetaVoucherAdmin(o,v,registro){
+ const info=registro.filas.get(o.id);
+ const tarjeta=el('article',null,'admin-voucher-card');
+ const cabecera=el('div',null,'admin-voucher-heading');
+ const codigo=el('div');codigo.append(el('small','Código de voucher'),el('strong',o.numero||'Sin número de solicitud'));
+ cabecera.append(codigo,el('span',states[o.estado]||o.estado||'Sin estado','admin-voucher-state'));tarjeta.append(cabecera);
+ const dl=el('dl',null,'admin-voucher-grid');
+ const campo=(label,value,ancho=false)=>{const grupo=el('div',null,ancho?'admin-voucher-wide':undefined),dd=el('dd');dd.append(value instanceof Node?value:String(value??'—'));grupo.append(el('dt',label),dd);dl.append(grupo);};
+ const pendiente=registro.cargando?'Cargando…':registro.error?'No disponible':'No registrado';
+ campo('Empresa',info?.empresa?.razon_social||pendiente);
+ campo('Pasajero',info?.pasajero?.nombre||pendiente);
+ campo('Origen',info?.origen||o.origen||'No registrado');
+ campo('Destino',info?.destino||o.destino||'No registrado');
+ campo('Fecha del servicio',rideDate(o.fecha));campo('Forma de pago',pay[o.forma_pago]||o.forma_pago);
+ if(info?.espera_minutos!=null)campo('Tiempo de espera',info.espera_minutos+' min');
+ if(info?.comentarios?.trim())campo('Observaciones',info.comentarios,true);
+ campo('Estado del voucher',v?(states[v.estado]||v.estado):'Sin validación registrada');
+ campo('Valor conductor',cash(o.valor));
+ campo('Neto sin otros cargos',o.comision==null||o.valor==null?'—':cash(Number(o.valor)-Number(o.comision)));
+ tarjeta.append(dl);return tarjeta;
+}
 function pintarCarrerasConductor(active){
  const s=consultaCarrerasConductor;if(!s)return;
  const todas=s.carreras||[],{efectivo,conVoucher}=separarCarrerasConductor(todas,s.vouchers||[]);
@@ -152,6 +188,15 @@ function pintarCarrerasConductor(active){
  }
  if(active==='vouchers'){
   $('voucherSectionNote').textContent='El código de voucher es el número de la solicitud. El estado indica si hay una validación registrada. No se incluyen las carreras en efectivo.'+corte;
+  if(internal&&s.puede_gestionar_acceso){
+   const filas=conVoucher.slice(0,1000);let registro=datosVouchersPorConsulta.get(s);
+   if(!registro){registro={filas:new Map(),cargando:filas.length>0,error:false};datosVouchersPorConsulta.set(s,registro);if(filas.length)void cargarDatosVouchersAdmin(s,filas,registro,revision,selected);}
+   const host=$('vouchersTable');host.replaceChildren();
+   if(registro.error)host.append(el('p','No se pudieron cargar todos los datos de los viajes. Vuelve a consultar el período.','muted'));
+   if(!filas.length){host.append(el('p','No hay carreras con voucher ni de crédito corporativo en este período.','muted'));return;}
+   for(const {o,v} of filas)host.append(tarjetaVoucherAdmin(o,v,registro));
+   return;
+  }
   grid('vouchersTable',['Código de voucher','Fecha','Forma de pago','Estado de carrera','Estado del voucher','Valor conductor','Neto sin otros cargos'],conVoucher.slice(0,1000).map(({o,v})=>[o.numero||'Sin número de solicitud',rideDate(o.fecha),pay[o.forma_pago]||o.forma_pago,states[o.estado]||o.estado,v?(states[v.estado]||v.estado):'Sin validación registrada',cash(o.valor),o.comision==null||o.valor==null?'—':cash(Number(o.valor)-Number(o.comision))]),'No hay carreras con voucher ni de crédito corporativo en este período.');
  }
 }
