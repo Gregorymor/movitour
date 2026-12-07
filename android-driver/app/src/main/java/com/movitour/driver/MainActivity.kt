@@ -85,7 +85,7 @@ private fun DriverApp() {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF112A49))) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         com.movitour.driver.ui.MovitourLogo()
-                        Text("Transporte ejecutivo y turismo", color = Color.White, textAlign = TextAlign.Center)
+
 
                     }
                 }

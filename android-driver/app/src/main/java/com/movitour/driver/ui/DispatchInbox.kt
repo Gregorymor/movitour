@@ -90,8 +90,7 @@ fun DispatchInbox(
         Card(colors = CardDefaults.cardColors(containerColor = navy), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MovitourLogo()
-                Text("MOVITOUR", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text("Transporte ejecutivo y turismo", color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+
                 Text("Panel del conductor", color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
             }
         }
@@ -201,12 +200,10 @@ fun DispatchInbox(
 
 @Composable
 fun MovitourLogo() {
-    val mark = remember { androidx.compose.ui.graphics.vector.PathParser().parsePathString("M152,242L145,259L147,279L155,292L187,320L193,352L192,472L186,562L180,591L154,607L141,626L141,648L152,665L188,678L258,680L294,675L319,661L327,643L325,624L313,608L291,594L287,584L286,504L291,474L305,496L366,638L391,667L408,667L429,643L489,508L507,479L514,491L511,571L504,589L486,602L475,623L478,647L491,663L512,673L539,678L629,680L686,672L713,655L720,639L720,622L712,605L686,583L678,495L678,386L683,328L691,304L713,287L721,264L714,241L703,230L679,220L649,216L558,219L511,213L485,218L474,225L468,240L472,250L485,258L484,271L459,335L449,347L438,338L411,265L423,254L426,236L418,224L407,218L367,213L332,215L311,222L263,216L216,217L174,226Z M701,250L704,272L681,291L671,311L662,406L663,508L669,578L675,596L692,607L705,626L704,639L693,652L650,663L576,665L530,661L500,650L492,640L491,623L522,589L529,544L527,478L516,465L502,464L482,486L428,612L411,642L398,653L384,638L364,599L315,480L295,458L280,462L273,477L271,580L279,604L308,625L312,635L309,648L302,655L281,662L218,665L174,659L157,647L155,634L159,624L189,605L195,595L202,559L207,485L207,333L198,308L173,288L161,272L161,258L173,244L222,232L296,235L298,255L314,263L327,284L396,462L411,484L426,492L442,487L454,472L529,288L542,264L565,251L570,233L663,233L687,239Z M448,121L434,124L419,135L413,158L450,233L483,167L486,148L474,129Z M447,134L458,136L468,148L466,162L452,172L438,168L431,157L435,141Z").toPath().apply { fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd } }
-    androidx.compose.foundation.Canvas(Modifier.size(96.dp)) {
-        val factor = size.width / 888f
-        withTransform({ scale(factor, factor, pivot = androidx.compose.ui.geometry.Offset.Zero) }) {
-            drawCircle(Color(0xFFFFED00), radius = 425f, center = androidx.compose.ui.geometry.Offset(444f,444f))
-            drawPath(mark, Color(0xFFB71018))
-        }
-    }
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.movitour.driver.R.drawable.movitour_horizontal),
+        contentDescription = "Movitour · Transporte ejecutivo y turismo",
+        modifier = Modifier.fillMaxWidth().aspectRatio(3f),
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit
+    )
 }
