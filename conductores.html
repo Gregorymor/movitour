@@ -184,9 +184,10 @@ function actualizarSeleccionPago(){
   const item=actuales.get(id);if(item?.estado!=='lista'||item.neto==null||item.neto<=0)pagosSeleccion.delete(id);
   else centavos+=Math.round(item.neto*100);
  }
- $('paySelected').textContent=pagosSeleccion.size?pagosSeleccion.size+' seleccionada(s) · '+cash(centavos/100):'Selecciona carreras listas para preparar una liquidación.';
- $('payPrepare').disabled=!pagosSeleccion.size||pagosCarrera.legacy;
- return {centavos,items:[...pagosSeleccion].map(id=>actuales.get(id))};
+ const superaSaldo=centavos>0&&centavos>pagosCarrera.saldoCentavos;
+ $('paySelected').textContent=pagosSeleccion.size?pagosSeleccion.size+' seleccionada(s) · '+cash(centavos/100)+(superaSaldo?' · Supera el saldo consultado':''):'Selecciona carreras listas para preparar una liquidación.';
+ $('payPrepare').disabled=!pagosSeleccion.size||pagosCarrera.legacy||superaSaldo;
+ return {centavos,superaSaldo,items:[...pagosSeleccion].map(id=>actuales.get(id))};
 }
 function detalleDatosPago(o,datos){
  const box=el('div',null,'pay-facts');
@@ -256,7 +257,7 @@ $('payFilter').onchange=()=>{pagosPagina=0;pintarPagosCarrera()};
 $('payPrev').onclick=()=>{if(pagosPagina>0)pagosPagina--;pintarPagosCarrera()};
 $('payNext').onclick=()=>{pagosPagina++;pintarPagosCarrera()};
 $('payPrepare').onclick=()=>{
- const seleccion=actualizarSeleccionPago();if(!seleccion?.items.length||pagosCarrera.legacy)return;
+ const seleccion=actualizarSeleccionPago();if(!seleccion?.items.length||pagosCarrera.legacy||seleccion.superaSaldo)return;
  const rev=revision,cid=selected,id=crypto.randomUUID(),host=$('payDialogArea'),dialog=el('dialog');
  const titulo=el('h3','Preparar liquidación'),total=seleccion.centavos/100;
  const formulario=el('form');
@@ -285,7 +286,7 @@ async function cargarPagosCarrera(s,rev){
   if(rev!==revision)return;
   const map=new Map((datos.estados||[]).map(m=>[m.id,m]));
   const vouchers=new Map((s.vouchers||[]).map(v=>[v.carrera,v]));
-  pagosCarrera={legacy:Boolean(datos.pagos_previos_sin_detalle),vouchers,filas:carreras.map(o=>{const m=map.get(o.id);return {o,m,estado:estadoPago(o,m),neto:importePago(o,m)}})};
+  pagosCarrera={legacy:Boolean(datos.pagos_previos_sin_detalle),saldoCentavos:Math.round(Number(s.saldo||0)*100),vouchers,filas:carreras.map(o=>{const m=map.get(o.id);return {o,m,estado:estadoPago(o,m),neto:importePago(o,m)}})};
   $('payProblem').textContent=pagosCarrera.legacy?'Hay pagos anteriores sin detalle por carrera. La liquidación nueva queda bloqueada para evitar duplicados.':'';
  }catch(e){if(rev===revision)$('payProblem').textContent=e.message||'No se pudo cargar el control de pagos.';}
 }
