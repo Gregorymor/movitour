@@ -8,7 +8,20 @@
 .portal-logo{display:block;width:min(100%,420px);height:auto;aspect-ratio:3/1;border-radius:9px}
 .portal-heading{min-width:0}.portal-heading h1{margin-top:0;margin-bottom:10px}
 .portal-company{margin:0 0 10px;overflow-wrap:anywhere}.portal-company .caption{display:block;font-size:.85rem;font-weight:700;color:#465c72}.portal-company strong{font-size:1.16rem}.portal-company .ruc{display:inline-block;font-variant-numeric:tabular-nums}
-</style></head><body><header class="flex"><img id="portalLogo" class="portal-logo" src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" width="1536" height="512" alt="Movitour · Transporte ejecutivo y turismo"><div id="staffBrand" hidden><strong>MOVITOUR</strong> · Optimustrans S. A.</div><a href="./">Volver al panel principal</a></header>
+
+.row.mv-tint{background:var(--company-tint,#eef4fb);color:#112a49;border:1px solid #112a4935;border-inline-start:5px solid var(--company-accent,#245780);border-radius:12px;padding:13px 14px;margin:9px 0;gap:10px}
+.mv-chip{display:inline-block;background:var(--company-accent,#245780);color:white;border-radius:6px;padding:2px 7px;font-size:.82rem;font-weight:800}.mv-unit-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 8px;margin-bottom:4px}.mv-unit-row .secondary{background:#fff;color:#112a49;border:1px solid #112a4957}
+.mv-report-company{background:var(--company-tint,#eef4fb)!important;color:#112a49!important;border-inline-start:4px solid var(--company-accent,#245780)!important}.portal-company.mv-tint,.mv-company-summary{background:var(--company-tint,#eef4fb);color:#112a49;border-inline-start:5px solid var(--company-accent,#245780);border-radius:8px;padding:8px 12px}
+</style><script>
+(function(){
+ const soft=['#EAF2FC','#E8F5ED','#FFF3DE','#F1EAF9','#E6F4F5','#FCEDE8'], dark=['#245780','#23614B','#805012','#694986','#1B646C','#944232'];
+ function colors(key,company){const value=String(key??'').trim().toUpperCase();let h=0;for(let i=0;i<value.length;i++)h=(Math.imul(31,h)+value.charCodeAt(i))|0;const n=company&&value==='TRI'?0:company&&value==='VEN'?1:(h&2147483647)%soft.length;return [soft[n],dark[n]]}
+ function company(o){return colors(String(o?.codigo||o?.razon_social||'').split('-')[0],true)}
+ function unit(o){const key=String(o?.numero_unidad??'').trim();if(/^[0-9]{1,9}$/.test(key)){const i=Number(key)%soft.length;return [soft[i],dark[i]]}return colors(key||o?.placa||'',false)}
+ function style(c){return '--company-tint:'+c[0]+';--company-accent:'+c[1]}
+ window.MovitourColors=Object.freeze({company,unit,style});
+})();
+</script></head><body><header class="flex"><img id="portalLogo" class="portal-logo" src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" width="1536" height="512" alt="Movitour · Transporte ejecutivo y turismo"><div id="staffBrand" hidden><strong>MOVITOUR</strong> · Optimustrans S. A.</div><a href="./">Volver al panel principal</a></header>
 <main><p id="status" class="notice" role="status" aria-live="polite">Cargando…</p>
 <section id="auth" hidden><h1 id="authTitle"></h1>
 <form id="login"><div class="grid"><label>Correo electrónico<input name="correo" type="email" autocomplete="username" required></label><div><label for="portal-clave-1">Contraseña</label><div class="password-field"><input id="portal-clave-1" name="clave" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" aria-label="Mostrar contraseña" aria-controls="portal-clave-1" aria-pressed="false" title="Mostrar u ocultar contraseña"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div></div></div><button>Ingresar</button><button type="button" id="forgot" class="alt">¿Olvidaste tu contraseña?</button></form>
@@ -16,7 +29,7 @@
 <form id="recovery" hidden><label>Correo de tu cuenta<input name="correo" type="email" autocomplete="email" required></label><button>Solicitar enlace</button><button type="button" class="alt" id="backLogin">Volver</button></form>
 <div id="signupBox" hidden><div style="margin-top:20px;border-top:1px solid #dfe6ef;padding-top:18px"><p class="muted">¿Necesitas ayuda con tu acceso o quieres conocer nuestros servicios?</p><a style="display:inline-block;padding:11px 14px;border:1px solid #d7a823;border-radius:9px;background:#112a49;color:#ffd34d;font-weight:750;text-decoration:none" href="./contacto-movitour.html">Contacta a Movitour</a></div></div>
 </section>
-<div id="dashboard" hidden><section class="flex"><div class="portal-heading"><h1 id="title"></h1><div id="portalCompany" class="portal-company" hidden><span class="caption">Mi empresa</span><strong id="portalCompanyName"></strong> <span id="portalCompanyRuc" class="muted ruc"></span></div><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="backAdmin" type="button" class="alt" hidden>← Volver al panel de administración</button><button id="logout" type="button" class="alt">Cerrar sesión</button></div></section>
+<div id="dashboard" hidden><section class="flex"><div class="portal-heading"><h1 id="title"></h1><div id="portalCompany" class="portal-company mv-tint" hidden><span class="caption">Mi empresa</span><strong id="portalCompanyName"></strong> <span id="portalCompanyRuc" class="muted ruc"></span></div><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="backAdmin" type="button" class="alt" hidden>← Volver al panel de administración</button><button id="logout" type="button" class="alt">Cerrar sesión</button></div></section>
 <section id="selectBox" hidden><label>Empresa <select id="company"><option value="">Selecciona una empresa</option></select></label></section>
 <details id="suspendedAdmins" class="noprint" hidden>
 <summary>Administradores corporativos suspendidos</summary>
@@ -97,15 +110,17 @@ $('surchargeBase').oninput=updateSurchargeQuote;
 function syncModeLink(){const l=$('modeLink');l.textContent=review?'Ir a Cartera (administración)':'Revisar vista del cliente';l.href='./empresas.html?modo='+(review?'cartera':'revision')+(selected?'&empresa='+encodeURIComponent(selected):'');}
 show('portalLogo',!staffView);show('staffBrand',staffView);
 async function showPortalCompany(summary,token){
- if(staffView)return;
- let rucLabel='No disponible';
+ let rucLabel='No disponible',codigo='';
  if(summary.id){
   try{
-   const {data,error}=await sb.from('empresas').select('ruc').eq('id',summary.id).maybeSingle();
-   if(!error&&data)rucLabel=String(data.ruc??'').trim()||'No registrado';
+   const {data,error}=await sb.from('empresas').select(staffView?'codigo':'codigo,ruc').eq('id',summary.id).maybeSingle();
+   if(!error&&data){codigo=data.codigo||'';rucLabel=String(data.ruc??'').trim()||'No registrado';}
   }catch(_){}
  }
  if(token!==serial)return;
+ const colors=MovitourColors.style(MovitourColors.company({codigo,razon_social:summary.nombre}));
+ if(staffView){const title=$('companyTitle');title.classList.add('mv-company-summary');title.style.cssText=colors;return;}
+ $('portalCompany').style.cssText=colors;
  $('portalCompanyName').textContent=summary.nombre;
  $('portalCompanyRuc').textContent='· RUC: '+rucLabel;
  show('portalCompany',true);
