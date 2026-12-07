@@ -188,7 +188,7 @@ function pintarCarrerasConductor(active){
  }
  if(active==='vouchers'){
   $('voucherSectionNote').textContent='El código de voucher es el número de la solicitud. El estado indica si hay una validación registrada. No se incluyen las carreras en efectivo.'+corte;
-  if(internal&&s.puede_gestionar_acceso){
+  if(staffView){
    const filas=conVoucher.slice(0,1000);let registro=datosVouchersPorConsulta.get(s);
    if(!registro){registro={filas:new Map(),cargando:filas.length>0,error:false};datosVouchersPorConsulta.set(s,registro);if(filas.length)void cargarDatosVouchersAdmin(s,filas,registro,revision,selected);}
    const host=$('vouchersTable');host.replaceChildren();
