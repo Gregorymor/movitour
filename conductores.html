@@ -151,8 +151,8 @@ function pintarCarrerasConductor(active){
   grid('rides',['Servicio','Fecha','Origen','Destino','Unidad','Estado','Forma de pago','Valor conductor','Comisión'],fil.slice(0,1000).map(o=>[o.numero,rideDate(o.fecha),o.origen,o.destino,o.unidad,states[o.estado]||o.estado,pay[o.forma_pago]||o.forma_pago,cash(o.valor),o.comision==null?'—':cash(o.comision)+' ('+o.pct+'%)']),active==='carreras'?'No hay carreras en efectivo en este período.':'No hay carreras en estas fechas. Cambia el período para revisar otras fechas.');
  }
  if(active==='vouchers'){
-  $('voucherSectionNote').textContent='Crédito corporativo y otros servicios no pagados en efectivo con voucher registrado. No se incluyen las carreras en efectivo.'+corte;
-  grid('vouchersTable',['Servicio','Fecha','Forma de pago','Estado de carrera','Código de voucher','Estado del voucher','Valor conductor','Neto sin otros cargos'],conVoucher.slice(0,1000).map(({o,v})=>[o.numero,rideDate(o.fecha),pay[o.forma_pago]||o.forma_pago,states[o.estado]||o.estado,v?.codigo||'—',v?(states[v.estado]||v.estado):'Sin voucher registrado',cash(o.valor),o.comision==null||o.valor==null?'—':cash(Number(o.valor)-Number(o.comision))]),'No hay carreras con voucher ni de crédito corporativo en este período.');
+  $('voucherSectionNote').textContent='El código de voucher es el número de la solicitud. El estado indica si hay una validación registrada. No se incluyen las carreras en efectivo.'+corte;
+  grid('vouchersTable',['Código de voucher','Fecha','Forma de pago','Estado de carrera','Estado del voucher','Valor conductor','Neto sin otros cargos'],conVoucher.slice(0,1000).map(({o,v})=>[o.numero||'Sin número de solicitud',rideDate(o.fecha),pay[o.forma_pago]||o.forma_pago,states[o.estado]||o.estado,v?(states[v.estado]||v.estado):'Sin validación registrada',cash(o.valor),o.comision==null||o.valor==null?'—':cash(Number(o.valor)-Number(o.comision))]),'No hay carreras con voucher ni de crédito corporativo en este período.');
  }
 }
 
@@ -203,7 +203,7 @@ function mostrarDetallePago(item,card,button){
  if(existe){existe.remove();button.textContent='Ver detalle';button.setAttribute('aria-expanded','false');return;}
  const box=el('div',null,'pay-card-detail');button.textContent='Ocultar detalle';button.setAttribute('aria-expanded','true');
  const voucher=pagosCarrera.vouchers.get(o.id);
- const extra=[['Voucher',voucher?.codigo||'Sin código de voucher registrado'],['Valor conductor',o.valor==null?'Sin tarifa':cash(m?.estado==='pagada'?m.bruto:o.valor)],
+ const extra=[['Código de voucher',o.numero||'Sin número de solicitud'],['Estado del voucher',voucher?(states[voucher.estado]||voucher.estado):'Sin validación registrada'],['Valor conductor',o.valor==null?'Sin tarifa':cash(m?.estado==='pagada'?m.bruto:o.valor)],
  ['Comisión',o.comision==null?'Sin calcular':cash(m?.estado==='pagada'?m.comision:o.comision)+' · '+o.pct+'%'],
  ['Neto de la carrera',neto==null?'Sin calcular':cash(neto)]];
  if(m?.motivo)extra.push([estado==='revision'?'Motivo de revisión':'Última observación',m.motivo]);
