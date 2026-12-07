@@ -4,7 +4,11 @@
 @media print{header,#auth,#selectBox,#status,button,form,.noprint{display:none!important}body{background:white}main{max-width:none}.scroll{overflow:visible}}
 .password-field{position:relative}.password-field input{padding-inline-end:54px}.password-field .password-toggle{position:absolute;inset-inline-end:4px;top:4px;min-width:44px;min-height:43px;display:grid;place-items:center;background:transparent;border:0;margin:0;padding:0;color:#16304f}.password-toggle:focus-visible{outline:2px solid #17628b;outline-offset:1px}.password-toggle .eye-slash{display:none}.password-toggle[aria-pressed=true] .eye-slash{display:inline}
 .form-note{margin:8px 0;padding:9px 11px;border-radius:8px;background:#e7f5ee;color:#1a6341;font-weight:650}.form-note:empty{display:none}.form-note.error{background:#fff1f1;color:#9a2626}
-[hidden]{display:none!important}</style></head><body><header class="flex"><div><strong>MOVITOUR</strong> · Optimustrans S. A.</div><a href="./">Volver al panel principal</a></header>
+[hidden]{display:none!important}
+.portal-logo{display:block;width:min(100%,420px);height:auto;aspect-ratio:3/1;border-radius:9px}
+.portal-heading{min-width:0}.portal-heading h1{margin-top:0;margin-bottom:10px}
+.portal-company{margin:0 0 10px;overflow-wrap:anywhere}.portal-company .caption{display:block;font-size:.85rem;font-weight:700;color:#465c72}.portal-company strong{font-size:1.16rem}.portal-company .ruc{display:inline-block;font-variant-numeric:tabular-nums}
+</style></head><body><header class="flex"><img id="portalLogo" class="portal-logo" src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" width="1536" height="512" alt="Movitour · Transporte ejecutivo y turismo"><div id="staffBrand" hidden><strong>MOVITOUR</strong> · Optimustrans S. A.</div><a href="./">Volver al panel principal</a></header>
 <main><p id="status" class="notice" role="status" aria-live="polite">Cargando…</p>
 <section id="auth" hidden><h1 id="authTitle"></h1>
 <form id="login"><div class="grid"><label>Correo electrónico<input name="correo" type="email" autocomplete="username" required></label><div><label for="portal-clave-1">Contraseña</label><div class="password-field"><input id="portal-clave-1" name="clave" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" aria-label="Mostrar contraseña" aria-controls="portal-clave-1" aria-pressed="false" title="Mostrar u ocultar contraseña"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div></div></div><button>Ingresar</button><button type="button" id="forgot" class="alt">¿Olvidaste tu contraseña?</button></form>
@@ -12,7 +16,7 @@
 <form id="recovery" hidden><label>Correo de tu cuenta<input name="correo" type="email" autocomplete="email" required></label><button>Solicitar enlace</button><button type="button" class="alt" id="backLogin">Volver</button></form>
 <div id="signupBox" hidden><div style="margin-top:20px;border-top:1px solid #dfe6ef;padding-top:18px"><p class="muted">Si tu empresa ya está registrada, ingresa con tus credenciales, recupera tu contraseña o <a style="color:#102944;font-weight:700;text-decoration:underline" href="mailto:cmovitour@gmail.com?subject=Consulta%20a%20Movitour%20%E2%80%93%20Servicios%20y%20promociones&amp;body=MOVITOUR%0ATransporte%20corporativo%20y%20ejecutivo%0A%0AEstimado%20equipo%20de%20Movitour%3A%0A%0AMe%20gustar%C3%ADa%20conocer%20m%C3%A1s%20sobre%20sus%20servicios%2C%20beneficios%20y%20promociones.%0A%0AMi%20requerimiento%20o%20solicitud%3A%0A%5BEscriba%20aqu%C3%AD%20su%20consulta%5D%0A%0ANombre%3A%0AEmpresa%20(opcional)%3A%0ATel%C3%A9fono%20de%20contacto%20(opcional)%3A%0A%0AGracias%20por%20su%20atenci%C3%B3n.%0Awww.moviturs.com">Consulta a Movitour – Servicios y promociones</a>.</p></div></div>
 </section>
-<div id="dashboard" hidden><section class="flex"><div><h1 id="title"></h1><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="backAdmin" type="button" class="alt" hidden>← Volver al panel de administración</button><button id="logout" type="button" class="alt">Cerrar sesión</button></div></section>
+<div id="dashboard" hidden><section class="flex"><div class="portal-heading"><h1 id="title"></h1><div id="portalCompany" class="portal-company" hidden><span class="caption">Mi empresa</span><strong id="portalCompanyName"></strong> <span id="portalCompanyRuc" class="muted ruc"></span></div><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="backAdmin" type="button" class="alt" hidden>← Volver al panel de administración</button><button id="logout" type="button" class="alt">Cerrar sesión</button></div></section>
 <section id="selectBox" hidden><label>Empresa <select id="company"><option value="">Selecciona una empresa</option></select></label></section>
 <details id="suspendedAdmins" class="noprint" hidden>
 <summary>Administradores corporativos suspendidos</summary>
@@ -81,7 +85,7 @@ async function run(btn,job){if(btn){btn.disabled=true;btn.setAttribute('aria-bus
 function onForm(id,fn){$(id).onsubmit=e=>{e.preventDefault();const f=e.currentTarget;void run(e.submitter,()=>fn(Object.fromEntries(new FormData(f)),f));}}
 function fillForm(id,d){const f=$(id);for(const [key,val] of Object.entries(d)){const x=f.elements.namedItem(key);if(x)x.value=val??''}}
 function authScreen(which){show('login',which==='login');show('signupBox',which==='login'&&!staffView);show('recovery',which==='recovery');show('reset',which==='reset');show('auth',true)}
-function clearWorkspace(){show('workspace',false);show('paymentBox',false);for(const id of ['cards','invoices','accesses','rides','passengers'])$(id).replaceChildren();rides=[];$('rideCount').textContent='';$('download').disabled=$('print').disabled=true;}
+function clearWorkspace(){show('portalCompany',false);$('portalCompanyName').textContent='';$('portalCompanyRuc').textContent='';show('workspace',false);show('paymentBox',false);for(const id of ['cards','invoices','accesses','rides','passengers'])$(id).replaceChildren();rides=[];$('rideCount').textContent='';$('download').disabled=$('print').disabled=true;}
 function updateSurchargeQuote(){
  const input=$('surchargeBase'),value=input.value;
  if(!value||!input.validity.valid){$('surchargeQuote').textContent='';return;}
@@ -91,11 +95,27 @@ function updateSurchargeQuote(){
 }
 $('surchargeBase').oninput=updateSurchargeQuote;
 function syncModeLink(){const l=$('modeLink');l.textContent=review?'Ir a Cartera (administración)':'Revisar vista del cliente';l.href='./empresas.html?modo='+(review?'cartera':'revision')+(selected?'&empresa='+encodeURIComponent(selected):'');}
+show('portalLogo',!staffView);show('staffBrand',staffView);
+async function showPortalCompany(summary,token){
+ if(staffView)return;
+ let rucLabel='No disponible';
+ if(summary.id){
+  try{
+   const {data,error}=await sb.from('empresas').select('ruc').eq('id',summary.id).maybeSingle();
+   if(!error&&data)rucLabel=String(data.ruc??'').trim()||'No registrado';
+  }catch(_){}
+ }
+ if(token!==serial)return;
+ $('portalCompanyName').textContent=summary.nombre;
+ $('portalCompanyRuc').textContent='· RUC: '+rucLabel;
+ show('portalCompany',true);
+}
 async function refresh(){
  syncModeLink(); const token=++serial;clearWorkspace();
  const s=await rpc('resumen');if(token!==serial)return;
  today=s.hoy;
- $('companyTitle').textContent=s.nombre;
+ $('companyTitle').textContent=staffView?s.nombre:'Resumen de mi empresa';
+ await showPortalCompany(s,token);if(token!==serial)return;
  feeRate=Number(s.recargo_admin_pct??10);
  const summary=[['Gastos administrativos vigentes',feeRate+'%'],['Cupo autorizado',currency(s.cupo)],['Plazo',s.plazo==null?'Sin configurar':s.plazo+' días'],['Saldo pendiente',currency(s.saldo)],['Crédito disponible',currency(s.disponible)]];
  if(Number(s.exceso)>0)summary.push(['Exceso de cupo',currency(s.exceso)]);
@@ -191,7 +211,7 @@ async function start(user){
  $('company').value=cs.some(c=>c.id===requested)?requested:'';selected=$('company').value;
  if(selected)await refresh();else syncModeLink();
  }else{await refresh();}
- $('email').textContent=user.email||'';$('title').textContent=review?'Revisión del portal de empresas':internal?'Cartera y crédito':'Portal de empresas';
+ $('email').textContent=user.email||'';$('title').textContent=review?'Revisión del portal de empresas':internal?'Cartera y crédito':'Bienvenido a Movitour';
  show('verifyNote',review);show('modeLink',staffView&&perfil?.activo&&perfil.rol==='administrador');
  show('backAdmin',!!(staffView&&perfil?.activo&&perfil.rol==='administrador'));
  $('companyReferralPreview').reset();$('companyReferralPreview').elements.medio.dispatchEvent(new Event('change'));$('companyReferralStatus').textContent='';$('companyReferrer').value=user.user_metadata?.full_name||user.user_metadata?.nombre||user.email||'';show('companyReferralPrivate',!staffView);show('auth',false);show('dashboard',true);
@@ -253,7 +273,7 @@ passengerForm.onsubmit=async e=>{
  }finally{b.disabled=false;}
 };
 onForm('ridesForm',d=>loadRides(d));
-$('authTitle').textContent=review?'Acceso a la vista de revisión':internal?'Acceso a Cartera':'Portal de empresas';
+$('authTitle').textContent=review?'Acceso a la vista de revisión':internal?'Acceso a Cartera':'Portal de mi empresa';
 sb.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'&&session){resetting=true;show('dashboard',false);authScreen('reset');status('')}if(event==='SIGNED_OUT'&&!resetting){++serial;clearWorkspace();show('dashboard',false);authScreen('login')}});
 void run(null,async()=>{const {data,error}=await sb.auth.getSession();if(resetting&&data.session&&!error)return;if(resetting){resetting=false;authScreen('recovery');status('El enlace no contiene una sesión válida. Solicita uno nuevo.',true);return;}if(data.session){const {data:u}=await sb.auth.getUser();if(u.user)return start(u.user);}authScreen('login')});
 </script></body></html>
