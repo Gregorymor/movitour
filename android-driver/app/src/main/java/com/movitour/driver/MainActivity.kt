@@ -51,6 +51,8 @@ private fun DriverApp() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<Pair<DispatchRideRepository, String>?>(null) }
+    var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
+    var finance by remember { mutableStateOf(false) }
     var logoutAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -71,9 +73,14 @@ private fun DriverApp() {
         ) {
             val current = session
             if (current != null) {
-                DispatchInbox(current.first, current.second)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!finance, { finance = false }, { Text("Carreras") })
+                    FilterChip(finance, { finance = true }, { Text("Mi cuenta") })
+                }
+                if (!finance) DispatchInbox(current.first, current.second)
+                else accountClient?.let { FinanceScreen(it) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, title = { Text("Cerrar sesión") }, text = { Text("Confirma que deseas salir de tu cuenta.") }, confirmButton = { TextButton(onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { logoutAction?.invoke(); session = null; logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
+                if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, title = { Text("Cerrar sesión") }, text = { Text("Confirma que deseas salir de tu cuenta.") }, confirmButton = { TextButton(onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { logoutAction?.invoke(); session = null; accountClient = null; finance = false; logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
             } else {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF112A49))) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -123,6 +130,8 @@ private fun DriverApp() {
                             } else {
                                 secret = ""
                                 logoutAction = { client.auth.signOut() }
+                                accountClient = client
+                                finance = false
                                 session = DispatchRideRepository(client) to access.driverId
                             }
                         } catch (cancelled: CancellationException) {
@@ -144,6 +153,75 @@ private fun DriverApp() {
                 }
                 Text("Acceso seguro · Alfa 0.1", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
             }
+        }
+    }
+}
+
+@Composable
+private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
+    var report by remember(client) { mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
+    var error by remember(client) { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(0) }
+    var filter by remember { mutableStateOf("Estado de cuenta") }
+    LaunchedEffect(client, retry) {
+        report = null
+        error = false
+        try {
+            report = client.postgrest.rpc("movitour_conductor", buildJsonObject {
+                put("accion", "resumen")
+                put("datos", buildJsonObject { put("modo", "portal") })
+            }).decodeAs<kotlinx.serialization.json.JsonObject>()
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (ex: Exception) { error = true }
+    }
+    Text("Mi cuenta financiera", style = MaterialTheme.typography.headlineSmall)
+    TextButton(onClick = { retry++ }) { Text("Actualizar") }
+    if (error) Text("No se pudo consultar tu cuenta.", color = MaterialTheme.colorScheme.error)
+    val data = report
+    if (data == null && !error) CircularProgressIndicator()
+    if (data != null) {
+        fun field(o: kotlinx.serialization.json.JsonObject, k: String) =
+            (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeUnless { it == "null" } ?: "—"
+        fun money(o: kotlinx.serialization.json.JsonObject, k: String) =
+            field(o,k).toBigDecimalOrNull()?.setScale(2, java.math.RoundingMode.HALF_UP)?.let { "USD " + it.toPlainString() } ?: "—"
+        Text("Período: " + field(data,"desde") + " a " + field(data,"hasta"))
+        for (option in listOf("Estado de cuenta", "Vouchers", "Liquidaciones", "Anticipos", "Multas y descuentos")) {
+            FilterChip(filter == option, { filter = option }, { Text(option) })
+        }
+        if (filter == "Estado de cuenta") {
+            for ((label,key) in listOf("Saldo anterior" to "saldo_inicial", "Carreras finalizadas" to "carreras_periodo", "Ajustes a favor" to "ajustes", "Descuentos y cobros" to "deducciones", "Saldo" to "saldo")) {
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) { Text(label); Text(money(data,key), style = MaterialTheme.typography.titleLarge) } }
+            }
+        }
+        val vouchers = (data["vouchers"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }.orEmpty()
+        val source = data[if (filter == "Vouchers") "carreras" else "movimientos"] as? kotlinx.serialization.json.JsonArray
+        val rows = source?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }?.filter { row ->
+            when (filter) {
+                "Vouchers" -> field(row,"forma_pago") != "efectivo" && (field(row,"forma_pago") == "mensual_factura" || vouchers.any { field(it,"carrera") == field(row,"id") })
+                "Liquidaciones" -> field(row,"clase") == "liquidacion"
+                "Anticipos" -> field(row,"clase") == "anticipo"
+                "Multas y descuentos" -> field(row,"clase") in listOf("multa","descuento")
+                else -> true
+            }
+        }
+        if (source == null) Text("Información no disponible.")
+        else if (rows.isNullOrEmpty()) Text("Sin registros en este período.")
+        else {
+            for (row in rows.take(1000)) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(if (filter == "Vouchers") field(row,"numero") else field(row,"clase").replace('_',' '), style = MaterialTheme.typography.titleMedium)
+                        Text(field(row,"fecha"))
+                        if (filter == "Vouchers") {
+                            Text("Carrera: " + field(row,"estado"))
+                            val v = vouchers.firstOrNull { field(it,"carrera") == field(row,"id") && field(it,"estado") != "anulado" } ?: vouchers.firstOrNull { field(it,"carrera") == field(row,"id") }
+                            Text("Voucher: " + (v?.let { field(it,"estado") } ?: "Sin validación registrada"))
+                        } else Text(field(row,"concepto"))
+                        Text(money(row,"valor"))
+                    }
+                }
+            }
+            if (rows.size > 1000) Text("Se muestran los primeros 1000 registros.")
         }
     }
 }
