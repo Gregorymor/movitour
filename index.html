@@ -171,6 +171,35 @@ async function loadEmpresas(){
  const refLink=document.createElement('a');refLink.href='./referidos.html';refLink.textContent='Abrir formulario de referidos (prueba) ↗';refLink.style.cssText='display:inline-flex;align-items:center;justify-content:center;max-width:100%;box-sizing:border-box;margin:16px 0;padding:13px 20px;background:#23467c;color:#fff;border:1px solid #23467c;border-radius:9px;font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 2px 5px #23467c26;';$('passList').before(refLink);
  for(const boton of filasPasajeros){
  const p=ps[Number(boton.dataset.pass)],group=document.createElement('div');group.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';boton.before(group);group.append(boton);
+ if(es.some(empresa=>empresa.codigo==='PAR'&&String(empresa.id)===String(p.empresa_id))){
+  const estado=document.createElement('span'),control=document.createElement('button');
+  estado.setAttribute('role','status');
+  control.type='button';
+  control.className='secondary';
+  const mostrarEstado=()=>{
+   estado.textContent=p.activo?'Activo':'Suspendido';
+   control.textContent=p.activo?'Suspender pasajero':'Reactivar pasajero';
+  };
+  mostrarEstado();
+  group.append(estado,control);
+  control.onclick=async()=>{
+   const activo=!p.activo;
+   if(!confirm((activo?'¿Reactivar a ':'¿Suspender a ')+p.nombre+'?'))return;
+   control.disabled=true;
+   try{
+    const {data,error}=await sb.from('empleados').update({activo}).eq('id',p.id).eq('empresa_id',p.empresa_id).eq('activo',p.activo).select('activo').maybeSingle();
+    if(error)throw error;
+    if(!data)throw new Error('Vuelve a abrir Usuarios y pasajeros y revisa su estado.');
+    p.activo=data.activo;
+    mostrarEstado();
+    msg('Estado del pasajero actualizado.');
+   }catch(error){
+    msg('No se pudo cambiar el estado. '+error.message,true);
+   }finally{
+    control.disabled=false;
+   }
+  };
+ }
  const mensaje=document.createElement('button');mensaje.type='button';mensaje.className='secondary';mensaje.textContent='Enviar mensaje';group.append(mensaje);
  const invitacion=document.createElement('button');invitacion.type='button';invitacion.className='secondary';invitacion.textContent='Invitación de referidos';group.append(invitacion);
  const compose=(inv)=>{const d=document.createElement('dialog');d.style.cssText='width:min(92vw,520px);border:1px solid #dfe6ef;border-radius:14px;padding:20px';const h=document.createElement('h3');h.textContent=inv?'Invitación al programa de referidos':'Enviar mensaje';const name=document.createElement('p');name.textContent=p.nombre;name.style.cssText='color:#23467c;font-weight:800;font-size:19px;margin:12px 0';const note=document.createElement('p');note.textContent=inv?'Vista previa: los códigos personales todavía no están habilitados. No se puede enviar esta invitación como definitiva.':'Envía promociones únicamente a destinatarios que hayan autorizado recibirlas.';const t=document.createElement('textarea');t.rows=6;t.style.width='100%';t.value=inv?'Te invitamos a conocer el futuro programa de referidos Movitour. Transporte ejecutivo y turismo.':'Hola, '+p.nombre+'. Te saludamos de Movitour. ';const header=document.createElement('div');header.style.cssText='background:#102944;color:white;text-align:center;padding:20px;border-radius:10px 10px 0 0;border-bottom:5px solid #ffcc24';const brand=document.createElement('h2');brand.textContent='MOVITOUR';brand.style.color='#ffcc24';const tagline=document.createElement('div');tagline.textContent='OPTIMUSTRANS S. A. · Transporte ejecutivo y turismo';header.append(brand,tagline);
