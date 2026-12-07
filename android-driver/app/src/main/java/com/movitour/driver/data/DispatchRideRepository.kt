@@ -3,10 +3,12 @@ package com.movitour.driver.data
 import com.movitour.driver.ui.AssignedRide
 import com.movitour.driver.ui.RideStatus
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.json.*
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -32,7 +34,8 @@ class DispatchRideRepository(private val client: SupabaseClient) {
 
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
-        return client.from("operaciones").select {
+        checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
+        return client.from("operaciones").select(Columns.list("id", "origen", "destino", "fecha_servicio", "valor_conductor", "estado")) {
             filter { eq("conductor_id", driverId) }
             order("fecha_servicio", Order.ASCENDING)
         }.decodeList<OperationRow>().mapNotNull { row ->
@@ -56,6 +59,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     }
 
     suspend fun portalHistory(): List<PortalRide> {
+        checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
         val summary = client.postgrest.rpc("movitour_conductor", buildJsonObject {
             put("accion", "resumen")
             put("datos", buildJsonObject { put("modo", "portal") })

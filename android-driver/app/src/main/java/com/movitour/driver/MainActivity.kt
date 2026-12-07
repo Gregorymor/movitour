@@ -56,6 +56,18 @@ private fun DriverApp() {
     var logoutAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(accountClient) {
+        val activeClient = accountClient ?: return@LaunchedEffect
+        activeClient.auth.sessionStatus.collect {
+            if (activeClient.auth.currentSessionOrNull() == null && accountClient === activeClient) {
+                session = null
+                accountClient = null
+                logoutAction = null
+                finance = false
+                error = "Tu sesión terminó. Inicia sesión nuevamente para consultar tus servicios."
+            }
+        }
+    }
 
     Scaffold(topBar = {
         if (session != null) {
@@ -113,13 +125,16 @@ private fun DriverApp() {
                                 install(Auth) {
                                     autoLoadFromStorage = false
                                     autoSaveToStorage = false
+                                    alwaysAutoRefresh = true
                                 }
                                 install(Postgrest)
                             }
+                            client.auth.awaitInitialization()
                             client.auth.signInWith(Email) {
                                 email = loginEmail
                                 password = loginPassword
                             }
+                            checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
                             authenticated = true
                             val access = client.postgrest.rpc("movitour_conductor", buildJsonObject {
                                 put("accion", "resumen")
@@ -167,6 +182,7 @@ private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
         report = null
         error = false
         try {
+            checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
             report = client.postgrest.rpc("movitour_conductor", buildJsonObject {
                 put("accion", "resumen")
                 put("datos", buildJsonObject { put("modo", "portal") })
