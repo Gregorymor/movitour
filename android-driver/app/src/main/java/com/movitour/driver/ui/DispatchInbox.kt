@@ -47,6 +47,7 @@ fun DispatchInbox(
             Text("Carreras de despacho", style = MaterialTheme.typography.titleLarge)
             OutlinedButton(onClick = { refresh++ }, enabled = !loading && acceptingRideId == null) { Text("Actualizar") }
         }
+        DriverLocationPanel(modifier = Modifier.padding(vertical = 8.dp))
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         acceptanceMessage?.let { Text(it) }
