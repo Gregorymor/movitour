@@ -754,10 +754,12 @@ function add(form,campo,hist){
  const dir=form.elements[hist?'hist_'+campo:campo];
  const gps=form.elements[hist?'hist_gps_'+campo:'gps_'+campo];
  if(!dir)return;
- const anchor=(gps||dir).closest('label');
+ const anchor=(gps||dir).closest('label')||dir.parentElement;
  if(!anchor||anchor.querySelector('[data-gps-search]'))return;
  const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.gpsSearch=campo;b.textContent='Buscar '+campo+' en Google Maps';b.style.cssText='display:block;width:auto;margin:6px 0';
- b.addEventListener('click',()=>{let q=dir.value.trim();if(!hist&&q.startsWith('__'))q=(document.getElementById('nuevo_'+campo)?.value||'').trim();if(!q){dir.focus();return;}window.open('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q),'_blank','noopener,noreferrer');});
+ const qInput=document.createElement('input');qInput.type='search';qInput.placeholder='Escribe una dirección o lugar';qInput.setAttribute('aria-label','Buscar '+campo+' en Google Maps');qInput.autocomplete='off';anchor.append(qInput);
+ b.addEventListener('click',()=>{let q=qInput.value.trim()||dir.value.trim();if(!qInput.value.trim()&&!hist&&q.startsWith('__'))q=(document.getElementById('nuevo_'+campo)?.value||'').trim();const url='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q||'Guayaquil, Ecuador');const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove();});
+ qInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();b.click();}});
  const hint=document.createElement('small');hint.textContent=gps?'Verifica la ubicación en Google Maps y pega el enlace en este campo.':'Consulta la ubicación en Google Maps; el guardado GPS de destino aún no está disponible aquí.';hint.style.display='block';
  anchor.append(b,hint);
 }
