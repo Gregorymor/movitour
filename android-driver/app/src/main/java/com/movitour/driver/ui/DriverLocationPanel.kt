@@ -94,10 +94,10 @@ fun DriverLocationPanel(modifier: Modifier = Modifier, routeContent: @Composable
             Text("Ubicación del conductor", style = MaterialTheme.typography.titleMedium)
             val fresh = fix?.let { nowNanos - it.elapsedRealtimeNanos in 0L..30_000_000_000L } == true
             Text(if (!requested) "Ubicación desactivada" else if (!foreground) "Ubicación en pausa" else if (fix != null && !fresh) "Señal desactualizada · buscando ubicación" else message)
+            StreetMapPreview(if (requested && foreground && fresh) fix else null)
             if (requested && foreground && fresh) fix?.let {
                 Text("Precisión aproximada: ${it.accuracy.toInt()} m")
                 LocationRadar(it)
-                StreetMapPreview(it)
                 routeContent(it)
             }
             Button(onClick = {

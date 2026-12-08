@@ -29,9 +29,12 @@ class PreviewActivity : ComponentActivity() {
                         Text("Movitour", style = MaterialTheme.typography.headlineLarge)
                         Text("Transporte ejecutivo y turismo")
                         HorizontalDivider()
-                        Text("Prueba técnica · GPS", style = MaterialTheme.typography.titleLarge)
-                        Text("Esta versión no recibe carreras reales. Los servicios cartográficos solo se consultan al activarlos.")
+                        Text("Panel del conductor · versión de prueba", style = MaterialTheme.typography.titleLarge)
+                        Text("Mapa y ubicación disponibles. Esta versión todavía no recibe carreras reales.")
                         DriverLocationPanel { fix -> RouteDiagnosticSetup(fix) }
+                        HorizontalDivider()
+                        Text("Carreras", style = MaterialTheme.typography.titleLarge)
+                        Text("Recepción de carreras pendiente de conexión con la sesión del conductor.")
                     }
                 }
             }

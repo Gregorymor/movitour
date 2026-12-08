@@ -14,18 +14,18 @@ import java.util.Locale
 
 /** Diagnostic map only. The map provider receives the requested geographic area. */
 @Composable
-fun StreetMapPreview(location: Location) {
-    var enabled by remember { mutableStateOf(false) }
-    Text("Mapa de calles · prueba", style = MaterialTheme.typography.titleMedium)
-    Text("Al activar el mapa, OpenStreetMap recibe el área aproximada de consulta. No se envían datos del pasajero.", style = MaterialTheme.typography.bodySmall)
+fun StreetMapPreview(location: Location?) {
+    var enabled by remember { mutableStateOf(true) }
+    Text("Mapa del conductor", style = MaterialTheme.typography.titleMedium)
+    Text("El mapa consulta OpenStreetMap. Sin GPS muestra Guayaquil; con GPS activado muestra tu ubicación. No se envían datos del pasajero.", style = MaterialTheme.typography.bodySmall)
     OutlinedButton(onClick = { enabled = !enabled }) {
         Text(if (enabled) "Cerrar mapa" else "Mostrar mapa de calles")
     }
     if (!enabled) return
-    val lat = location.latitude.coerceIn(-85.0, 85.0)
-    val lon = location.longitude.coerceIn(-179.99, 179.99)
-    val url = remember(lat, lon) {
-        String.format(Locale.US, "https://www.openstreetmap.org/export/embed.html?bbox=%.5f%%2C%.5f%%2C%.5f%%2C%.5f&layer=mapnik&marker=%.5f%%2C%.5f", lon - .004, lat - .004, lon + .004, lat + .004, lat, lon)
+    val lat = (location?.latitude ?: -2.170998).coerceIn(-85.0, 85.0)
+    val lon = (location?.longitude ?: -79.922359).coerceIn(-179.99, 179.99)
+    val url = remember(lat, lon, location != null) {
+        String.format(Locale.US, "https://www.openstreetmap.org/export/embed.html?bbox=%.5f%%2C%.5f%%2C%.5f%%2C%.5f&layer=mapnik", lon - .004, lat - .004, lon + .004, lat + .004) + if (location != null) String.format(Locale.US, "&marker=%.5f%%2C%.5f", lat, lon) else ""
     }
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(300.dp),
