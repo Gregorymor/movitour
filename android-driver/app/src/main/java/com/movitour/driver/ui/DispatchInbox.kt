@@ -92,7 +92,12 @@ fun DispatchInbox(
         }
     }
 
-    val activeRides = rides.filter { it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED }
+    var now by remember { mutableStateOf(java.time.Instant.now()) }
+    LaunchedEffect(Unit) { while (true) { now = java.time.Instant.now(); kotlinx.coroutines.delay(1000) } }
+    var showScheduled by remember { mutableStateOf(false) }
+    val scheduledRides = rides.filter { isScheduledRide(it, now) }.sortedBy { it.requestedTime }
+    val activeRides = rides.filter { (it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED) && !isScheduledRide(it, now) }
+    val visibleRides = if (showScheduled) scheduledRides else activeRides
     val periodStart = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
     val periodEnd = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
     val historicalRides = history.filter { ride ->
@@ -120,11 +125,19 @@ fun DispatchInbox(
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         acceptanceMessage?.let { Text(it) }
         acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        activeRides.forEach { ride ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White)
+            FilterChip(selected = !showScheduled, onClick = { showScheduled = false }, label = { Text("Activas (" + activeRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
+            FilterChip(selected = showScheduled, onClick = { showScheduled = true }, label = { Text("Programadas (" + scheduledRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
+        }
+        visibleRides.forEach { ride ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(ride.number))) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("SERVICIO", style = MaterialTheme.typography.labelSmall, color = navy)
                     Text(ride.number, style = MaterialTheme.typography.titleLarge, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    if (isScheduledRide(ride, now)) Surface(color = Color(0xFFFFF3CD), shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                        Text("CARRERA PROGRAMADA", modifier = Modifier.padding(8.dp), color = Color(0xFF805012), style = MaterialTheme.typography.labelLarge)
+                    }
                     Text(ecuadorRideDate(ride.requestedTime), color = navy)
                     HorizontalDivider(color = navy.copy(alpha = 0.12f))
                     Text("USUARIO", style = MaterialTheme.typography.labelSmall, color = navy)
@@ -175,7 +188,7 @@ fun DispatchInbox(
                 }
             }
         }
-        if (!loading && error == null && activeRides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sin servicios activos", style = MaterialTheme.typography.titleMedium); Text("Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
+        if (!loading && error == null && visibleRides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (showScheduled) "Sin carreras programadas" else "Sin servicios activos", style = MaterialTheme.typography.titleMedium); Text(if (showScheduled) "Los servicios futuros asignados aparecerán aquí." else "Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
         Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar mis carreras" else "Mis carreras · Historial") }
         if (showHistory) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -252,3 +265,15 @@ internal fun rideCompanyTint(number: String): Color {
 private fun rideLocalDay(value: String): java.time.LocalDate? = try {
     java.time.OffsetDateTime.parse(value).atZoneSameInstant(java.time.ZoneId.of("America/Guayaquil")).toLocalDate()
 } catch (_: Exception) { try { java.time.LocalDate.parse(value) } catch (_: Exception) { null } }
+
+private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean {
+    if (ride.status != RideStatus.PENDING && ride.status != RideStatus.ACCEPTED) return false
+    return runCatching {
+        val time = java.time.OffsetDateTime.parse(ride.requestedTime).toInstant()
+        val zone = java.time.ZoneId.of("America/Guayaquil")
+        val local = time.atZone(zone)
+        if (local.hour == 12 && local.minute == 0 && local.second == 59 && local.nano == 917000000)
+            local.toLocalDate().isAfter(now.atZone(zone).toLocalDate())
+        else time.isAfter(now)
+    }.getOrDefault(false)
+}
