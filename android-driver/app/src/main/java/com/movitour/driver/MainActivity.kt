@@ -258,10 +258,12 @@ private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
         else if (rows.isNullOrEmpty()) Text("Sin registros en este período.")
         else {
             for (row in rows.take(1000)) {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
+                val companyNumber = if (filter == "Vouchers") field(row,"numero") else "—"
+                val tint = if (companyNumber != "—" && companyNumber.contains("-")) com.movitour.driver.ui.rideCompanyTint(companyNumber) else Color(0xFFF0F4F9)
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint, contentColor = navy)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(if (filter == "Vouchers") field(row,"numero") else field(row,"clase").replace('_',' '), style = MaterialTheme.typography.titleMedium)
-                        Text(field(row,"fecha"))
+                        Text(com.movitour.driver.ui.ecuadorRideDate(financeDisplayDate(field(row,"fecha"))))
                         if (filter == "Vouchers") {
                             Text("Carrera: " + field(row,"estado"))
                             val v = vouchers.firstOrNull { field(it,"carrera") == field(row,"id") && field(it,"estado") != "anulado" } ?: vouchers.firstOrNull { field(it,"carrera") == field(row,"id") }

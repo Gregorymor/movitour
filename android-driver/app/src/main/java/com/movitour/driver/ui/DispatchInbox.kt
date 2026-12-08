@@ -239,8 +239,8 @@ internal fun ecuadorRideDate(value: String): String = try {
         .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm", java.util.Locale("es", "EC")))
 } catch (_: Exception) { value }
 
-private fun rideCompanyTint(number: String): Color {
-    val code = number.substringBefore("-").uppercase(java.util.Locale.ROOT)
+internal fun rideCompanyTint(number: String): Color {
+    val code = number.substringBefore("-").trim().uppercase(java.util.Locale.ROOT)
     val palette = listOf(Color(0xFFEAF2FC), Color(0xFFE8F5ED), Color(0xFFFFF3DE), Color(0xFFF1EAF9), Color(0xFFE6F4F5), Color(0xFFFCEDE8))
     return when (code) {
         "TRI" -> Color(0xFFEAF2FC)
