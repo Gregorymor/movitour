@@ -274,6 +274,6 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
         val local = time.atZone(zone)
         if (local.hour == 12 && local.minute == 0 && local.second == 59 && local.nano == 917000000)
             local.toLocalDate().isAfter(now.atZone(zone).toLocalDate())
-        else time.isAfter(now)
+        else local.toLocalDate().isAfter(now.atZone(zone).toLocalDate()) || java.time.Duration.between(now, time).compareTo(java.time.Duration.ofHours(1)) >= 0
     }.getOrDefault(false)
 }
