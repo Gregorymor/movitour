@@ -36,7 +36,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
-        return client.from("operaciones").select(Columns.list("id", "origen", "destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio")) {
+        val assigned = client.from("operaciones").select(Columns.list("id", "origen", "destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio")) {
             filter { eq("conductor_id", driverId) }
             order("fecha_servicio", Order.ASCENDING)
         }.decodeList<OperationRow>().mapNotNull { row ->
@@ -58,6 +58,14 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 number = row.numero ?: "Sin número"
             )
         }
+        // Use only the already authorized driver portal, matching immutable service numbers.
+        if (assigned.isEmpty()) return assigned
+        val passengers = try {
+            portalHistory().filter { it.number != "—" }.associate { it.number to it.passenger }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { emptyMap<String, String>() }
+        return assigned.map { ride -> ride.copy(passenger = passengers[ride.number] ?: "No disponible") }
     }
 
     suspend fun portalHistory(): List<PortalRide> {

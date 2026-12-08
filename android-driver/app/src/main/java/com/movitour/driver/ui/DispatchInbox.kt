@@ -143,6 +143,8 @@ fun DispatchInbox(
                     Text(ride.number, style = MaterialTheme.typography.titleLarge, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     Text(ecuadorRideDate(ride.requestedTime), color = navy)
                     HorizontalDivider(color = navy.copy(alpha = 0.12f))
+                    Text("USUARIO", style = MaterialTheme.typography.labelSmall, color = navy)
+                    Text(ride.passenger, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     Text("ORIGEN", style = MaterialTheme.typography.labelSmall, color = navy)
                     Text(ride.origin.uppercase(java.util.Locale("es", "EC")), color = navy)
                     Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
