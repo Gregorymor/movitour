@@ -26,14 +26,22 @@ fun DispatchInbox(
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
     var historyError by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(true) }
+    var period by remember { mutableStateOf("Hoy") }
+    var today by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil"))) }
+    LaunchedEffect(Unit) { while (true) { today = java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil")); kotlinx.coroutines.delay(30000) } }
+    var archiveMonth by remember { mutableStateOf(java.time.YearMonth.now(java.time.ZoneId.of("America/Guayaquil")).minusMonths(1)) }
     var historyLoading by remember { mutableStateOf(true) }
     var historyRefresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(repository, showHistory, historyRefresh) {
+    LaunchedEffect(repository, showHistory, historyRefresh, period, today, archiveMonth) {
         if (showHistory) {
             historyError = false
             historyLoading = true
-            try { history = repository.portalHistory() }
+            try {
+                val from = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
+                val to = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
+                history = repository.portalHistory(from, to)
+            }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (e: Exception) { historyError = true }
             finally { historyLoading = false }
@@ -85,7 +93,12 @@ fun DispatchInbox(
     }
 
     val activeRides = rides.filter { it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED }
-    val historicalRides = history.filter { it.status.lowercase() in setOf("finalizada", "cancelada", "anulada", "terminada", "rechazada") }
+    val periodStart = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
+    val periodEnd = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
+    val historicalRides = history.filter { ride ->
+        val date = rideLocalDay(ride.date)
+        ride.status.lowercase() in setOf("finalizada", "cancelada", "anulada", "terminada", "rechazada") && date != null && !date.isBefore(periodStart) && !date.isAfter(periodEnd)
+    }.sortedByDescending { it.date }
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -101,35 +114,6 @@ fun DispatchInbox(
                 Text("Mis servicios asignados", style = MaterialTheme.typography.titleLarge, color = navy)
                 Text(if (loading) "Consultando servicios…" else if (error != null) "Consulta no disponible" else "${activeRides.size} servicios activos", color = navy)
                 Button(onClick = { refresh++; historyRefresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
-            }
-        }
-        Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar historial" else "Mis carreras · Historial") }
-        if (showHistory) {
-            if (historyLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            else if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
-            else if (historicalRides.isEmpty()) Text("Sin carreras finalizadas o canceladas en el período.")
-            if (!historyLoading && !historyError) historicalRides.forEach { ride ->
-                val tint = rideCompanyTint(ride.number)
-                val localDate = ecuadorRideDate(ride.date)
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("SERVICIO", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.number, style = MaterialTheme.typography.titleLarge, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text(localDate, style = MaterialTheme.typography.bodySmall, color = navy)
-                        HorizontalDivider(color = navy.copy(alpha = 0.12f))
-                        Text("USUARIO", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.passenger, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("ORIGEN", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.origin.uppercase(java.util.Locale("es", "EC")), color = navy)
-                        Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.destination.uppercase(java.util.Locale("es", "EC")), color = navy)
-                        HorizontalDivider(color = navy.copy(alpha = 0.12f))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(ride.status.replaceFirstChar { it.uppercase() }, color = navy, style = MaterialTheme.typography.labelLarge)
-                            Text(ride.fare.toDoubleOrNull()?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: ride.fare, color = navy, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        }
-                    }
-                }
             }
         }
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -192,6 +176,50 @@ fun DispatchInbox(
             }
         }
         if (!loading && error == null && activeRides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sin servicios activos", style = MaterialTheme.typography.titleMedium); Text("Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
+        Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar mis carreras" else "Mis carreras · Historial") }
+        if (showHistory) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (group in listOf(listOf("Hoy", "Esta semana"), listOf("Este mes", "Historial anterior"))) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        group.forEach { option -> FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option) }, modifier = Modifier.weight(1f), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White)) }
+                    }
+                }
+            }
+            if (period == "Historial anterior") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { archiveMonth = archiveMonth.minusMonths(1) }) { Text("Anterior") }
+                    Text(archiveMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("es", "EC"))), color = navy)
+                    TextButton(onClick = { archiveMonth = archiveMonth.plusMonths(1) }, enabled = archiveMonth.isBefore(java.time.YearMonth.from(today).minusMonths(1))) { Text("Siguiente") }
+                }
+            }
+            Text(if (period == "Hoy") "Carreras de hoy" else period, style = MaterialTheme.typography.titleMedium, color = navy)
+            if (historyLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            else if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
+            else if (historicalRides.isEmpty()) Text("Sin carreras finalizadas o canceladas en el período.")
+            if (!historyLoading && !historyError) historicalRides.forEach { ride ->
+                val tint = rideCompanyTint(ride.number)
+                val localDate = ecuadorRideDate(ride.date)
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("SERVICIO", style = MaterialTheme.typography.labelSmall, color = navy)
+                        Text(ride.number, style = MaterialTheme.typography.titleLarge, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text(localDate, style = MaterialTheme.typography.bodySmall, color = navy)
+                        HorizontalDivider(color = navy.copy(alpha = 0.12f))
+                        Text("USUARIO", style = MaterialTheme.typography.labelSmall, color = navy)
+                        Text(ride.passenger, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("ORIGEN", style = MaterialTheme.typography.labelSmall, color = navy)
+                        Text(ride.origin.uppercase(java.util.Locale("es", "EC")), color = navy)
+                        Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
+                        Text(ride.destination.uppercase(java.util.Locale("es", "EC")), color = navy)
+                        HorizontalDivider(color = navy.copy(alpha = 0.12f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(ride.status.replaceFirstChar { it.uppercase() }, color = navy, style = MaterialTheme.typography.labelLarge)
+                            Text(ride.fare.toDoubleOrNull()?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: ride.fare, color = navy, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
         Text("Sesión iniciada · Alfa 0.1", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
     }
 }
@@ -220,3 +248,7 @@ private fun rideCompanyTint(number: String): Color {
         else -> palette[(code.hashCode() and Int.MAX_VALUE) % palette.size]
     }
 }
+
+private fun rideLocalDay(value: String): java.time.LocalDate? = try {
+    java.time.OffsetDateTime.parse(value).atZoneSameInstant(java.time.ZoneId.of("America/Guayaquil")).toLocalDate()
+} catch (_: Exception) { try { java.time.LocalDate.parse(value) } catch (_: Exception) { null } }

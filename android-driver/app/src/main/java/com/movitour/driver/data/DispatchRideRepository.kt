@@ -68,11 +68,11 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         return assigned.map { ride -> ride.copy(passenger = passengers[ride.number] ?: "No disponible") }
     }
 
-    suspend fun portalHistory(): List<PortalRide> {
+    suspend fun portalHistory(from: java.time.LocalDate? = null, to: java.time.LocalDate? = null): List<PortalRide> {
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
         val summary = client.postgrest.rpc("movitour_conductor", buildJsonObject {
             put("accion", "resumen")
-            put("datos", buildJsonObject { put("modo", "portal") })
+            put("datos", buildJsonObject { put("modo", "portal"); from?.let { put("desde", it.toString()) }; to?.let { put("hasta", it.toString()) } })
         }).decodeAs<JsonObject>()
         val rows = summary["carreras"] as? JsonArray ?: error("Historial no disponible")
         return rows.map { item ->
