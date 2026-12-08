@@ -6,13 +6,13 @@ plugins {
 }
 android {
     namespace = "com.movitour.driver"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.movitour.driver.preview"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 2
-        versionName = "0.2-map-preview"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "0.3-api36-preview"
     }
     buildFeatures { compose = true }
     compileOptions {
