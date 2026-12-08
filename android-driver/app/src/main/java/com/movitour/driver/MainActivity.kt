@@ -179,21 +179,31 @@ private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
     var error by remember(client) { mutableStateOf(false) }
     var retry by remember { mutableStateOf(0) }
     var filter by remember(client) { mutableStateOf("Estado de cuenta") }
+    var fromDate by remember(client) { mutableStateOf("") }
+    var toDate by remember(client) { mutableStateOf("") }
+    var appliedPeriod by remember(client) { mutableStateOf<Pair<String, String>?>(null) }
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
-    LaunchedEffect(client, retry) {
+    LaunchedEffect(client, retry, appliedPeriod) {
         report = null
         error = false
         try {
             checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
             report = client.postgrest.rpc("movitour_conductor", buildJsonObject {
                 put("accion", "resumen")
-                put("datos", buildJsonObject { put("modo", "portal") })
+                put("datos", buildJsonObject { put("modo", "portal"); appliedPeriod?.let { (from, to) -> put("desde", from); put("hasta", to) } })
             }).decodeAs<kotlinx.serialization.json.JsonObject>()
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (ex: Exception) { error = true }
     }
     Text("Mi cuenta financiera", style = MaterialTheme.typography.headlineSmall)
+    val validPeriod = runCatching { java.time.LocalDate.parse(fromDate) <= java.time.LocalDate.parse(toDate) }.getOrDefault(false)
+    OutlinedTextField(fromDate, { fromDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Desde (AAAA-MM-DD)") }, singleLine = true)
+    OutlinedTextField(toDate, { toDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Hasta (AAAA-MM-DD)") }, singleLine = true)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { appliedPeriod = fromDate to toDate; retry++ }, enabled = validPeriod) { Text("Consultar período") }
+        TextButton(onClick = { fromDate = ""; toDate = ""; appliedPeriod = null; retry++ }) { Text("Restablecer") }
+    }
     Button(onClick = { retry++ }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar cuenta") }
     val options = listOf("Estado de cuenta", "Vouchers", "Liquidaciones", "Anticipos", "Multas y descuentos")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
