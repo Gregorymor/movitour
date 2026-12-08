@@ -667,6 +667,16 @@ const recordLine=x=>(table==='operaciones'||table==='despacho')?'<div class="row
   $('altaAyuda').textContent=empresaFiltro&&empresaFiltro!==company.value?'Se conserva la empresa de la carrera que tienes abierta.':'';
   pass.value=altaNueva;pass.dispatchEvent(new Event('change'));
  };
+ 
+ const buscadorLabel=document.createElement('label');buscadorLabel.textContent='Buscar pasajero';
+ const buscadorInput=document.createElement('input');buscadorInput.type='search';buscadorInput.autocomplete='off';buscadorInput.placeholder='Escribe nombre o apellido';buscadorLabel.append(buscadorInput);
+ const buscadorResultados=document.createElement('div');buscadorResultados.setAttribute('aria-label','Resultados de pasajeros');buscadorResultados.style.cssText='display:grid;gap:5px;margin:4px 0 10px';
+ const buscadorEstado=document.createElement('small');buscadorEstado.setAttribute('role','status');
+ const normalizarPasajero=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').trim();
+ const renderPasajeros=()=>{buscadorResultados.replaceChildren();buscadorEstado.textContent='';const q=normalizarPasajero(buscadorInput.value);if(!q)return;const palabras=q.split(/\s+/);const opciones=Array.from(pass.options).filter(o=>o.value&&!o.value.startsWith('__')&&!o.disabled&&palabras.every(p=>normalizarPasajero(o.textContent).includes(p)));buscadorEstado.textContent=opciones.length?opciones.length+' coincidencia(s)':'No se encontraron pasajeros activos.';for(const o of opciones){const b=document.createElement('button');b.type='button';b.className='secondary';b.style.cssText='width:100%;text-align:left;min-height:44px;margin:0';b.textContent=o.textContent;b.onclick=()=>{pass.value=o.value;pass.dispatchEvent(new Event('change',{bubbles:true}));buscadorInput.value=o.textContent;buscadorResultados.replaceChildren();buscadorEstado.textContent='Pasajero seleccionado';buscadorInput.blur();};buscadorResultados.append(b);}};
+ pass.closest('label').before(buscadorLabel,buscadorEstado,buscadorResultados);
+ buscadorInput.addEventListener('input',renderPasajeros);buscadorInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(buscadorResultados.childElementCount===1)buscadorResultados.firstElementChild.click();}});
+ company.addEventListener('change',()=>{buscadorInput.value='';buscadorResultados.replaceChildren();buscadorEstado.textContent='';});
  company.onchange=sync;
  pass.onchange=()=>{
   const visible=pass.value===altaNueva;$('altaPasajero').classList.toggle('hide',!visible);$('altaAbrir').setAttribute('aria-expanded',String(visible));
