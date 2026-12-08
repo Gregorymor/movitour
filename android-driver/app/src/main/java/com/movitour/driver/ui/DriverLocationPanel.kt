@@ -27,7 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Foreground-only, opt-in location. No server upload or background tracking. */
 @Composable
-fun DriverLocationPanel(modifier: Modifier = Modifier) {
+fun DriverLocationPanel(modifier: Modifier = Modifier, routeContent: @Composable (Location) -> Unit = {}) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val manager = remember(context) { context.getSystemService(Context.LOCATION_SERVICE) as LocationManager }
@@ -98,6 +98,7 @@ fun DriverLocationPanel(modifier: Modifier = Modifier) {
                 Text("Precisión aproximada: ${it.accuracy.toInt()} m")
                 LocationRadar(it)
                 StreetMapPreview(it)
+                routeContent(it)
             }
             Button(onClick = {
                 if (requested) {
