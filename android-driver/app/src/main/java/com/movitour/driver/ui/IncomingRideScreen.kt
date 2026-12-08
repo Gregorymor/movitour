@@ -40,6 +40,7 @@ fun IncomingRideScreen(
         Text("Hora: ${ride.requestedTime}")
         Text("Tarifa del conductor: ${ride.driverFare}")
         Text("Estado: ${ride.status.toSpanish()}")
+        RideNavigationActions(ride)
         if (errorMessage != null) {
             Text(errorMessage, color = MaterialTheme.colorScheme.error)
         }
