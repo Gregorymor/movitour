@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -177,7 +178,9 @@ private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
     var report by remember(client) { mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
     var error by remember(client) { mutableStateOf(false) }
     var retry by remember { mutableStateOf(0) }
-    var filter by remember { mutableStateOf("Estado de cuenta") }
+    var filter by remember(client) { mutableStateOf("Estado de cuenta") }
+    val navy = Color(0xFF112A49)
+    val yellow = Color(0xFFFFCF27)
     LaunchedEffect(client, retry) {
         report = null
         error = false
@@ -191,22 +194,26 @@ private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
         catch (ex: Exception) { error = true }
     }
     Text("Mi cuenta financiera", style = MaterialTheme.typography.headlineSmall)
-    TextButton(onClick = { retry++ }) { Text("Actualizar") }
+    Button(onClick = { retry++ }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar cuenta") }
+    val options = listOf("Estado de cuenta", "Vouchers", "Liquidaciones", "Anticipos", "Multas y descuentos")
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            FilterChip(selected = filter == option, onClick = { filter = option; if (option == "Estado de cuenta") retry++ }, label = { Text(option, maxLines = 1) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White, labelColor = navy))
+        }
+    }
+    Text(filter, style = MaterialTheme.typography.titleLarge, color = navy)
     if (error) Text("No se pudo consultar tu cuenta.", color = MaterialTheme.colorScheme.error)
     val data = report
-    if (data == null && !error) CircularProgressIndicator()
+    if (data == null && !error) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Consultando cuenta financiera…") }
     if (data != null) {
         fun field(o: kotlinx.serialization.json.JsonObject, k: String) =
             (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeUnless { it == "null" } ?: "—"
         fun money(o: kotlinx.serialization.json.JsonObject, k: String) =
             field(o,k).toBigDecimalOrNull()?.setScale(2, java.math.RoundingMode.HALF_UP)?.let { "USD " + it.toPlainString() } ?: "—"
         Text("Período: " + field(data,"desde") + " a " + field(data,"hasta"))
-        for (option in listOf("Estado de cuenta", "Vouchers", "Liquidaciones", "Anticipos", "Multas y descuentos")) {
-            FilterChip(filter == option, { filter = option }, { Text(option) })
-        }
         if (filter == "Estado de cuenta") {
             for ((label,key) in listOf("Saldo anterior" to "saldo_inicial", "Carreras finalizadas" to "carreras_periodo", "Ajustes a favor" to "ajustes", "Descuentos y cobros" to "deducciones", "Saldo" to "saldo")) {
-                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) { Text(label); Text(money(data,key), style = MaterialTheme.typography.titleLarge) } }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (key == "saldo") navy else Color(0xFFEAF2FC), contentColor = if (key == "saldo") Color.White else navy)) { Column(Modifier.padding(12.dp)) { Text(label); Text(money(data,key), style = MaterialTheme.typography.titleLarge) } }
             }
         }
         val vouchers = (data["vouchers"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }.orEmpty()
