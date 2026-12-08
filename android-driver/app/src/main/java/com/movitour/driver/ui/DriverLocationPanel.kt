@@ -97,6 +97,7 @@ fun DriverLocationPanel(modifier: Modifier = Modifier) {
             if (requested && foreground && fresh) fix?.let {
                 Text("Precisión aproximada: ${it.accuracy.toInt()} m")
                 LocationRadar(it)
+                StreetMapPreview(it)
             }
             Button(onClick = {
                 if (requested) {
