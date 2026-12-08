@@ -23,3 +23,6 @@ Este directorio contiene el desarrollo específico de Android; no modifica la ap
 - Compilar APK de prueba y validar en un dispositivo Android.
 
 **Estado:** especificación inicial registrada; esto no representa una APK funcional ni acredita un nuevo porcentaje de desarrollo.
+
+## Compilación de diagnóstico GPS
+Proyecto Gradle para JDK 17, Gradle 8.11.1 y Android SDK 35. Desde android-driver: gradle :app:assembleDebug. Identificador separado com.movitour.driver.preview para no reemplazar la aplicación instalada. La pantalla de diagnóstico no autentica conductores, no recibe carreras reales y no envía ubicaciones. Compilación y pruebas físicas aún no verificadas. No distribuir como APK de producción.
