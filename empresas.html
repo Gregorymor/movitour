@@ -16,7 +16,8 @@
 (function(){
  const soft=['#EAF2FC','#E8F5ED','#FFF3DE','#F1EAF9','#E6F4F5','#FCEDE8'], dark=['#245780','#23614B','#805012','#694986','#1B646C','#944232'];
  function colors(key,company){const value=String(key??'').trim().toUpperCase();let h=0;for(let i=0;i<value.length;i++)h=(Math.imul(31,h)+value.charCodeAt(i))|0;const n=company&&value==='TRI'?0:company&&value==='VEN'?1:(h&2147483647)%soft.length;return [soft[n],dark[n]]}
- function company(o){return colors(String(o?.codigo||o?.razon_social||'').split('-')[0],true)}
+ const companyPalette=Object.freeze({"ATM":["#D9E0E8","#41556B"],"CHE":["#FADBC5","#9C4E29"],"DIV":["#F5D4E7","#94385D"],"INA":["#D5E7FC","#24598F"],"LOG":["#D4F2EC","#176D60"],"MET":["#FFE8C2","#985710"],"MOV":["#FFF6B5","#857000"],"SUP":["#E5D9FA","#69429B"],"TER":["#E7E0D5","#675B47"],"TRI":["#DAE0F8","#414E99"],"VEN":["#D9EDC9","#476B27"],"VIP":["#F8D5D2","#99423B"]});
+ function company(o){const key=String(o?.codigo||o?.razon_social||'').split('-')[0].trim().toUpperCase();return companyPalette[key]||['#EEF1F4','#46586B']}
  function unit(o){const key=String(o?.numero_unidad??'').trim();if(/^[0-9]{1,9}$/.test(key)){const i=Number(key)%soft.length;return [soft[i],dark[i]]}return colors(key||o?.placa||'',false)}
  function style(c){return '--company-tint:'+c[0]+';--company-accent:'+c[1]}
  window.MovitourColors=Object.freeze({company,unit,style});
