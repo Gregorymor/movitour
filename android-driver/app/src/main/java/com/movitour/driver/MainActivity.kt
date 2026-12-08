@@ -21,6 +21,7 @@ import com.movitour.driver.data.DispatchRideRepository
 import com.movitour.driver.ui.DispatchInbox
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
@@ -57,10 +58,16 @@ private fun DriverApp() {
     var logoutAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var reconnecting by remember { mutableStateOf(false) }
     LaunchedEffect(accountClient) {
         val activeClient = accountClient ?: return@LaunchedEffect
-        activeClient.auth.sessionStatus.collect {
-            if (activeClient.auth.currentSessionOrNull() == null && accountClient === activeClient) {
+        activeClient.auth.sessionStatus.collect { status ->
+            if (accountClient !== activeClient) return@collect
+            reconnecting = status is SessionStatus.RefreshFailure || status is SessionStatus.Initializing
+            if (status is SessionStatus.NotAuthenticated) {
+                kotlinx.coroutines.delay(1500)
+                if (accountClient !== activeClient || activeClient.auth.sessionStatus.value !is SessionStatus.NotAuthenticated) return@collect
+                reconnecting = false
                 session = null
                 accountClient = null
                 logoutAction = null
@@ -89,6 +96,10 @@ private fun DriverApp() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(!finance, { finance = false }, { Text("Carreras") })
                     FilterChip(finance, { finance = true }, { Text("Mi cuenta") })
+                }
+                if (reconnecting) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Reconectando con Movitour. No es necesario cerrar sesión.", color = Color(0xFF52677E))
                 }
                 if (!finance) DispatchInbox(current.first, current.second)
                 else accountClient?.let { FinanceScreen(it) }
