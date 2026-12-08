@@ -26,7 +26,7 @@ fun DispatchInbox(
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
     var historyError by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(true) }
+    var showHistory by remember { mutableStateOf(false) }
     var historyLoading by remember { mutableStateOf(true) }
     var historyRefresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(repository, showHistory, historyRefresh) {
@@ -84,6 +84,8 @@ fun DispatchInbox(
         }
     }
 
+    val activeRides = rides.filter { it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED }
+    val historicalRides = history.filter { it.status.lowercase() in setOf("finalizada", "cancelada", "anulada", "terminada", "rechazada") }
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -97,7 +99,7 @@ fun DispatchInbox(
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F4F9))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Mis servicios asignados", style = MaterialTheme.typography.titleLarge, color = navy)
-                Text(if (loading) "Consultando servicios…" else if (error != null) "Consulta no disponible" else "${rides.size} servicios en el listado", color = navy)
+                Text(if (loading) "Consultando servicios…" else if (error != null) "Consulta no disponible" else "${activeRides.size} servicios activos", color = navy)
                 Button(onClick = { refresh++; historyRefresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
             }
         }
@@ -105,8 +107,8 @@ fun DispatchInbox(
         if (showHistory) {
             if (historyLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             else if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
-            else if (history.isEmpty()) Text("Sin carreras en el período del portal.")
-            history.forEach { ride ->
+            else if (historicalRides.isEmpty()) Text("Sin carreras finalizadas o canceladas en el período.")
+            if (!historyLoading && !historyError) historicalRides.forEach { ride ->
                 val companyCode = ride.number.substringBefore("-").uppercase()
                 val palette = listOf(Color(0xFFEAF2FC), Color(0xFFE8F5ED), Color(0xFFFFF3DE), Color(0xFFF1EAF9), Color(0xFFE6F4F5), Color(0xFFFCEDE8))
                 val tint = when (companyCode) {
@@ -145,7 +147,7 @@ fun DispatchInbox(
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         acceptanceMessage?.let { Text(it) }
         acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        rides.forEach { ride ->
+        activeRides.forEach { ride ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Origen: ${ride.origin}")
@@ -193,7 +195,7 @@ fun DispatchInbox(
                 }
             }
         }
-        if (!loading && error == null && rides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sin servicios asignados", style = MaterialTheme.typography.titleMedium); Text("Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
+        if (!loading && error == null && activeRides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sin servicios activos", style = MaterialTheme.typography.titleMedium); Text("Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
         Text("Sesión iniciada · Alfa 0.1", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
     }
 }
