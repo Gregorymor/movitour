@@ -22,7 +22,22 @@
  function style(c){return '--company-tint:'+c[0]+';--company-accent:'+c[1]}
  window.MovitourColors=Object.freeze({company,unit,style});
 })();
-</script></head><body><header class="flex"><img id="portalLogo" class="portal-logo" src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" width="1536" height="512" alt="Movitour · Transporte ejecutivo y turismo"><div id="staffBrand" hidden><strong>MOVITOUR</strong> · Optimustrans S. A.</div><a href="./">Volver al panel principal</a></header>
+</script><style id="movitour-responsive-workspace">
+@media (min-width: 900px){
+ main{width:96%;max-width:1600px!important;margin:20px auto;padding:0 12px}
+ main > section{min-width:0}
+ main > #auth{max-width:600px;margin-inline:auto}
+ .dispatch-views{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+ #records,#items{min-width:0}
+}
+@media (max-width: 899px){
+ main{width:100%;max-width:100%;margin-inline:auto;padding-inline:12px}
+}
+@media (max-width: 480px){
+ main{padding-inline:8px}
+ main > .panel{padding:14px}
+}
+</style></head><body><header class="flex"><img id="portalLogo" class="portal-logo" src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" width="1536" height="512" alt="Movitour · Transporte ejecutivo y turismo"><div id="staffBrand" hidden><strong>MOVITOUR</strong> · Optimustrans S. A.</div><a href="./">Volver al panel principal</a></header>
 <main><p id="status" class="notice" role="status" aria-live="polite">Cargando…</p>
 <section id="auth" hidden><h1 id="authTitle"></h1>
 <form id="login"><div class="grid"><label>Correo electrónico<input name="correo" type="email" autocomplete="username" required></label><div><label for="portal-clave-1">Contraseña</label><div class="password-field"><input id="portal-clave-1" name="clave" type="password" autocomplete="current-password" required><button type="button" class="password-toggle" aria-label="Mostrar contraseña" aria-controls="portal-clave-1" aria-pressed="false" title="Mostrar u ocultar contraseña"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div></div></div><button>Ingresar</button><button type="button" id="forgot" class="alt">¿Olvidaste tu contraseña?</button></form>
