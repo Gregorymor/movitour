@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.movitour.driver.ui.DriverLocationPanel
+import com.movitour.driver.ui.RouteDiagnosticSetup
 
 /** Separate diagnostic application. It does not replace the production driver app. */
 class PreviewActivity : ComponentActivity() {
@@ -29,8 +30,8 @@ class PreviewActivity : ComponentActivity() {
                         Text("Transporte ejecutivo y turismo")
                         HorizontalDivider()
                         Text("Prueba técnica · GPS", style = MaterialTheme.typography.titleLarge)
-                        Text("Esta versión de diagnóstico no recibe carreras reales ni transmite ubicaciones.")
-                        DriverLocationPanel()
+                        Text("Esta versión no recibe carreras reales. Los servicios cartográficos solo se consultan al activarlos.")
+                        DriverLocationPanel { fix -> RouteDiagnosticSetup(fix) }
                     }
                 }
             }
