@@ -756,20 +756,35 @@ const recordLine=x=>(table==='operaciones'||table==='despacho')?'<div class="row
  if(role==='administrador'){
   const caja=document.createElement('details');caja.id='cotizadorEncomiendas';
   caja.style.cssText='margin:0 0 12px;padding:10px 12px;border:1px solid #cbdcec;border-radius:10px;background:#f4f8fc';
-  caja.innerHTML='<summary style="cursor:pointer;font-weight:700;color:#143f60">Cotizar encomienda</summary><p class="muted">Consulta la tarifa fija registrada para esa empresa y ruta. No registra una carrera, no cambia el precio y no envía mensajes.</p><form><label>Empresa para cotizar<select name="empresa" required><option value="">Seleccionar empresa…</option></select></label><label>Origen de la encomienda<input name="desde" maxlength="150" required></label><label>Destino de la encomienda<input name="hasta" maxlength="150" required></label><button type="button" class="secondary" data-copiar>Usar empresa y ruta del formulario</button><button type="submit">Consultar tarifa</button><p role="status" aria-live="polite" style="font-weight:650"></p></form>';
-  const cot=caja.querySelector('form'),e=cot.elements.empresa,o=cot.elements.desde,d=cot.elements.hasta,out=cot.querySelector('[role="status"]');
+  caja.innerHTML='<summary style="cursor:pointer;font-weight:700;color:#143f60">Cotizar carrera o encomienda</summary><p class="muted">Estimación sin registrar servicios ni cambiar tarifas guardadas. Los enlaces de Google Maps permiten consultar direcciones y distancia por carretera.</p><form><label>Tipo de servicio<select name="tipo"><option value="pasajero">Carrera / pasajeros</option><option value="encomienda" selected>Encomienda</option></select></label><label>Empresa para cotizar<select name="empresa" required><option value="">Seleccionar empresa…</option></select></label><label>Origen<input name="desde" maxlength="200" required placeholder="Dirección o coordenadas"><button type="button" class="secondary" data-mapa="desde">Buscar origen en Google Maps</button></label><label>Destino<input name="hasta" maxlength="200" required placeholder="Dirección o coordenadas"><button type="button" class="secondary" data-mapa="hasta">Buscar destino en Google Maps</button></label><button type="button" class="secondary" data-copiar>Usar empresa y ruta del formulario</button><button type="button" class="secondary" data-ruta>Ver ruta en Google Maps</button><label>Modalidad<select name="modalidad"><option value="estimada">Estimación por kilómetro</option><option value="fija">Consultar tarifa fija registrada</option></select></label><div data-parametros style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px"><label>Distancia por carretera (km)<input type="number" min="0" step="0.01" name="km" placeholder="Distancia de Maps"></label><label>Tarifa base USD<input type="number" min="0" step="0.01" name="base" placeholder="Definir"></label><label>Precio por km USD<input type="number" min="0" step="0.01" name="precioKm" placeholder="Definir"></label><label>Tarifa mínima USD<input type="number" min="0" step="0.01" name="minima" placeholder="Definir"></label><label>Espera (minutos)<input type="number" min="0" step="1" name="minutos" value="0"></label><label>Precio por minuto USD<input type="number" min="0" step="0.01" name="precioEspera" value="0.13"></label><label>Recargos y peajes USD<input type="number" min="0" step="0.01" name="recargo" value="0"></label></div><p class="muted">Por ahora, consulta la ruta en Maps e introduce los kilómetros que muestra. Los parámetros son de esta cotización; no se guardan como tarifas oficiales.</p><button type="submit">Calcular tarifa</button><p role="status" aria-live="polite" style="font-weight:750;color:#112a49"></p></form>';
+  const cot=caja.querySelector('form'),e=cot.elements.empresa,o=cot.elements.desde,d=cot.elements.hasta,out=cot.querySelector('[role="status"]'),f=cot.elements;
   for(const item of companyOptions)e.add(new Option(item.label,item.id));
-  const datoRuta=campo=>form.elements[campo].value==='__nuevo__'?($('nuevo_'+campo)?.value||''):form.elements[campo].value;
-  caja.querySelector('[data-copiar]').onclick=()=>{e.value=company.value;o.value=datoRuta('origen');d.value=datoRuta('destino');out.textContent='Revisa la ruta y pulsa Consultar tarifa.';};
-  cot.addEventListener('input',()=>{out.textContent='';});
+  const datoRuta=campo=>form.elements[campo].value.startsWith('__')?($('nuevo_'+campo)?.value||''):form.elements[campo].value;
+  const abrirMapa=url=>window.open(url,'_blank','noopener,noreferrer');
+  caja.querySelectorAll('[data-mapa]').forEach(btn=>btn.onclick=()=>{const input=f[btn.dataset.mapa];const q=input.value.trim()||'Guayaquil, Ecuador';abrirMapa('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q));});
+  caja.querySelector('[data-ruta]').onclick=()=>{if(!o.value.trim()||!d.value.trim()){out.textContent='Indica origen y destino antes de consultar la ruta.';return;}abrirMapa('https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+encodeURIComponent(o.value.trim())+'&destination='+encodeURIComponent(d.value.trim()));};
+  caja.querySelector('[data-copiar]').onclick=()=>{e.value=company.value;o.value=datoRuta('origen');d.value=datoRuta('destino');f.km.value='';out.textContent='Revisa la ruta y consulta su distancia.';};
+  const parametros=['base','precioKm','minima','precioEspera'],perfiles={pasajero:{},encomienda:{}};
+  let tipoPrevio=f.tipo.value;
+  f.tipo.onchange=()=>{for(const k of parametros)perfiles[tipoPrevio][k]=f[k].value;tipoPrevio=f.tipo.value;for(const k of parametros)f[k].value=perfiles[tipoPrevio][k]??(k==='precioEspera'?'0.13':'');};
+  f.modalidad.onchange=()=>{const fijo=f.modalidad.value==='fija';caja.querySelector('[data-parametros]').style.display=fijo?'none':'grid';for(const k of ['km','base','precioKm','minima','minutos','precioEspera','recargo'])f[k].disabled=fijo;out.textContent='';};
+  cot.addEventListener('input',ev=>{out.textContent='';if(ev.target===o||ev.target===d)f.km.value='';});
   cot.onsubmit=ev=>{
    ev.preventDefault();
    const n=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
-   const empresa=e.value,origen=n(o.value),destino=n(d.value);
-   if(!empresa||!origen||!destino){out.textContent='Selecciona una empresa y escribe el origen y el destino.';return;}
-   const exactas=availableTariffs.filter(t=>String(t.empresa_id)===empresa&&!t.empleado_id&&n(t.descripcion_servicio)==='encomienda'&&n(t.modalidad)==='fija'&&n(t.origen)===origen&&n(t.destino)===destino&&t.valor!=null&&Number.isFinite(Number(t.valor))&&Number(t.valor)>0);
-   if(exactas.length!==1){out.textContent=exactas.length?'Hay varias tarifas para esta ruta. Revisa el tarifario antes de cotizar.':'No hay tarifa configurada para esta ruta y empresa. Cotización por revisar.';return;}
-   out.textContent='Tarifa orientativa: '+new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(Number(exactas[0].valor))+' · Sujeta a confirmación.';
+   const empresa=e.value,origen=n(o.value),destino=n(d.value),tipo=f.tipo.value;
+   if(!empresa||!origen||!destino){out.textContent='Selecciona empresa, origen y destino.';return;}
+   const usd=v=>new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(v);
+   if(f.modalidad.value==='fija'){
+    const exactas=availableTariffs.filter(t=>String(t.empresa_id)===empresa&&!t.empleado_id&&n(t.descripcion_servicio)===tipo&&n(t.modalidad)==='fija'&&n(t.origen)===origen&&n(t.destino)===destino&&t.valor!=null&&Number.isFinite(Number(t.valor))&&Number(t.valor)>0);
+    out.textContent=exactas.length===1?'Tarifa registrada: '+usd(Number(exactas[0].valor))+' · Sujeta a confirmación.':exactas.length?'Hay varias tarifas para esta ruta. Revisa el tarifario.':'No hay tarifa fija general registrada. Usa la estimación por kilómetro.';
+    return;
+   }
+   const keys=['km','base','precioKm','minima','minutos','precioEspera','recargo'];
+   if(keys.some(k=>f[k].value.trim()===''||!Number.isFinite(Number(f[k].value))||Number(f[k].value)<0)){out.textContent='Completa todos los parámetros con valores válidos. Usa cero si un cargo no aplica.';return;}
+   const v=Object.fromEntries(keys.map(k=>[k,Number(f[k].value)]));
+   const total=Math.max(v.minima,v.base+v.km*v.precioKm)+v.minutos*v.precioEspera+v.recargo;
+   out.textContent='Tarifa estimada: '+usd(total)+' · '+v.km.toFixed(2)+' km · Espera: '+usd(v.minutos*v.precioEspera)+' · Recargos: '+usd(v.recargo)+' · Sujeta a confirmación.';
   };
   form.closest('details').before(caja);
  }
