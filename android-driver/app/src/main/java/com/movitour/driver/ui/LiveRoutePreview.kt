@@ -57,8 +57,7 @@ fun LiveRoutePreview(location: Location, endpoint: String, target: RoutePoint) {
         route?.let { result ->
             Text(String.format(Locale.US, "Distancia estimada: %.1f km", result.meters / 1000))
             Text("Duración estimada: ${ceil(result.seconds / 60).toInt()} min")
-            RouteGeometry(result, RoutePoint(location.latitude, location.longitude), target)
-            Text("Trazado esquemático sin calles. No utilizar como guía de conducción.", style = MaterialTheme.typography.bodySmall)
+            RouteStreetMap(result, RoutePoint(location.latitude, location.longitude), target)
         }
     }
 }
