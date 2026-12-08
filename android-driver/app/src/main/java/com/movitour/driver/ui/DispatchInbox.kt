@@ -109,19 +109,8 @@ fun DispatchInbox(
             else if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
             else if (historicalRides.isEmpty()) Text("Sin carreras finalizadas o canceladas en el período.")
             if (!historyLoading && !historyError) historicalRides.forEach { ride ->
-                val companyCode = ride.number.substringBefore("-").uppercase()
-                val palette = listOf(Color(0xFFEAF2FC), Color(0xFFE8F5ED), Color(0xFFFFF3DE), Color(0xFFF1EAF9), Color(0xFFE6F4F5), Color(0xFFFCEDE8))
-                val tint = when (companyCode) {
-                    "TRI" -> Color(0xFFEAF2FC)
-                    "VEN" -> Color(0xFFE8F5ED)
-                    else -> palette[(companyCode.hashCode() and Int.MAX_VALUE) % palette.size]
-                }
-                val localDate = try {
-                    val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
-                    val formatter = java.text.SimpleDateFormat("dd/MM/yyyy · HH:mm", java.util.Locale("es", "EC"))
-                    formatter.timeZone = java.util.TimeZone.getTimeZone("America/Guayaquil")
-                    parser.parse(ride.date)?.let { formatter.format(it) } ?: ride.date
-                } catch (e: Exception) { ride.date }
+                val tint = rideCompanyTint(ride.number)
+                val localDate = ecuadorRideDate(ride.date)
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("SERVICIO", style = MaterialTheme.typography.labelSmall, color = navy)
@@ -131,9 +120,9 @@ fun DispatchInbox(
                         Text("USUARIO", style = MaterialTheme.typography.labelSmall, color = navy)
                         Text(ride.passenger, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         Text("ORIGEN", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.origin, color = navy)
+                        Text(ride.origin.uppercase(java.util.Locale("es", "EC")), color = navy)
                         Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.destination, color = navy)
+                        Text(ride.destination.uppercase(java.util.Locale("es", "EC")), color = navy)
                         HorizontalDivider(color = navy.copy(alpha = 0.12f))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(ride.status.replaceFirstChar { it.uppercase() }, color = navy, style = MaterialTheme.typography.labelLarge)
@@ -148,11 +137,16 @@ fun DispatchInbox(
         acceptanceMessage?.let { Text(it) }
         acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         activeRides.forEach { ride ->
-            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Origen: ${ride.origin}")
-                    Text("Destino: ${ride.destination}")
-                    Text("Hora: ${ride.requestedTime}")
+            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(ride.number))) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("SERVICIO", style = MaterialTheme.typography.labelSmall, color = navy)
+                    Text(ride.number, style = MaterialTheme.typography.titleLarge, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(ecuadorRideDate(ride.requestedTime), color = navy)
+                    HorizontalDivider(color = navy.copy(alpha = 0.12f))
+                    Text("ORIGEN", style = MaterialTheme.typography.labelSmall, color = navy)
+                    Text(ride.origin.uppercase(java.util.Locale("es", "EC")), color = navy)
+                    Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
+                    Text(ride.destination.uppercase(java.util.Locale("es", "EC")), color = navy)
                     Text("Tarifa conductor: ${ride.driverFare}")
                     val status = when (ride.status) {
                         RideStatus.PENDING -> "Asignada"
@@ -208,4 +202,19 @@ fun MovitourLogo() {
         modifier = Modifier.fillMaxWidth().aspectRatio(3f),
         contentScale = androidx.compose.ui.layout.ContentScale.Fit
     )
+}
+
+internal fun ecuadorRideDate(value: String): String = try {
+    java.time.OffsetDateTime.parse(value).atZoneSameInstant(java.time.ZoneId.of("America/Guayaquil"))
+        .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm", java.util.Locale("es", "EC")))
+} catch (_: Exception) { value }
+
+private fun rideCompanyTint(number: String): Color {
+    val code = number.substringBefore("-").uppercase(java.util.Locale.ROOT)
+    val palette = listOf(Color(0xFFEAF2FC), Color(0xFFE8F5ED), Color(0xFFFFF3DE), Color(0xFFF1EAF9), Color(0xFFE6F4F5), Color(0xFFFCEDE8))
+    return when (code) {
+        "TRI" -> Color(0xFFEAF2FC)
+        "VEN" -> Color(0xFFE8F5ED)
+        else -> palette[(code.hashCode() and Int.MAX_VALUE) % palette.size]
+    }
 }

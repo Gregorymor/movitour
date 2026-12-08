@@ -13,7 +13,8 @@ data class AssignedRide(
     val destination: String,
     val requestedTime: String,
     val driverFare: String,
-    val status: RideStatus
+    val status: RideStatus,
+    val number: String = "Sin número"
 )
 
 enum class RideStatus { PENDING, ACCEPTED, BOARDED, COMPLETED, REJECTED }
@@ -34,10 +35,10 @@ fun IncomingRideScreen(
             Text("No tienes carreras asignadas por el momento.")
             return@Column
         }
-        Text("Solicitud: ${ride.id}")
-        Text("Origen: ${ride.origin}")
-        Text("Destino: ${ride.destination}")
-        Text("Hora: ${ride.requestedTime}")
+        Text("Solicitud: ${ride.number}")
+        Text("Origen: ${ride.origin.uppercase(java.util.Locale("es", "EC"))}")
+        Text("Destino: ${ride.destination.uppercase(java.util.Locale("es", "EC"))}")
+        Text("Fecha y hora: ${ecuadorRideDate(ride.requestedTime)}")
         Text("Tarifa del conductor: ${ride.driverFare}")
         Text("Estado: ${ride.status.toSpanish()}")
         if (errorMessage != null) {

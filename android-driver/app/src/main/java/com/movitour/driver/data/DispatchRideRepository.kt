@@ -24,7 +24,8 @@ private data class OperationRow(
     val destino: String,
     @SerialName("fecha_servicio") val fechaServicio: String,
     @SerialName("valor_conductor") val valorConductor: Double? = null,
-    val estado: String
+    val estado: String,
+    @SerialName("numero_servicio") val numero: String? = null
 )
 
 data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—")
@@ -35,7 +36,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
-        return client.from("operaciones").select(Columns.list("id", "origen", "destino", "fecha_servicio", "valor_conductor", "estado")) {
+        return client.from("operaciones").select(Columns.list("id", "origen", "destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio")) {
             filter { eq("conductor_id", driverId) }
             order("fecha_servicio", Order.ASCENDING)
         }.decodeList<OperationRow>().mapNotNull { row ->
@@ -53,7 +54,8 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 destination = row.destino,
                 requestedTime = row.fechaServicio,
                 driverFare = row.valorConductor?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
-                status = status
+                status = status,
+                number = row.numero ?: "Sin número"
             )
         }
     }
