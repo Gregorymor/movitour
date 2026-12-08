@@ -121,6 +121,7 @@ fun DispatchInbox(
                 Button(onClick = { refresh++; historyRefresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
             }
         }
+        IntegratedDriverGps()
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         acceptanceMessage?.let { Text(it) }
@@ -146,6 +147,7 @@ fun DispatchInbox(
                     Text(ride.origin.uppercase(java.util.Locale("es", "EC")), color = navy)
                     Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
                     Text(ride.destination.uppercase(java.util.Locale("es", "EC")), color = navy)
+                    IntegratedRideNavigation(ride)
                     Text("Tarifa conductor: ${ride.driverFare}")
                     val status = when (ride.status) {
                         RideStatus.PENDING -> "Asignada"
@@ -276,4 +278,83 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
             local.toLocalDate().isAfter(now.atZone(zone).toLocalDate())
         else local.toLocalDate().isAfter(now.atZone(zone).toLocalDate()) || java.time.Duration.between(now, time).compareTo(java.time.Duration.ofHours(1)) >= 0
     }.getOrDefault(false)
+}
+
+@Composable
+private fun IntegratedDriverGps() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
+    var active by remember { mutableStateOf(false) }
+    var fix by remember { mutableStateOf<android.location.Location?>(null) }
+    var message by remember { mutableStateOf("GPS desactivado") }
+    fun permitted() = context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED || context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+        active = permitted()
+        if (!active) message = "Permiso no concedido"
+    }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) }
+    DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ -> foreground = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(active, foreground, manager) {
+        val listener = android.location.LocationListener { location -> fix = location; message = "GPS conectado" }
+        fix = null
+        if (active && foreground && permitted()) {
+            message = "Buscando señal GPS…"
+            val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+            var started = false
+            for (provider in providers) {
+                try {
+                    if (manager.isProviderEnabled(provider)) {
+                        manager.requestLocationUpdates(provider, 5000L, 5f, listener, android.os.Looper.getMainLooper())
+                        started = true
+                    }
+                } catch (_: SecurityException) {} catch (_: IllegalArgumentException) {}
+            }
+            if (!started) message = "Activa la ubicación del teléfono y verifica los permisos."
+        }
+        onDispose { manager.removeUpdates(listener) }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("GPS · Ubicación del conductor", style = MaterialTheme.typography.titleMedium)
+            Text(if (active && !foreground) "GPS en pausa" else message)
+            fix?.let { location ->
+                Text("Precisión aproximada: " + location.accuracy.toInt() + " m")
+                OutlinedButton(onClick = {
+                    val q = location.latitude.toString() + "," + location.longitude.toString()
+                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=" + android.net.Uri.encode(q)))) }
+                }) { Text("Ver mi ubicación en el mapa") }
+            }
+            Button(onClick = {
+                if (active) { active = false; fix = null; message = "GPS desactivado" }
+                else if (permitted()) active = true
+                else launcher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (active) "Desactivar GPS" else "Activar GPS") }
+            Text("Ubicación local, únicamente con esta pantalla abierta. No se transmite a Movitour.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun IntegratedRideNavigation(ride: AssignedRide) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var error by remember(ride.id) { mutableStateOf(false) }
+    fun open(target: String, directions: Boolean) {
+        val query = android.net.Uri.encode(target + ", Ecuador")
+        val url = if (directions) "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + query else "https://www.google.com/maps/search/?api=1&query=" + query
+        error = runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure
+    }
+    Text("Mapa y navegación", style = MaterialTheme.typography.titleMedium)
+    OutlinedButton(onClick = { open(ride.origin, false) }, enabled = ride.origin.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ver origen en mapa") }
+    OutlinedButton(onClick = { open(ride.destination, false) }, enabled = ride.destination.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ver destino en mapa") }
+    if (ride.status == RideStatus.ACCEPTED || ride.status == RideStatus.BOARDED) {
+        val target = if (ride.status == RideStatus.ACCEPTED) ride.origin else ride.destination
+        Button(onClick = { open(target, true) }, enabled = target.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(if (ride.status == RideStatus.ACCEPTED) "Navegar hacia recogida" else "Navegar hacia destino") }
+    }
+    Text("Confirma el punto en Google Maps antes de iniciar el recorrido.", style = MaterialTheme.typography.bodySmall)
+    if (error) Text("No se pudo abrir el mapa.", color = MaterialTheme.colorScheme.error)
 }
