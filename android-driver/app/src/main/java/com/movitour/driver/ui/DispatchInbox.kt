@@ -67,6 +67,7 @@ fun DispatchInbox(
                         RideStatus.REJECTED -> "Cancelada"
                     }
                     Text("Estado: $status")
+                    RideNavigationActions(ride)
                     if (ride.status == RideStatus.PENDING) {
                         Button(
                             enabled = !loading && acceptingRideId == null,
