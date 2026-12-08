@@ -7,6 +7,12 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
+import android.os.SystemClock
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -28,6 +34,21 @@ fun DriverLocationPanel(modifier: Modifier = Modifier) {
     var requested by remember { mutableStateOf(false) }
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var fix by remember { mutableStateOf<Location?>(null) }
+    var providerRevision by remember { mutableIntStateOf(0) }
+    var nowNanos by remember { mutableLongStateOf(SystemClock.elapsedRealtimeNanos()) }
+    LaunchedEffect(requested, foreground) {
+        while (requested && foreground) {
+            nowNanos = SystemClock.elapsedRealtimeNanos()
+            delay(1000)
+        }
+    }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) { providerRevision++ }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
     var message by remember { mutableStateOf("Ubicación desactivada") }
     fun permitted() = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -43,11 +64,13 @@ fun DriverLocationPanel(modifier: Modifier = Modifier) {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    DisposableEffect(manager, requested, foreground) {
+    DisposableEffect(manager, requested, foreground, providerRevision) {
         val listener = LocationListener { location ->
             fix = location
+            nowNanos = SystemClock.elapsedRealtimeNanos()
             message = "Ubicación recibida"
         }
+        fix = null
         if (requested && foreground && permitted()) {
             try {
                 val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -69,8 +92,9 @@ fun DriverLocationPanel(modifier: Modifier = Modifier) {
     Card(modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Ubicación del conductor", style = MaterialTheme.typography.titleMedium)
-            Text(if (requested) message else "Ubicación desactivada")
-            if (requested) fix?.let {
+            val fresh = fix?.let { nowNanos - it.elapsedRealtimeNanos in 0L..30_000_000_000L } == true
+            Text(if (!requested) "Ubicación desactivada" else if (!foreground) "Ubicación en pausa" else if (fix != null && !fresh) "Señal desactualizada · buscando ubicación" else message)
+            if (requested && foreground && fresh) fix?.let {
                 Text("Precisión aproximada: ${it.accuracy.toInt()} m")
                 LocationRadar(it)
             }
