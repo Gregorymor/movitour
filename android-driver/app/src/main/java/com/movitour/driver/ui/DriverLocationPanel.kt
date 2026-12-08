@@ -72,6 +72,7 @@ fun DriverLocationPanel(modifier: Modifier = Modifier) {
             Text(if (requested) message else "Ubicación desactivada")
             if (requested) fix?.let {
                 Text("Precisión aproximada: ${it.accuracy.toInt()} m")
+                LocationRadar(it)
             }
             Button(onClick = {
                 if (requested) {
