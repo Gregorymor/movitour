@@ -212,8 +212,11 @@ private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
     }
     Text("Mi cuenta financiera", style = MaterialTheme.typography.headlineSmall)
     val validPeriod = runCatching { java.time.LocalDate.parse(fromDate) <= java.time.LocalDate.parse(toDate) }.getOrDefault(false)
-    OutlinedTextField(fromDate, { fromDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Desde (AAAA-MM-DD)") }, singleLine = true)
-    OutlinedTextField(toDate, { toDate = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Hasta (AAAA-MM-DD)") }, singleLine = true)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FinanceDateField("Desde", fromDate, Modifier.weight(1f), maximum = toDate) { fromDate = it }
+        FinanceDateField("Hasta", toDate, Modifier.weight(1f), minimum = fromDate) { toDate = it }
+    }
+    if (fromDate.isNotBlank() && toDate.isNotBlank() && !validPeriod) Text("La fecha final debe ser igual o posterior a la inicial.", color = MaterialTheme.colorScheme.error)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { appliedPeriod = fromDate to toDate; retry++ }, enabled = validPeriod) { Text("Consultar período") }
         TextButton(onClick = { fromDate = ""; toDate = ""; appliedPeriod = null; retry++ }) { Text("Restablecer") }
@@ -234,7 +237,7 @@ private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
             (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeUnless { it == "null" } ?: "—"
         fun money(o: kotlinx.serialization.json.JsonObject, k: String) =
             field(o,k).toBigDecimalOrNull()?.setScale(2, java.math.RoundingMode.HALF_UP)?.let { "USD " + it.toPlainString() } ?: "—"
-        Text("Período: " + field(data,"desde") + " a " + field(data,"hasta"))
+        Text("Período: " + financeDisplayDate(field(data,"desde")) + " a " + financeDisplayDate(field(data,"hasta")))
         if (filter == "Estado de cuenta") {
             for ((label,key) in listOf("Saldo anterior" to "saldo_inicial", "Carreras finalizadas" to "carreras_periodo", "Ajustes a favor" to "ajustes", "Descuentos y cobros" to "deducciones", "Saldo" to "saldo")) {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (key == "saldo") navy else Color(0xFFEAF2FC), contentColor = if (key == "saldo") Color.White else navy)) { Column(Modifier.padding(12.dp)) { Text(label); Text(money(data,key), style = MaterialTheme.typography.titleLarge) } }
@@ -270,5 +273,36 @@ private fun FinanceScreen(client: io.github.jan.supabase.SupabaseClient) {
             }
             if (rows.size > 1000) Text("Se muestran los primeros 1000 registros.")
         }
+    }
+}
+
+private fun financeDisplayDate(value: String): String = runCatching {
+    java.time.LocalDate.parse(value).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+}.getOrDefault(value)
+
+@Composable
+private fun FinanceDateField(label: String, value: String, modifier: Modifier = Modifier, minimum: String = "", maximum: String = "", onSelected: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val navy = Color(0xFF112A49)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = navy, style = MaterialTheme.typography.labelMedium)
+        OutlinedButton(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            onClick = {
+                val min = runCatching { java.time.LocalDate.parse(minimum) }.getOrNull()
+                val max = runCatching { java.time.LocalDate.parse(maximum) }.getOrNull()
+                var initial = runCatching { java.time.LocalDate.parse(value) }.getOrElse { java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil")) }
+                if (min != null && initial.isBefore(min)) initial = min
+                if (max != null && initial.isAfter(max)) initial = max
+                val dialog = android.app.DatePickerDialog(context, { _, year, month, day ->
+                    onSelected(java.time.LocalDate.of(year, month + 1, day).toString())
+                }, initial.year, initial.monthValue - 1, initial.dayOfMonth)
+                fun millis(date: java.time.LocalDate): Long = date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                min?.let { dialog.datePicker.minDate = millis(it) }
+                max?.let { dialog.datePicker.maxDate = millis(it) }
+                dialog.show()
+            }
+        ) { Text(if (value.isBlank()) "Elegir fecha" else financeDisplayDate(value), color = navy, maxLines = 1) }
     }
 }
