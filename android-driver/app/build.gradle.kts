@@ -1,16 +1,16 @@
 plugins {
-    id("com.android.application") version "8.9.2"
+    id("com.android.application") version "8.10.1"
     kotlin("android") version "2.1.20"
     kotlin("plugin.compose") version "2.1.20"
     kotlin("plugin.serialization") version "2.1.20"
 }
 android {
     namespace = "com.movitour.driver"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.movitour.driver"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
         versionName = "0.1"
         val key = providers.gradleProperty("movitourPublishableKey").orElse("").get()
