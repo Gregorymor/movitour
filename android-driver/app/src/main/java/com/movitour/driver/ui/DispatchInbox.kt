@@ -324,6 +324,7 @@ private fun IntegratedDriverGps() {
             Text(if (active && !foreground) "GPS en pausa" else message)
             fix?.let { location ->
                 Text("Precisión aproximada: " + location.accuracy.toInt() + " m")
+                LiveDriverMap(location)
                 OutlinedButton(onClick = {
                     val q = location.latitude.toString() + "," + location.longitude.toString()
                     runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=" + android.net.Uri.encode(q)))) }
@@ -357,4 +358,36 @@ private fun IntegratedRideNavigation(ride: AssignedRide) {
     }
     Text("Confirma el punto en Google Maps antes de iniciar el recorrido.", style = MaterialTheme.typography.bodySmall)
     if (error) Text("No se pudo abrir el mapa.", color = MaterialTheme.colorScheme.error)
+}
+
+
+/** Embedded map is opt-in; location is sent to the map provider only after consent. */
+@Composable
+private fun LiveDriverMap(location: android.location.Location) {
+    var show by remember { mutableStateOf(false) }
+    if (!show) {
+        OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) { Text("Mostrar mapa interno") }
+        Text("Al abrir el mapa se comparte el área aproximada con OpenStreetMap.", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    TextButton(onClick = { show = false }) { Text("Cerrar mapa interno") }
+    val lat = location.latitude
+    val lon = location.longitude
+    val delta = 0.008
+    val bbox = listOf(lon-delta, lat-delta, lon+delta, lat+delta).joinToString(",")
+    val url = "https://www.openstreetmap.org/export/embed.html?bbox=" + android.net.Uri.encode(bbox) + "&layer=mapnik&marker=" + android.net.Uri.encode("$lat,$lon")
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { context -> android.webkit.WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean = request.url.scheme != "https" || request.url.host != "www.openstreetmap.org"
+            }
+        } },
+        modifier = Modifier.fillMaxWidth().height(300.dp),
+        update = { view -> if (view.tag != url) { view.tag = url; view.loadUrl(url) } },
+        onRelease = { view -> view.stopLoading(); view.destroy() }
+    )
+    Text("Mapa de OpenStreetMap · requiere internet", style = MaterialTheme.typography.bodySmall)
 }
