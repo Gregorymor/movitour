@@ -121,7 +121,27 @@ fun DispatchInbox(
                 Button(onClick = { refresh++; historyRefresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
             }
         }
-        IntegratedDriverGps()
+        // Do not infer permission to share from the scheduled-rides display window.
+        val gpsEligibleRides = if (error == null) rides.filter { ride ->
+            ride.status == RideStatus.BOARDED ||
+                (ride.status == RideStatus.ACCEPTED &&
+                    runCatching {
+                        !java.time.OffsetDateTime.parse(ride.requestedTime).toInstant().isAfter(now)
+                    }.getOrDefault(false))
+        } else emptyList()
+        val gpsRide = gpsEligibleRides.singleOrNull()
+        key(gpsRide?.id) {
+            IntegratedDriverGps()
+        }
+        Text(
+            when {
+                error != null -> "Seguimiento de despacho no disponible: no se pudo verificar el servicio."
+                gpsEligibleRides.size > 1 -> "Seguimiento de despacho no disponible: hay varios servicios activos."
+                gpsRide != null -> "Servicio elegible para seguimiento: ${gpsRide.number}. Envío a despacho aún no habilitado."
+                else -> "Sin servicio elegible para seguimiento. Las carreras programadas no activan el envío por anticipado."
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         acceptanceMessage?.let { Text(it) }
