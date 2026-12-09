@@ -231,8 +231,17 @@ $('mvBackToPanel').onclick=mostrarPanelGeneral;
 document.querySelectorAll('#modules [data-table]').forEach(b=>b.onclick=async()=>{if(!autorizadoStaff(b.dataset.table))return;table=b.dataset.table;msg('');$('records').textContent='Cargando…';await load();window.scrollTo(0,0)});
 function loadConfiguracionTarifas(){
  if(role!=='administrador'){$('records').textContent='Área exclusiva de gerencia.';return;}
- const host=$('records');host.innerHTML='<h2>Configuración de tarifas de cotización</h2><p class="muted">Cada modalidad se guarda de forma independiente. No modifica las tarifas fijas pactadas con empresas.</p><div id="mvTariffGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px"></div>';
+ const host=$('records');host.innerHTML='<h2>Configuración de tarifas de cotización</h2><p class="muted">Cada modalidad se guarda de forma independiente. No modifica las tarifas fijas pactadas con empresas.</p><div id="mvTariffGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px"></div><section class="panel" style="margin-top:18px"><h2>Registro de tarifas guardadas</h2><p class="muted">Valores registrados en la base de datos. Las configuraciones anteriores se identifican por separado.</p><button type="button" class="secondary" id="mvTariffRefresh">Actualizar registro</button><div id="mvTariffRegistry" role="status" aria-live="polite" style="overflow-x:auto"></div></section>';
  const keys=[['base','Tarifa base'],['precioKm','Precio por km'],['minima','Tarifa mínima'],['precioEspera','Precio por minuto de espera'],['recargo','Recargo general']];
+ const registro=$('mvTariffRegistry');let registroSeq=0;
+ const modalidades=[['cotizacion_pasajero_dia','Pasajeros · Día'],['cotizacion_pasajero_noche','Pasajeros · Noche'],['cotizacion_encomienda_dia','Encomiendas · Día'],['cotizacion_encomienda_noche','Encomiendas · Noche'],['cotizacion_pasajero','Pasajeros · Configuración anterior'],['cotizacion_encomienda','Encomiendas · Configuración anterior']];
+ const actualizarRegistro=async()=>{const seq=++registroSeq;registro.textContent='Consultando tarifas guardadas…';try{
+ const r=await sb.from('configuracion').select('clave,valor').in('clave',modalidades.map(x=>x[0]));if(seq!==registroSeq||!registro.isConnected)return;if(r.error)throw r.error;
+ const datos=new Map((r.data||[]).map(x=>[x.clave,x.valor]));
+ const usd=n=>typeof n==='number'&&Number.isFinite(n)?new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(n):'—';
+ registro.innerHTML='<table style="width:100%;min-width:680px;border-collapse:collapse"><thead><tr><th>Modalidad</th>'+keys.map(([,t])=>'<th>'+t+'</th>').join('')+'<th>Estado</th></tr></thead><tbody>'+modalidades.filter(([k],i)=>i<4||datos.has(k)).map(([k,t],i)=>{const v=datos.get(k);return '<tr><td style="padding:10px">'+t+'</td>'+keys.map(([key])=>'<td style="padding:10px;text-align:right">'+usd(v?.[key])+'</td>').join('')+'<td style="padding:10px">'+(v?(i<4?'Guardada':'Anterior · revisar y guardar como diurna'):'Pendiente')+'</td></tr>'}).join('')+'</tbody></table>';
+ }catch(err){if(seq===registroSeq)registro.textContent='No se pudo consultar el registro: '+err.message;}};
+ $('mvTariffRefresh').onclick=actualizarRegistro;void actualizarRegistro();
  for(const [tipo,nombre] of [['pasajero','Pasajeros'],['encomienda','Encomiendas']]){
   for(const [periodo,turno] of [['dia','Día'],['noche','Noche']]){
    const panel=document.createElement('section');panel.className='panel';panel.style.cssText='border:1px solid #cbdcec;border-radius:12px;padding:14px;min-width:0';
@@ -244,7 +253,7 @@ function loadConfiguracionTarifas(){
     for(const [k] of keys)f.elements[k].value=valor?.[k]??(k==='precioEspera'?0.13:'');
     status.textContent=r.data?'Configuración guardada.':heredado?'Valores anteriores recuperados. Confirma y guarda para activar esta modalidad.':'Pendiente de configurar.';btn.disabled=false;
    }catch(err){status.textContent='No se pudo consultar: '+err.message;}};
-   f.onsubmit=async ev=>{ev.preventDefault();if(role!=='administrador'||btn.disabled)return;const valor=Object.fromEntries(keys.map(([k])=>[k,Number(f.elements[k].value)]));if(keys.some(([k])=>f.elements[k].value===''||!Number.isFinite(valor[k])||valor[k]<0))return;if(!confirm('¿Guardar configuración de '+nombre+' · '+turno+'?'))return;btn.disabled=true;try{const r=await sb.from('configuracion').upsert({clave,valor},{onConflict:'clave'}).select('clave').single();if(r.error)throw r.error;status.textContent='Configuración guardada en Supabase.';}catch(err){status.textContent='No se guardó: '+err.message;}finally{btn.disabled=false;}};
+   f.onsubmit=async ev=>{ev.preventDefault();if(role!=='administrador'||btn.disabled)return;const valor=Object.fromEntries(keys.map(([k])=>[k,Number(f.elements[k].value)]));if(keys.some(([k])=>f.elements[k].value===''||!Number.isFinite(valor[k])||valor[k]<0))return;if(!confirm('¿Guardar configuración de '+nombre+' · '+turno+'?'))return;btn.disabled=true;try{const r=await sb.from('configuracion').upsert({clave,valor},{onConflict:'clave'}).select('clave').single();if(r.error)throw r.error;status.textContent='Configuración guardada en Supabase.';void actualizarRegistro();}catch(err){status.textContent='No se guardó: '+err.message;}finally{btn.disabled=false;}};
    void cargar();
   }
  }
