@@ -1,0 +1,617 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Movitour | Conductores</title><style>
+:root{font-family:system-ui,sans-serif;color:#16304f;background:#f1f5fa}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}header{background:#112a49;color:#fff;padding:20px}header a{color:#ffd84a}header strong{font-size:1.35rem}main{max-width:1080px;margin:auto;padding:14px}section,details{background:#fff;border:1px solid #d9e3ef;border-radius:14px;padding:16px;margin:0 0 14px}summary{cursor:pointer;font-weight:750}h1,h2,h3{line-height:1.2}h1{font-size:1.65rem}h2{font-size:1.15rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0}label{display:block;font-weight:650}input,select,button{font:inherit;min-height:43px;border-radius:8px;padding:8px 12px}input,select{width:100%;border:1px solid #b8c8db;margin:4px 0 0;background:white;color:inherit}button{border:0;font-weight:750;cursor:pointer;background:#ffcf27;color:#142d4c;margin:4px 5px 4px 0}button.alt{background:#e5edf8}button:disabled{opacity:.55;cursor:wait}.cards div{padding:12px;border-radius:10px;background:#eef4fb}.cards span{display:block;font-size:1.3rem;font-weight:750}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;margin-top:8px}td,th{padding:9px;border-bottom:1px solid #dce5ef;vertical-align:top}td.num,th.num{text-align:right;white-space:nowrap}.muted{color:#465c72}.error{color:#9a2626}.status{white-space:nowrap;font-weight:750}.overdue{color:#9a2626}.flex{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}small{font-size:.88rem}.inner{padding:8px 4px;border:0;margin:0}.inner summary{font-size:.85rem}.back{margin-left:10px}#auth{max-width:520px;margin:12px auto}.notice{padding:0 4px}
+@media print{header,#auth,#selectBox,#status,button,form,.noprint{display:none!important}body{background:white}main{max-width:none}.scroll{overflow:visible}}
+
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}nav a{background:#e5edf8;color:#173758;border-radius:8px;padding:9px;text-decoration:none;font-weight:700}.pill{padding:4px 7px;border-radius:8px;background:#eef4fb;white-space:nowrap}.warn{color:#9a2626}.selection{position:sticky;top:0;z-index:1}.money{white-space:nowrap}.dashboard-head{margin-bottom:10px}.muted.note{padding:8px 0}details{scroll-margin-top:85px}@media print{nav,#manage,.selection,.accessOnly{display:none!important}details{break-inside:avoid}}
+.password-wrap{position:relative;display:block}.password-wrap input{padding-right:48px}.password-toggle{position:absolute;right:4px;top:4px;min-height:36px;padding:5px 8px;margin:0;background:transparent;color:#16304f}.password-toggle svg{display:block;width:22px;height:22px}.driverIdentity{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"data" "vehicles";align-items:start;gap:12px;padding:12px 0;min-width:0}
+.driverIdentity.has-portrait{grid-template-columns:88px minmax(0,1fr);grid-template-areas:"portrait data" "vehicles vehicles"}
+.identityPortrait{grid-area:portrait;width:88px;height:88px;border-radius:12px;background:#eef4fb;display:grid;place-items:center;overflow:hidden;text-align:center;font-size:12px}.identityPortrait img{width:100%;height:100%;object-fit:cover}
+.identityData{grid-area:data;min-width:0;align-self:center}.identityData h2{margin:0 0 8px;color:#112a49;font-size:clamp(1.2rem,4.4vw,1.55rem);word-break:normal;overflow-wrap:break-word}
+.identityProfile{display:flex;flex-wrap:wrap;column-gap:16px;row-gap:4px;line-height:1.4;margin:0 0 8px}.identityProfile span{display:inline-block}.identityProfile strong{color:#112a49}
+#assignedVehicles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#assignedVehicles strong{white-space:nowrap}#assignedVehicles p{margin:0}
+.identityVehicles{grid-area:vehicles;display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-start;min-width:0}.identityVehicles:empty{display:none}
+.identityActions{display:flex;justify-content:flex-end;margin:0 0 12px}
+#interval input[type=date]{min-width:0;max-width:100%}
+@media(min-width:601px){.driverIdentity.has-portrait{grid-template-columns:116px minmax(0,1fr);gap:16px}.identityPortrait{width:116px;height:116px}}
+
+.invite-email{margin-top:14px;padding:14px;background:#f1f5fa}.invite-email [data-envelope]{overflow-wrap:anywhere}.invite-email-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.invite-email-actions a{display:inline-flex;align-items:center;min-height:44px;padding:8px 10px;color:#112a49;font-weight:750}.invite-email-actions [data-mail]{background:#e0ebf6;border-radius:8px;text-decoration:none}
+
+.invite-email textarea[data-wa-text]{display:block;width:100%;padding:10px;margin-top:4px;font:inherit;color:#112a49;background:white;border:1px solid #b8c8db;border-radius:8px;resize:vertical}
+
+.driver-menu{max-width:100%;margin:10px 0 16px;padding:12px 14px;background:#edf3fa;border:1px solid #d3dfed;border-radius:10px}.driver-menu select{min-width:0;margin-top:6px;background:#fff;font-weight:700}.driver-menu select:focus-visible{outline:2px solid #1b6a96;outline-offset:2px}
+.rules-mask{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;padding:10px 12px;border:1px solid #d7e1ee;border-radius:9px;background:#f1f5fa}.rules-mask button{margin:0}.rules-mask span{min-width:0;overflow-wrap:anywhere}
+
+.pay-section{background:#f3f7fc;padding:12px;margin:12px 0 0}.pay-card{margin:10px 0;padding:12px;background:#fff;border:1px solid #d1deed;border-radius:10px}.pay-card-top{display:flex;align-items:flex-start;gap:9px}.pay-card-top>input,.pay-check input{width:20px;min-width:20px;min-height:20px;height:20px;margin:3px 0 0;accent-color:#245780}.pay-card-info{flex:1;min-width:0;overflow-wrap:anywhere}.pay-card-info>.muted{display:block;font-size:.86rem}.pay-card-amount{white-space:nowrap}.pay-badge{display:inline-block;border-radius:8px;padding:3px 8px;margin:4px 0;font-size:.85rem;font-weight:800;background:#e9eef4;color:#34495f}.pay-badge-revision{background:#fff1cd;color:#714909}.pay-badge-lista{background:#deecff;color:#184a82}.pay-badge-pagada{background:#e0f4e8;color:#1c5d42}.pay-card-detail{border-top:1px solid #d9e3ef;padding-top:10px;margin-top:8px}.pay-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(156px,100%),1fr));gap:8px}.pay-facts>div>strong,.pay-facts>div>span{display:block;overflow-wrap:anywhere}.pay-facts>div>span{color:#435970}.pay-actions{display:flex;flex-wrap:wrap;gap:6px}.pay-actions-form textarea{width:100%;font:inherit;padding:8px;border:1px solid #9eb5cb;border-radius:8px}.pay-actions-form{margin-top:10px}.pay-totals{border-radius:10px;padding:10px;background:#112a49;color:white;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.pay-section dialog{border:1px solid #b9ccdf;border-radius:12px;color:#112a49;width:min(95vw,460px);padding:18px}.pay-section dialog::backdrop{background:#112a4966}.pay-check{display:flex;align-items:flex-start;gap:10px;margin:10px 0}
+
+.driver-overview{scroll-margin-top:112px;border-top:4px solid #173454}.driver-overview .driverIdentity{padding-top:4px}.driver-overview .identityActions{margin-bottom:0}
+</style><link rel="manifest" href="./conductor-pruebas.webmanifest"><meta name="theme-color" content="#112a49"><link rel="icon" href="./movitour-driver-icon.svg" type="image/svg+xml"><style>nav[aria-label="Secciones"]{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:4px 0 9px;scrollbar-width:thin}nav[aria-label="Secciones"] a{flex:0 0 auto;white-space:nowrap}nav[aria-label="Secciones"] a[aria-current="true"]{background:#112a49;color:#fff;box-shadow:inset 0 -3px #ffcf27}#disciplina{padding:0;border-color:#d1deed}
+#disciplina>summary{display:block;list-style:none;position:relative;min-height:46px;padding:12px 43px 12px 14px;color:#112a49;background:#eaf1f9;border-radius:13px;cursor:pointer}
+#disciplina>summary::-webkit-details-marker{display:none}#disciplina>summary::after{content:"+";position:absolute;right:15px;top:50%;transform:translateY(-50%);font-size:1.25rem;font-weight:800}
+#disciplina[open]>summary{background:#112a49;color:#fff;border-radius:13px 13px 0 0;border-bottom:3px solid #ffcf27}#disciplina[open]>summary::after{content:"−"}
+#disciplina>summary:focus-visible{outline:2px solid #1b6a96;outline-offset:2px}#disciplina .discip-body{padding:12px 14px 14px}#disciplina .discip-body>p:first-child{margin:0 0 10px}#disciplina .discip-body .grid{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}</style><style>.driver-brand{padding:18px 16px;text-align:center;border-bottom:3px solid #ffcf27}.driver-brand-inner{display:flex;justify-content:center;align-items:center;margin:0 auto}.driver-brand-inner img{display:block;width:min(100%,440px);height:auto;aspect-ratio:3/1;object-fit:contain;border-radius:10px;background:white}.driver-back{display:inline-block;margin-top:12px;padding:8px 14px;border:1px solid #ffffff45;border-radius:8px;text-decoration:none;font-size:.85rem}@media(max-width:480px){.driver-brand{padding:14px 12px}.driver-brand-inner img{width:min(100%,360px)}}</style><style>.admin-voucher-card{border:1px solid #d5e0ed;border-radius:12px;padding:12px;margin:0 0 10px;background:#f8fbff;overflow-wrap:anywhere}.admin-voucher-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}.admin-voucher-heading small,.admin-voucher-heading strong{display:block}.admin-voucher-heading strong{font-size:1.07rem}.admin-voucher-state{font-weight:700;color:#183b5b;background:#e5eff8;border-radius:999px;padding:4px 8px;font-size:.84rem}.admin-voucher-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px 12px;margin:0}.admin-voucher-grid dt{font-size:.81rem;font-weight:700;color:#435970}.admin-voucher-grid dd{margin:2px 0 0}.admin-voucher-wide{grid-column:1/-1;white-space:pre-wrap}</style><style id="movitour-responsive-workspace">
+@media (min-width: 900px){
+ main{width:96%;max-width:1600px!important;margin:20px auto;padding:0 12px}
+ main > section{min-width:0}
+ main > #auth{max-width:600px;margin-inline:auto}
+ .dispatch-views{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+ #records,#items{min-width:0}
+}
+@media (max-width: 899px){
+ main{width:100%;max-width:100%;margin-inline:auto;padding-inline:12px}
+}
+@media (max-width: 480px){
+ main{padding-inline:8px}
+ main > .panel{padding:14px}
+}
+</style></head><body><header class="driver-brand"><div class="driver-brand-inner"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour · Transporte ejecutivo y turismo" width="1536" height="512"></div><a class="driver-back" href="./">← Volver al panel principal</a></header><main>
+<p id="status" class="notice" role="status" aria-live="polite">Cargando…</p>
+<section id="auth" hidden><h1 id="authTitle"></h1>
+<form id="login"><div class="grid"><label>Correo electrónico<input name="correo" type="email" autocomplete="username" required></label><label>Contraseña<input name="clave" type="password" autocomplete="current-password" required></label></div><button>Ingresar</button><button type="button" id="forgot" class="alt">¿Olvidaste tu contraseña?</button></form>
+<form id="reset" hidden><label>Nueva contraseña<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label><label>Confirma la contraseña<input name="confirma" type="password" autocomplete="new-password" minlength="10" required></label><button>Guardar contraseña</button></form>
+<form id="recovery" hidden><label>Correo de tu cuenta<input name="correo" type="email" autocomplete="email" required></label><button>Solicitar enlace</button><button type="button" class="alt" id="backLogin">Volver</button></form>
+<p id="driverHelp" class="muted" hidden>Si ya estás registrado como conductor, ingresa con tus credenciales, recupera tu contraseña o <a href="mailto:cmovitour@gmail.com?subject=Consulta%20portal%20del%20conductor">contacta al administrador</a>.</p><div id="publicRef" hidden style="margin:16px 0"><details><summary style="background:#102944;color:#ffcc24;border:1px solid #ffcc24;border-radius:10px;padding:12px;text-align:center;font-weight:700;cursor:pointer">Referir conductores</summary><p class="muted">Invita a un conductor a conocer Movitour. La incorporación requiere autorización.</p><button type="button" data-ref-kind="conductor">Preparar invitación</button></details><details><summary style="background:#102944;color:#ffcc24;border:1px solid #ffcc24;border-radius:10px;padding:12px;text-align:center;font-weight:700;cursor:pointer">Referir pasajeros</summary><p class="muted">Invita a un pasajero a conocer nuestros servicios.</p><button type="button" data-ref-kind="pasajero">Preparar invitación</button></details><p class="muted">Los códigos y recompensas aún no están habilitados.</p></div><details id="signupBox" hidden><summary>Activar mi cuenta de conductor</summary><p class="muted">La cuenta debe confirmar su correo y ser habilitada por Movitour. Registrarse no da acceso a los datos de ningún conductor.</p>
+<form id="signup"><label>Correo personal<input name="correo" type="email" autocomplete="email" required></label><label>Contraseña<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label><button>Crear cuenta</button></form></details>
+</section>
+<div id="dashboard" hidden><section class="flex dashboard-head"><div><h1 id="title"></h1><div class="muted" id="email"></div><p class="muted" id="verifyNote" hidden>Estás revisando la vista del portal como administrador. No estás usando la cuenta de otra persona ni puedes editar desde aquí.</p><a id="modeLink" hidden></a></div><div><button id="changePassword" type="button" class="alt" hidden>Cambiar mi contraseña</button><button id="logout" type="button" class="alt">Cerrar sesión</button></div></section>
+<section id="changePasswordBox" hidden><h2>Cambiar mi contraseña</h2><form id="changePasswordForm"><div class="grid"><label>Contraseña actual<input name="actual" type="password" autocomplete="current-password" required></label><label>Nueva contraseña<input name="clave" type="password" autocomplete="new-password" minlength="10" required></label><label>Confirmar nueva contraseña<input name="confirma" type="password" autocomplete="new-password" minlength="10" required></label></div><button>Guardar nueva contraseña</button><button type="button" class="alt" id="cancelPassword">Cancelar</button><p id="passwordStatus" role="status" aria-live="polite"></p></form></section><section id="selectBox" class="selection" hidden><label>Conductor<select id="driver"><option value="">Selecciona un conductor</option></select></label></section>
+<div id="workspace" hidden><section id="driverOverview" class="driver-overview" aria-labelledby="driverTitle"><div id="driverIdentity" class="driverIdentity"><div id="portrait" class="identityPortrait"><img id="driverPhoto" alt="Foto del conductor" hidden><span id="photoNote">Sin fotografía</span></div><div class="identityData"><h2 id="driverTitle"></h2><div id="profile" class="muted identityProfile"></div><div id="assignedVehicles"></div></div><div id="vehiclePhotos" class="identityVehicles"></div></div><div class="identityActions"><button type="button" id="print" class="alt">Imprimir / PDF</button></div></section><div id="privateRef" hidden style="margin:16px 0"><details><summary style="background:#102944;color:#ffcc24;border:1px solid #ffcc24;border-radius:10px;padding:12px;text-align:center;font-weight:700;cursor:pointer">Referir conductores</summary><p class="muted">Invita a un conductor a conocer Movitour. La incorporación requiere autorización.</p><button type="button" data-ref-kind="conductor">Preparar invitación</button></details><details><summary style="background:#102944;color:#ffcc24;border:1px solid #ffcc24;border-radius:10px;padding:12px;text-align:center;font-weight:700;cursor:pointer">Referir pasajeros</summary><p class="muted">Invita a un pasajero a conocer nuestros servicios.</p><button type="button" data-ref-kind="pasajero">Preparar invitación</button></details><p class="muted">Los códigos y recompensas aún no están habilitados.</p></div><details id="accessBox" class="accessOnly" hidden><summary>Acceso individual del conductor</summary><p>El conductor debe registrarse en el <a href="./conductor.html">portal</a> y confirmar el correo. Vincúlalo aquí y actívalo cuando hayas comprobado su identidad. La cuenta queda suspendida al vincularse.</p><form id="createAccess"><label>Correo del conductor<input name="correo" type="email" required></label><button type="submit">Gestionar acceso</button><p class="muted">Selecciona si deseas crear una cuenta nueva o vincular una existente. La activación requiere verificar la identidad.</p></form><form id="link" hidden><input name="correo" type="hidden"></form><p id="accessStatus" role="status" aria-live="polite"></p><div id="access" class="scroll"></div></details><section aria-label="Consultas del conductor">
+<div class="driver-menu noprint"><label for="driverSection">¿Qué quieres consultar?</label><select id="driverSection"><option value="">Selecciona una sección</option><option value="carreras">Carreras en efectivo</option><option value="vouchers">Carreras con voucher</option><option value="movimientos">Estado de cuenta</option><option value="documentos" hidden disabled>Mis documentos</option><option value="disciplina" hidden disabled>Control disciplinario</option></select></div>
+<form id="interval" hidden><div class="grid"><label>Desde<input type="date" required name="desde"></label><label>Hasta<input type="date" required name="hasta"></label></div><button>Consultar período</button><button type="button" class="alt" id="rideLastYear">Últimos 12 meses</button></form>
+<div id="accountSummary" hidden><h2 id="periodTitle">Estado de cuenta</h2><div class="grid cards" id="cards"></div><p class="muted note">El saldo suma las carreras finalizadas y los ajustes a favor. Resta anticipos, multas, descuentos, cuotas, liquidaciones pagadas y cobros directos registrados. Un voucher no es un segundo ingreso ni un pago. La comisión de cada carrera se fija al finalizarla. Las cuotas mensuales programadas aparecen por separado y no se vuelven a registrar manualmente.</p>
+<p id="warning" class="warn"></p><p id="payProblem" class="muted" role="status" aria-live="polite"></p><section id="byRidePayments" class="pay-section" aria-labelledby="payHeading" hidden>
+<h2 id="payHeading">Liquidación por carrera</h2><p class="muted">Los estados de pago son independientes del estado operativo. Solo se liquidan aquí carreras finalizadas de crédito corporativo. El efectivo se revisa aparte.</p>
+<label class="noprint">Estado de pago<select id="payFilter"><option value="">Todos los estados</option><option value="lista">Lista para pagar</option><option value="revision">En revisión</option><option value="pendiente">Pendiente</option><option value="pagada">Pagada</option><option value="por_finalizar">Por finalizar</option><option value="fuera">Fuera de liquidación</option></select></label><p id="payCount" class="muted"></p>
+<div id="payCards"></div><div id="payPages" class="pay-actions noprint" hidden><button id="payPrev" class="alt" type="button">Anterior</button><button id="payNext" class="alt" type="button">Siguiente</button></div>
+<div class="pay-totals noprint"><strong id="paySelected"></strong><button id="payPrepare" type="button" disabled>Preparar liquidación</button></div><div id="payDialogArea"></div></section></div></section>
+<details id="carreras" hidden><summary id="rideSectionTitle">Carreras en efectivo</summary><p id="rideSectionNote" class="muted"></p><div id="rides" class="scroll"></div></details>
+<details id="vouchers" hidden><summary>Carreras con voucher</summary><p id="voucherSectionNote" class="muted">Incluye crédito corporativo y servicios no cobrados en efectivo con voucher registrado. Si aún no se emitió el voucher, se indica en la tabla.</p><div id="vouchersTable" class="scroll"></div></details>
+<details id="movimientos" hidden><summary>Movimientos del período</summary><div id="ledger" class="scroll"></div></details>
+<details id="documentos" hidden><summary>Documentos y vencimientos</summary><div id="documents" class="scroll"></div></details>
+
+<details id="disciplina" hidden><summary>Control disciplinario</summary><div class="discip-body"><p id="discipState" class="muted"></p><form id="discipForm" hidden><p class="muted">El motivo será visible para el conductor. Una fecha prevista no levanta la suspensión: administración debe registrar la reactivación.</p><div class="grid"><label>Acción<select name="tipo" required><option value="">Selecciona</option><option value="llamado">Llamado de atención</option><option value="suspension">Suspender para despacho</option><option value="reactivacion">Reactivar para despacho</option></select></label><label id="discipFecha" hidden>Fecha prevista de fin (opcional)<input type="date" name="hasta_prevista"></label></div><label>Motivo<input name="motivo" required maxlength="750"></label><button id="discSave" type="submit">Registrar en el historial</button><p id="discStatus" role="status" aria-live="polite"></p></form><div id="discHistory" class="scroll"></div></div></details>
+<div id="manage" hidden>
+<details id="rulesBox" class="noprint" hidden><summary>Tipo, comisión y cuota mensual</summary><div id="rulesMask" class="rules-mask"><span><strong>Condiciones de registro</strong><br><span class="muted">Tipo, comisión y cuota: protegidos en esta vista</span> <span aria-hidden="true">••••</span></span><button type="button" id="editRules" class="alt" aria-controls="rulesEditor" aria-expanded="false">Editar</button></div><div id="rulesEditor" hidden><p class="muted">Socio: propietario que no conduce. Conductor: conduce, no es propietario. Socio conductor: propietario que también conduce. La comisión se descuenta sobre el valor del conductor al finalizar una carrera. La primera cuota mensual se registra a partir del mes siguiente; no se generan cuotas anteriores.</p><form id="rules"><div class="grid"><label>Tipo de registro<select name="categoria" required><option value="">Por clasificar</option><option value="socio">Socio</option><option value="conductor">Conductor</option><option value="socio_conductor">Socio conductor</option></select></label><label id="rulePct">Descuento por carrera (%)<input name="comision" type="number" min="0" max="100" step=".01" inputmode="decimal"></label><label id="ruleFee">Cuota fija mensual (USD)<input name="cuota" type="number" min="0" max="10000" step=".01" inputmode="decimal"></label></div><p class="muted" id="rulesDate"></p><button>Guardar tipo y condiciones</button><button type="button" id="cancelRules" class="alt">Cancelar</button></form></div></details>
+<details><summary>Registrar movimiento en la cuenta</summary><p class="muted">Registra solo movimientos ya autorizados o realizados. Aquí no se transfiere dinero ni se genera una multa automáticamente.</p><form id="movement"><div class="grid"><label>Tipo<select name="clase" required><option value="">Selecciona</option><option value="anticipo">Anticipo entregado</option><option value="multa">Multa</option><option value="descuento">Otro descuento (no comisión por carrera)</option><option value="cuota">Cuota manual (solo si no hay cuota automática)</option><option value="cobro_directo">Cobrado directo por el conductor</option><option value="ajuste_favor">Ajuste a favor del conductor</option></select></label><label>Fecha<input name="fecha" type="date" required></label><label>Importe USD<input name="valor" type="number" min=".01" max="1000000" step=".01" required></label><label>Concepto o referencia<input name="concepto" maxlength="240" required></label></div><button>Registrar movimiento</button></form></details>
+
+</div></div></div></main>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.76.1/+esm';
+import { testBackend } from './portal-test-config.js';
+if (!testBackend.url || !testBackend.key || testBackend.url.includes('proqjyarbrwqfzoottng')) {
+  const warning=document.createElement('p'); warning.setAttribute('role','alert'); warning.textContent='Portal de pruebas: acceso deshabilitado hasta configurar una base de datos aislada.'; warning.style.cssText='padding:16px;background:#fff4cc;color:#16304f'; document.body.prepend(warning);
+  throw new Error('Backend de pruebas no configurado o coincide con producción');
+}
+const sb=createClient(testBackend.url,testBackend.key);
+for(const input of document.querySelectorAll('input[type="password"]')){const wrap=document.createElement('span');wrap.className='password-wrap';input.before(wrap);wrap.append(input);const b=document.createElement('button');b.type='button';b.className='password-toggle';const draw=()=>{const visible=input.type==='text';b.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');b.setAttribute('aria-pressed',String(visible));b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'+(visible?'<path d="M3 3l18 18"/>':'')+'</svg>'};b.onclick=()=>{input.type=input.type==='password'?'text':'password';draw()};wrap.append(b);draw();input.form?.addEventListener('reset',()=>{input.type='password';draw()});}
+const $=s=>document.getElementById(s), params=new URL(location.href).searchParams, internal=false, review=false, staffView=false;
+const redirect=location.origin+location.pathname+(internal?'?modo=liquidaciones':review?'?modo=revision':'');
+const money=new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}),cash=n=>n==null?'—':money.format(n);
+const day=s=>s?new Intl.DateTimeFormat('es-EC',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(s.slice(0,10)+'T00:00:00Z')):'—';
+const at=s=>s?new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'}).format(new Date(s)):'—';
+const states={solicitada:'Solicitada',asignada:'Asignada',en_curso:'En curso',finalizada:'Finalizada',cancelada:'Cancelada',pendiente:'Pendiente',validado:'Validado',anulado:'Anulado'};
+const pay={efectivo:'Efectivo',transferencia:'Transferencia',tarjeta_credito:'Tarjeta de crédito',mensual_factura:'Crédito corporativo',otro:'Otro'};
+const categorias={socio:'Socio',conductor:'Conductor',socio_conductor:'Socio conductor'};
+const classes={comision_carrera:'Comisión por carrera',cuota_socio:'Cuota mensual de socio',anticipo:'Anticipo',multa:'Multa',descuento:'Descuento',cuota:'Cuota de compañía',liquidacion:'Liquidación pagada',cobro_directo:'Cobrado directo',ajuste_favor:'Ajuste a favor'};
+const show=(id,val)=>{$(id).hidden=!val};
+function status(s,error=false){$('status').textContent=s||'';$('status').classList.toggle('error',error);const a=$('accessStatus');if(a){a.textContent=s||'';a.classList.toggle('error',error)}}
+function el(tag,value,cls){const n=document.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n}
+function rideDate(value){if(!value)return '—';const d=new Date(value);if(!Number.isFinite(d.getTime()))return '—';const box=el('div');const date=el('div',new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',day:'2-digit',month:'2-digit',year:'numeric'}).format(d));const time=el('div',new Intl.DateTimeFormat('es-EC',{timeZone:'America/Guayaquil',hour:'numeric',minute:'2-digit',hour12:true}).format(d),'muted');date.style.whiteSpace='nowrap';time.style.whiteSpace='nowrap';time.style.fontSize='0.9em';box.append(date,time);return box}
+function btn(label,fn){const b=el('button',label,'alt');b.type='button';b.onclick=()=>run(b,fn);return b}
+async function run(b,fn){if(b)b.disabled=true;status('Procesando solicitud…');try{await fn()}catch(e){status(e.message||'No se pudo completar la operación.',true)}finally{if(b)b.disabled=false}}
+const values=form=>Object.fromEntries(new FormData(form));
+function form(id,fn){$(id).onsubmit=e=>{e.preventDefault();const f=e.currentTarget;void run(e.submitter,()=>fn(values(f),f))}}
+function fill(id,d){for(const [k,v] of Object.entries(d)){const field=$(id).elements.namedItem(k);if(field)field.value=v??''}}
+function grid(id,head,data,empty='No hay registros para mostrar.'){
+ if(!data.length){$(id).replaceChildren(el('p',empty,'muted'));return}
+ const table=el('table'),ths=el('thead'),body=el('tbody'),tr=el('tr');
+ for(const a of head){const th=el('th',a);th.scope='col';tr.append(th)}ths.append(tr);
+ for(const row of data){const r=el('tr');for(const a of row){const t=el('td');t.append(a instanceof Node?a:String(a??'—'));r.append(t)}body.append(r)}
+ table.append(ths,body);$(id).replaceChildren(table)
+}
+function fieldsRules(){const kind=$('rules').elements.categoria.value;show('rulePct',kind==='conductor'||kind==='socio_conductor');show('ruleFee',kind==='socio'||kind==='socio_conductor');}
+$('rules').elements.categoria.onchange=fieldsRules;
+let condicionesEnVista=null,editandoCondiciones=false;
+function cerrarCondiciones(devolverFoco=false){
+ editandoCondiciones=false;$('rules').reset();$('rulesDate').textContent='';show('rulesEditor',false);show('rulesMask',true);$('editRules').setAttribute('aria-expanded','false');
+ if(devolverFoco)$('editRules').focus();
+}
+$('editRules').onclick=()=>{
+ if(!condicionesEnVista||$('rulesBox').hidden||!internal)return;
+ editandoCondiciones=true;
+ const {cuotaDesde,...valores}=condicionesEnVista;fill('rules',valores);fieldsRules();
+ $('rulesDate').textContent='Si guardas un cambio a la cuota, empieza el '+day(cuotaDesde)+'.';
+ show('rulesMask',false);show('rulesEditor',true);$('editRules').setAttribute('aria-expanded','true');$('rules').elements.categoria.focus();
+};
+$('cancelRules').onclick=()=>cerrarCondiciones(true);
+$('rulesBox').addEventListener('toggle',()=>{if(!$('rulesBox').open&&editandoCondiciones)cerrarCondiciones();});
+let selected='',revision=0,resetting=false,today='',movementId='',lastRequest='';
+async function rpc(accion,d={}){
+ const {data,error}=await sb.rpc('movitour_conductor',{accion,datos:{...d,modo:review?'revision':internal?'interno':'portal',...(staffView&&selected?{conductor:selected}:{})}});
+ if(error)throw error;return data;
+}
+function authScreen(kind){show('auth',true);show('login',kind==='login');show('signupBox',kind==='login'&&!staffView);show('driverHelp',kind==='login'&&!staffView);show('publicRef',kind==='login'&&!staffView);show('reset',kind==='reset');show('recovery',kind==='recovery')}
+function clear(){limpiarPagosCarrera();condicionesEnVista=null;cerrarCondiciones();$('rulesBox').open=false;consultaCarrerasConductor=null;show('workspace',false);$('driverPhoto').removeAttribute('src');show('driverPhoto',false);show('photoNote',true);$('photoNote').textContent='Sin fotografía';$('assignedVehicles').replaceChildren();$('vehiclePhotos').replaceChildren();for(const id of ['cards','rides','vouchersTable','ledger','documents','access','discHistory'])$(id).replaceChildren();$('warning').textContent=''}
+function card(k,v){const d=el('div',k);d.append(el('span',v));return d}
+const dateState=(v,h)=>!v?'Sin vencimiento':v<h?'Vencido':v===h?'Vence hoy':'Vigente';
+async function download(doc){
+ const {data,error}=await sb.storage.from('documentos-conductores').download(doc.ruta);if(error)throw new Error('No se pudo descargar el archivo. Verifica que siga disponible.');
+ const url=URL.createObjectURL(data),a=el('a');a.href=url;a.download=doc.ruta.split('/').pop()||'movitour-documento';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+async function loadAccess(rev){
+ const a=await rpc('acceso');if(rev!==revision)return;show('link',false);show('createAccess',!a);
+ grid('access',['Correo confirmado','Estado','Acción'],a?[[a.correo,a.activo?'Activo':'Suspendido',btn(a.activo?'Suspender':'Activar',async()=>{await rpc('activar',{usuario:a.id,activo:!a.activo});await loadAccess(revision);status('Acceso actualizado.')})]]:[]);
+}
+const disciplinaTipos={llamado:'Llamado de atención',suspension:'Suspensión',reactivacion:'Reactivación'};
+const disciplinaFecha=()=>{const f=$('discipForm'), visible=f.elements.tipo.value==='suspension';show('discipFecha',visible);if(!visible)f.elements.hasta_prevista.value='';};
+$('discipForm').elements.tipo.onchange=disciplinaFecha;
+function discNote(s,error=false){const n=$('discStatus');n.textContent=s;n.classList.toggle('error',error);}
+const seccionesConductor=['carreras','vouchers','movimientos','documentos','disciplina'];
+let seccionConductor=location.hash.slice(1);
+const periodosConductor=new Set(['carreras','vouchers','movimientos']);
+
+let consultaCarrerasConductor=null;
+function separarCarrerasConductor(carreras,vouchers){
+ const asociados=new Map();
+ for(const v of vouchers){if(!v.carrera)continue;const previo=asociados.get(v.carrera);if(!previo||(previo.estado==='anulado'&&v.estado!=='anulado'))asociados.set(v.carrera,v)}
+ const efectivo=[],conVoucher=[];
+ for(const o of carreras){
+  const v=asociados.get(o.id);
+  if(o.forma_pago==='efectivo'){efectivo.push(o);continue;}
+  if(o.forma_pago==='mensual_factura'||v)conVoucher.push({o,v});
+ }
+ return {efectivo,conVoucher};
+}
+const datosVouchersPorConsulta=new WeakMap();
+async function cargarDatosVouchersAdmin(s,filas,registro,rev,conductor){
+ const ids=[...new Set(filas.map(({o})=>o.id).filter(Boolean))];
+ try{
+  for(let i=0;i<ids.length;i+=60){
+   const r=await sb.from('operaciones').select('id,origen,destino,espera_minutos,comentarios,empresa:empresas!operaciones_empresa_id_fkey(razon_social),pasajero:empleados!operaciones_empleado_id_fkey(nombre)').eq('conductor_id',conductor).in('id',ids.slice(i,i+60));
+   if(rev!==revision||selected!==conductor)return;
+   if(r.error)throw r.error;
+   for(const v of r.data||[])registro.filas.set(v.id,v);
+  }
+ }catch(e){registro.error=true;}
+ if(rev!==revision||selected!==conductor)return;
+ registro.cargando=false;
+ if(consultaCarrerasConductor===s&&$('driverSection').value==='vouchers')pintarCarrerasConductor('vouchers');
+}
+function tarjetaVoucherAdmin(o,v,registro){
+ const info=registro.filas.get(o.id);
+ const tarjeta=el('article',null,'admin-voucher-card');
+ const cabecera=el('div',null,'admin-voucher-heading');
+ const codigo=el('div');codigo.append(el('small','Código de voucher'),el('strong',o.numero||'Sin número de solicitud'));
+ cabecera.append(codigo,el('span',states[o.estado]||o.estado||'Sin estado','admin-voucher-state'));tarjeta.append(cabecera);
+ const dl=el('dl',null,'admin-voucher-grid');
+ const campo=(label,value,ancho=false)=>{const grupo=el('div',null,ancho?'admin-voucher-wide':undefined),dd=el('dd');dd.append(value instanceof Node?value:String(value??'—'));grupo.append(el('dt',label),dd);dl.append(grupo);};
+ const pendiente=registro.cargando?'Cargando…':registro.error?'No disponible':'No registrado';
+ campo('Empresa',info?.empresa?.razon_social||pendiente);
+ campo('Pasajero',info?.pasajero?.nombre||pendiente);
+ campo('Origen',info?.origen||o.origen||'No registrado');
+ campo('Destino',info?.destino||o.destino||'No registrado');
+ campo('Fecha del servicio',rideDate(o.fecha));campo('Forma de pago',pay[o.forma_pago]||o.forma_pago);
+ if(info?.espera_minutos!=null)campo('Tiempo de espera',info.espera_minutos+' min');
+ if(info?.comentarios?.trim())campo('Observaciones',info.comentarios,true);
+ campo('Estado del voucher',v?(states[v.estado]||v.estado):'Sin validación registrada');
+ campo('Valor conductor',cash(o.valor));
+ campo('Neto sin otros cargos',o.comision==null||o.valor==null?'—':cash(Number(o.valor)-Number(o.comision)));
+ tarjeta.append(dl);return tarjeta;
+}
+
+const pasajerosPorConsulta=new WeakMap();
+function obtenerPasajerosAdmin(s,todas){
+ let registro=pasajerosPorConsulta.get(s);
+ if(registro)return registro;
+ const ids=[...new Set(todas.map(o=>o.id).filter(Boolean))];
+ registro={nombres:new Map(),cargando:ids.length>0,error:false};
+ pasajerosPorConsulta.set(s,registro);
+ if(ids.length)void cargarNombresPasajeros(s,ids,registro,revision,selected);
+ return registro;
+}
+async function cargarNombresPasajeros(s,ids,registro,rev,conductor){
+ if(!staffView||!conductor)return;
+ try{
+  for(let i=0;i<ids.length;i+=100){
+   const r=await sb.from('operaciones').select('id,pasajero:empleados!operaciones_empleado_id_fkey(nombre)').eq('conductor_id',conductor).in('id',ids.slice(i,i+100));
+   if(rev!==revision||selected!==conductor)return;
+   if(r.error)throw r.error;
+   for(const row of r.data||[]){
+    const n=String(row.pasajero?.nombre??'').trim();
+    if(n)registro.nombres.set(row.id,n);
+   }
+  }
+ }catch(_){registro.error=true;}
+ if(rev!==revision||selected!==conductor)return;
+ registro.cargando=false;
+ const active=$('driverSection').value;
+ if(consultaCarrerasConductor===s&&['carreras','movimientos'].includes(active))pintarCarrerasConductor(active);
+}
+function pintarCarrerasConductor(active){
+ const s=consultaCarrerasConductor;if(!s)return;
+ const todas=s.carreras||[],{efectivo,conVoucher}=separarCarrerasConductor(todas,s.vouchers||[]);
+ const corte=todas.length>1000?' La consulta alcanzó el límite; acorta el período para revisar todas.':'';
+ if(active==='movimientos'||active==='carreras'){
+  const fil=active==='carreras'?efectivo:todas;
+  $('rideSectionNote').textContent=fil.length+' carrera'+(fil.length===1?'':'s')+' del '+day(s.desde)+' al '+day(s.hasta)+'.'+corte+(active==='movimientos'?' Solo las finalizadas cuentan para el saldo.':'');
+  const registro=staffView?obtenerPasajerosAdmin(s,todas):null;
+  if(registro?.error)$('rideSectionNote').textContent+=' No se pudieron consultar todos los nombres. Vuelve a consultar el período.';
+  grid('rides',['Servicio','Fecha',...(registro?['Pasajero']:[]),'Origen','Destino','Unidad','Estado','Forma de pago','Valor conductor','Comisión'],
+   fil.slice(0,1000).map(o=>[o.numero,rideDate(o.fecha),...(registro?[registro.nombres.get(o.id)||(registro.cargando?'Cargando…':registro.error?'No disponible':'No registrado')]:[]),o.origen,o.destino,o.unidad,states[o.estado]||o.estado,pay[o.forma_pago]||o.forma_pago,cash(o.valor),o.comision==null?'—':cash(o.comision)+' ('+o.pct+'%)']),
+   active==='carreras'?'No hay carreras en efectivo en este período.':'No hay carreras en estas fechas. Cambia el período para revisar otras fechas.');
+ }
+ if(active==='vouchers'){
+  $('voucherSectionNote').textContent='El código de voucher es el número de la solicitud. El estado indica si hay una validación registrada. No se incluyen las carreras en efectivo.'+corte;
+  if(staffView){
+   const filas=conVoucher.slice(0,1000);let registro=datosVouchersPorConsulta.get(s);
+   if(!registro){registro={filas:new Map(),cargando:filas.length>0,error:false};datosVouchersPorConsulta.set(s,registro);if(filas.length)void cargarDatosVouchersAdmin(s,filas,registro,revision,selected);}
+   const host=$('vouchersTable');host.replaceChildren();
+   if(registro.error)host.append(el('p','No se pudieron cargar todos los datos de los viajes. Vuelve a consultar el período.','muted'));
+   if(!filas.length){host.append(el('p','No hay carreras con voucher ni de crédito corporativo en este período.','muted'));return;}
+   for(const {o,v} of filas)host.append(tarjetaVoucherAdmin(o,v,registro));
+   return;
+  }
+  grid('vouchersTable',['Código de voucher','Fecha','Forma de pago','Estado de carrera','Estado del voucher','Valor conductor','Neto sin otros cargos'],conVoucher.slice(0,1000).map(({o,v})=>[o.numero||'Sin número de solicitud',rideDate(o.fecha),pay[o.forma_pago]||o.forma_pago,states[o.estado]||o.estado,v?(states[v.estado]||v.estado):'Sin validación registrada',cash(o.valor),o.comision==null||o.valor==null?'—':cash(Number(o.valor)-Number(o.comision))]),'No hay carreras con voucher ni de crédito corporativo en este período.');
+ }
+}
+
+let pagosCarrera=null, pagosSeleccion=new Set(), pagosPagina=0;
+const etiquetasPago={pendiente:'Pendiente',revision:'En revisión',lista:'Lista para pagar',pagada:'Pagada',por_finalizar:'Por finalizar',fuera:'Fuera de liquidación'};
+async function rpcPagos(accion,datos={},conductor=selected){
+ const result=await sb.rpc('movitour_pagos_carreras',{accion,datos:{...datos,conductor}});
+ if(result.error)throw result.error;
+ return result.data;
+}
+function limpiarPagosCarrera(){
+ pagosCarrera=null;pagosSeleccion.clear();pagosPagina=0;
+ $('payFilter').value='';$('payCards').replaceChildren();$('payDialogArea').replaceChildren();
+ $('payProblem').textContent='';show('byRidePayments',false);
+}
+function importePago(o,c){return o.valor==null||o.comision==null?null:Number(c?.neto??(Math.round(Number(o.valor)*100)-Math.round(Number(o.comision)*100))/100)}
+function estadoPago(o,m){
+ if(m?.estado==='pagada')return 'pagada';
+ if(o.forma_pago!=='mensual_factura'||o.estado==='cancelada')return 'fuera';
+ if(o.estado!=='finalizada')return 'por_finalizar';
+ return m?.estado||'pendiente';
+}
+function generarBotonPago(texto,estilo='alt'){
+ const b=el('button',texto,estilo);b.type='button';return b;
+}
+function actualizarSeleccionPago(){
+ if(!pagosCarrera)return;
+ const actuales=new Map(pagosCarrera.filas.map(item=>[item.o.id,item]));
+ let centavos=0;
+ for(const id of [...pagosSeleccion]){
+  const item=actuales.get(id);if(item?.estado!=='lista'||item.neto==null||item.neto<=0)pagosSeleccion.delete(id);
+  else centavos+=Math.round(item.neto*100);
+ }
+ const superaSaldo=centavos>0&&centavos>pagosCarrera.saldoCentavos;
+ const hayListas=pagosCarrera.filas.some(item=>item.estado==='lista'&&item.neto>0);
+ const hayPendientes=pagosCarrera.filas.some(item=>item.estado==='pendiente'||item.estado==='revision');
+ const faltaFinalizar=pagosCarrera.filas.some(item=>item.estado==='por_finalizar');
+ const orientacion=pagosCarrera.legacy?'Hay pagos anteriores sin detalle. No se permite preparar otro hasta conciliarlos.':
+  hayListas?'Marca la casilla de una carrera «Lista para pagar».':
+  hayPendientes?'No hay carreras listas. Abre «Ver detalle» y aprueba las carreras que ya revisaste.':
+  faltaFinalizar?'No hay carreras listas. Primero finaliza en Despacho los servicios que ya se realizaron.':
+  'No hay carreras listas para pagar en estas fechas.';
+ $('paySelected').textContent=pagosSeleccion.size?pagosSeleccion.size+' seleccionada(s) · '+cash(centavos/100)+(superaSaldo?' · Supera el saldo consultado':''):orientacion;
+ $('payPrepare').disabled=!pagosSeleccion.size||pagosCarrera.legacy||superaSaldo;
+ return {centavos,superaSaldo,items:[...pagosSeleccion].map(id=>actuales.get(id))};
+}
+function detalleDatosPago(o,datos){
+ const box=el('div',null,'pay-facts');
+ for(const [k,v] of [['Servicio',o.numero],['Fecha',rideDate(o.fecha)],['Origen',o.origen],['Destino',o.destino],['Unidad',o.unidad],['Forma de pago',pay[o.forma_pago]||o.forma_pago],['Estado de la carrera',states[o.estado]||o.estado],...datos]){
+  const pair=el('div'),dato=el('span');dato.append(v instanceof Node?v:String(v==null||v===''?'—':v));pair.append(el('strong',k),dato);box.append(pair);
+ }
+ return box;
+}
+function mostrarDetallePago(item,card,button){
+ const {o,m,estado,neto}=item,existe=card.querySelector('.pay-card-detail');
+ if(existe){existe.remove();button.textContent='Ver detalle';button.setAttribute('aria-expanded','false');return;}
+ const box=el('div',null,'pay-card-detail');button.textContent='Ocultar detalle';button.setAttribute('aria-expanded','true');
+ const voucher=pagosCarrera.vouchers.get(o.id);
+ const extra=[['Código de voucher',o.numero||'Sin número de solicitud'],['Estado del voucher',voucher?(states[voucher.estado]||voucher.estado):'Sin validación registrada'],['Valor conductor',o.valor==null?'Sin tarifa':cash(m?.estado==='pagada'?m.bruto:o.valor)],
+ ['Comisión',o.comision==null?'Sin calcular':cash(m?.estado==='pagada'?m.comision:o.comision)+' · '+o.pct+'%'],
+ ['Neto de la carrera',neto==null?'Sin calcular':cash(neto)]];
+ if(m?.motivo)extra.push([estado==='revision'?'Motivo de revisión':'Última observación',m.motivo]);
+ if(m?.revisor)extra.push([estado==='revision'?'Revisor':'Registrado por',m.revisor]);
+ if(m?.fecha_pago)extra.push(['Fecha de pago',day(m.fecha_pago)],['Referencia',m.referencia],['Liquidación','#'+String(m.lote).split('-')[0].toUpperCase()]);
+ box.append(detalleDatosPago(o,extra));
+ if(['pendiente','revision','lista'].includes(estado)){
+  const acciones=el('form',null,'pay-actions-form'), label=el('label',estado==='revision'?'Resolución o motivo':'Motivo u observación'), campo=el('textarea');
+  campo.rows=2;campo.maxLength=500;campo.placeholder='Obligatorio para enviar a revisión o resolverla';label.append(campo);
+  const response=el('p',null,'muted');response.setAttribute('role','status');
+  const bar=el('div',null,'pay-actions');
+  const add=(txt,action)=>{
+   const b=generarBotonPago(txt);
+   b.onclick=async()=>{
+    const motivo=campo.value.trim(),rev=revision;
+    if((action==='revision'||estado==='revision')&&!motivo){response.textContent='Escribe el motivo o la resolución.';campo.focus();return;}
+    Array.from(bar.children).forEach(x=>x.disabled=true);response.textContent='Guardando…';
+    try{await rpcPagos(action,{carrera:o.id,motivo});if(rev===revision){await refresh(values($('interval')));$('payProblem').textContent='Estado de pago actualizado.';}}
+    catch(e){response.textContent=e.message||'No se pudo actualizar el estado.';}
+    finally{Array.from(bar.children).forEach(x=>x.disabled=false);}
+   };bar.append(b);
+  };
+  add(estado==='revision'?'Actualizar revisión':'Poner en revisión','revision');
+  if(estado!=='lista')add('Marcar lista para pagar','lista');
+  if(estado!=='pendiente')add('Volver a pendiente','pendiente');
+  acciones.onsubmit=e=>e.preventDefault();acciones.append(label,bar,response);box.append(acciones);
+ }
+ card.append(box);
+}
+function pintarPagosCarrera(){
+ if(!pagosCarrera)return;
+ const scope=pagosCarrera,activo=$('payFilter').value,filas=scope.filas.filter(item=>!activo||item.estado===activo),host=$('payCards');
+ host.replaceChildren();$('payCount').textContent=filas.length+' carrera(s) en este filtro.';
+ if(!filas.length)host.append(el('p','No hay carreras para el filtro y período elegidos.','muted'));
+ for(const item of filas.slice(pagosPagina*15,pagosPagina*15+15)){
+  const {o,m,estado,neto}=item, card=el('article',null,'pay-card'), first=el('div',null,'pay-card-top');
+  if(estado==='lista'){
+   const check=el('input');check.type='checkbox';check.checked=pagosSeleccion.has(o.id);check.disabled=scope.legacy;
+   check.setAttribute('aria-label','Incluir '+(o.numero||'esta carrera')+' en la liquidación');
+   check.onchange=()=>{if(check.checked&&pagosSeleccion.size>=100){check.checked=false;$('payProblem').textContent='Puedes seleccionar hasta 100 carreras por liquidación.';return;}if(check.checked)pagosSeleccion.add(o.id);else pagosSeleccion.delete(o.id);actualizarSeleccionPago();};first.append(check);
+  }
+  const info=el('div',null,'pay-card-info'),badge=el('span',etiquetasPago[estado],'pay-badge pay-badge-'+estado);
+  const metadata=el('span',null,'muted');const fechaVisible=rideDate(o.fecha);metadata.append((fechaVisible instanceof Node?[...fechaVisible.children].map(n=>n.textContent).join(' · '):fechaVisible)+' · '+(pay[o.forma_pago]||o.forma_pago||'Sin forma de pago'));
+  info.append(el('strong',o.numero||'Sin número'),metadata,badge);
+  if(estado==='revision'&&m?.motivo)info.append(el('span','Motivo: '+m.motivo,'muted'));
+  if(estado==='pagada'&&m?.fecha_pago)info.append(el('span',day(m.fecha_pago)+' · Ref. '+m.referencia,'muted'));
+  first.append(info,el('strong',neto==null?'—':cash(neto),'pay-card-amount'));
+  const b=generarBotonPago('Ver detalle');b.setAttribute('aria-expanded','false');b.onclick=()=>mostrarDetallePago(item,card,b);card.append(first,b);host.append(card);
+ }
+ $('payPrev').disabled=pagosPagina===0;$('payNext').disabled=(pagosPagina+1)*15>=filas.length;
+ show('payPages',filas.length>15);actualizarSeleccionPago();
+}
+$('payFilter').onchange=()=>{pagosPagina=0;pintarPagosCarrera()};
+$('payPrev').onclick=()=>{if(pagosPagina>0)pagosPagina--;pintarPagosCarrera()};
+$('payNext').onclick=()=>{pagosPagina++;pintarPagosCarrera()};
+$('payPrepare').onclick=()=>{
+ const seleccion=actualizarSeleccionPago();if(!seleccion?.items.length||pagosCarrera.legacy||seleccion.superaSaldo)return;
+ const rev=revision,cid=selected,id=crypto.randomUUID(),host=$('payDialogArea'),dialog=el('dialog');
+ const titulo=el('h3','Preparar liquidación'),total=seleccion.centavos/100;
+ const formulario=el('form');
+ formulario.innerHTML='<p>Confirma solo después de haber pagado. Movitour registra el pago, no transfiere dinero.</p><label>Fecha del pago<input name="fecha" type="date" required></label><label>Referencia del comprobante<input name="referencia" maxlength="150" required autocomplete="off"></label><label class="pay-check"><input type="checkbox" name="confirmado" required> Confirmo que ya pagué este importe al conductor.</label><div class="pay-actions"><button type="submit">Registrar pago realizado</button><button type="button" class="alt" data-cancel-pay>Cancelar</button></div><p class="muted" role="status"></p>';
+ const fecha=formulario.elements.fecha;fecha.value=today;fecha.max=today;
+ const datos=el('p',seleccion.items.length+' carrera(s) · '+cash(total));
+ const lista=el('details');lista.append(el('summary','Ver carreras seleccionadas'));
+ const ul=el('ul');for(const x of seleccion.items)ul.append(el('li',(x.o.numero||'Sin número')+' · '+cash(x.neto)));lista.append(ul);
+ const err=formulario.querySelector('[role=status]'),btn=formulario.querySelector('[type=submit]');
+ formulario.querySelector('[data-cancel-pay]').onclick=()=>{if(!btn.disabled)dialog.close();};dialog.addEventListener('cancel',e=>{if(btn.disabled)e.preventDefault()});
+ formulario.onsubmit=async e=>{
+  e.preventDefault();if(rev!==revision||cid!==selected)return;btn.disabled=true;err.textContent='Registrando…';
+  try{
+   const f=formulario.elements, respuesta=await rpcPagos('pagar',{lote:id,carreras:seleccion.items.map(x=>x.o.id),total,fecha:f.fecha.value,referencia:f.referencia.value,confirmado:f.confirmado.checked},cid);
+   dialog.close();if(rev===revision){await refresh(values($('interval')));$('payProblem').textContent='Liquidación #'+String(respuesta.lote).split('-')[0].toUpperCase()+' registrada. Importe: '+cash(total)+'.';}
+  }catch(error){err.textContent=error.message||'No se pudo registrar el pago. Verifica el estado antes de repetir.';}
+  finally{btn.disabled=false;}
+ };
+ dialog.append(titulo,datos,lista,formulario);dialog.addEventListener('close',()=>dialog.remove());host.replaceChildren(dialog);dialog.showModal();
+};
+async function cargarPagosCarrera(s,rev){
+ if(!internal||!s.puede_gestionar_acceso)return;
+ const carreras=(s.carreras||[]).slice(0,1000);
+ try{
+  const datos=await rpcPagos('listar',{carreras:carreras.map(o=>o.id)});
+  if(rev!==revision)return;
+  const map=new Map((datos.estados||[]).map(m=>[m.id,m]));
+  const vouchers=new Map((s.vouchers||[]).map(v=>[v.carrera,v]));
+  pagosCarrera={legacy:Boolean(datos.pagos_previos_sin_detalle),saldoCentavos:Math.round(Number(s.saldo||0)*100),vouchers,filas:carreras.map(o=>{const m=map.get(o.id);return {o,m,estado:estadoPago(o,m),neto:importePago(o,m)}})};
+  $('payProblem').textContent=pagosCarrera.legacy?'Hay pagos anteriores sin detalle por carrera. La liquidación nueva queda bloqueada para evitar duplicados.':'';
+ }catch(e){if(rev===revision)$('payProblem').textContent=e.message||'No se pudo cargar el control de pagos.';}
+}
+
+function tomarSeccionConductor(){
+ const menu=$('driverSection'),opt=[...menu.options].find(o=>o.value===seccionConductor&&!o.disabled);
+ const active=opt?.value||'';
+ menu.value=active;
+ for(const id of seccionesConductor){const panel=$(id),visible=id===active||(active==='movimientos'&&id==='carreras'&&!pagosCarrera);panel.hidden=!visible;panel.open=visible;}
+ $('rideSectionTitle').textContent=active==='movimientos'?'Carreras del período en este estado de cuenta':'Carreras en efectivo';pintarCarrerasConductor(active);
+ show('accountSummary',active==='movimientos');show('byRidePayments',active==='movimientos'&&!!pagosCarrera);if(active==='movimientos'&&pagosCarrera)pintarPagosCarrera();
+ show('interval',periodosConductor.has(active));
+}
+function opcionesSeccionConductor(docs,disc){
+ const menu=$('driverSection');
+ for(const [k,allowed] of [['documentos',docs],['disciplina',disc]]){
+  const opt=[...menu.options].find(o=>o.value===k);opt.hidden=opt.disabled=!allowed;
+ }
+ tomarSeccionConductor();
+}
+$('rideLastYear').onclick=()=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(today))return;const start=new Date(today+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-365);fill('interval',{desde:start.toISOString().slice(0,10),hasta:today});$('interval').requestSubmit();};
+$('driverSection').onchange=()=>{
+ seccionConductor=$('driverSection').value;tomarSeccionConductor();
+ if(seccionConductor)history.replaceState(null,'','#'+seccionConductor);
+ else if(seccionesConductor.includes(location.hash.slice(1)))history.replaceState(null,'',location.pathname+location.search);
+};
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(!h||seccionesConductor.includes(h)){seccionConductor=h;tomarSeccionConductor();}});
+function renderDiscipline(s){
+ const visible=!internal||s.puede_gestionar_disciplina;
+ show('discipForm',Boolean(s.puede_gestionar_disciplina));
+ if(!visible)return;
+ const t=$('discipState');t.textContent=s.despacho_suspendido?'Suspendido para tomar carreras.':!s.activo?'Inhabilitado para tomar carreras.':'Sin suspensión operativa vigente.';
+ t.classList.toggle('warn',s.despacho_suspendido||!s.activo);
+ const f=$('discipForm');f.elements.tipo.querySelector('[value=suspension]').disabled=Boolean(s.despacho_suspendido);
+ f.elements.tipo.querySelector('[value=reactivacion]').disabled=!s.despacho_suspendido;f.elements.hasta_prevista.min=s.hoy;disciplinaFecha();
+ grid('discHistory',['Fecha de registro','Acción','Motivo','Fin previsto'],(s.historial_disciplina||[]).map(x=>[at(x.fecha),disciplinaTipos[x.tipo]||x.tipo,x.motivo,day(x.hasta_prevista)]),'No hay llamados de atención ni suspensiones registrados.');
+
+}
+function syncModeLink(){const l=$('modeLink');l.textContent=review?'Ir a Liquidaciones (administración)':'Revisar vista del conductor';l.href='./conductor.html?modo='+(review?'liquidaciones':'revision')+(selected?'&conductor='+encodeURIComponent(selected):'');}
+async function refresh(d={}){
+ syncModeLink(); const rev=++revision;clear();const s=await rpc('resumen',d);if(rev!==revision)return;
+ today=s.hoy;fill('interval',{desde:s.desde,hasta:s.hasta});
+ $('driverTitle').textContent=s.nombre;const mostrarRetrato=!internal||Boolean(s.puede_gestionar_acceso);$('driverIdentity').classList.toggle('has-portrait',mostrarRetrato);show('portrait',mostrarRetrato);const vehicles=s.vehiculos_asignados||[];$('assignedVehicles').replaceChildren(...(vehicles.length?(internal?vehicles.map(v=>{const line=el('div');line.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:8px 0';const unit=el('strong','UNIDAD '+(v.unidad||'Sin número'));unit.style.cssText='background:#173454;color:#fff;padding:7px 12px;border-radius:7px;font-size:1.05rem;letter-spacing:.3px';const plate=el('strong','PLACA '+(v.placa||'Sin placa'));plate.style.cssText='background:#ffcf27;color:#173454;padding:7px 12px;border-radius:7px;font-size:1.05rem;letter-spacing:.3px';line.append(unit);return line}):[]):[el('p','Sin vehículo asignado','muted')]));if(!internal){for(const v of vehicles){const frame=el('div');frame.style.cssText='width:174px;text-align:center';const note=el('div','Sin foto del vehículo','muted');const img=el('img');img.alt='Vehículo '+(v.placa||'');img.hidden=true;img.style.cssText='width:174px;height:116px;object-fit:cover;border-radius:12px';note.style.cssText='height:116px;display:grid;place-items:center;background:#eef4fb;border-radius:12px;font-size:12px';const plateLabel=el('strong',v.placa||'Sin placa');plateLabel.style.cssText='display:block;margin-top:8px;padding:8px 10px;background:#ffcf27;color:#173454;border-radius:7px;font-size:1.1rem;letter-spacing:1px;text-align:center';const unitLabel=el('strong','UNIDAD '+(v.unidad||'Sin número'));unitLabel.style.cssText='display:block;margin-top:6px;background:#173454;color:#fff;padding:7px 12px;border-radius:7px;font-size:1.05rem;letter-spacing:.3px;text-align:center';frame.append(img,note,plateLabel,unitLabel);$('vehiclePhotos').append(frame);const doc=(s.documentos||[]).find(d=>d.clase==='Foto del vehículo · '+(v.placa||'vehículo')&&d.ruta);if(doc){note.textContent='Cargando foto…';void sb.storage.from('documentos-conductores').createSignedUrl(doc.ruta,120).then(({data,error})=>{if(rev!==revision)return;if(error||!data?.signedUrl){note.textContent='Foto no disponible';return;}img.onload=()=>{if(rev===revision){img.hidden=false;note.style.display='none'}};img.onerror=()=>{if(rev===revision){img.hidden=true;note.style.display='grid';note.textContent='Foto no disponible'}};img.src=data.signedUrl}).catch(()=>{if(rev===revision)note.textContent='Foto no disponible'});}}}
+if(mostrarRetrato){
+ const conductorRetrato=selected;
+ void (async()=>{
+  try{
+   let ruta=s.foto_perfil;
+   if(internal&&conductorRetrato){
+    $('photoNote').textContent='Cargando foto…';
+    const {data,error}=await sb.from('conductores').select('foto_conductor_path').eq('id',conductorRetrato).maybeSingle();
+    if(rev!==revision)return;if(error)throw error;
+    ruta=data?.foto_conductor_path;
+   }
+   if(!ruta){if(rev===revision)$('photoNote').textContent='Sin fotografía';return;}
+   $('photoNote').textContent='Cargando foto…';
+   const {data,error}=await sb.storage.from('documentos-conductores').createSignedUrl(ruta,120);
+   if(rev!==revision)return;if(error||!data?.signedUrl)throw Error('Foto no disponible');
+   const img=$('driverPhoto');img.alt='Foto de '+s.nombre;img.referrerPolicy='no-referrer';
+   img.onload=()=>{if(rev===revision){show('driverPhoto',true);show('photoNote',false)}};
+   img.onerror=()=>{if(rev===revision){show('driverPhoto',false);show('photoNote',true);$('photoNote').textContent='Foto no disponible'}};
+   img.src=data.signedUrl;
+  }catch(_){if(rev===revision)$('photoNote').textContent='Foto no disponible';}
+ })();
+}
+ const datosIdentidad=[...(!internal?[['Tipo',categorias[s.categoria]||'Por clasificar']]:[]),['Pago',s.modalidad||'Sin configurar'],...(s.licencia_vence?[['Vence licencia',day(s.licencia_vence)]]:[]),...(!s.activo?[['Estado','Conductor inactivo']]:[]),...(s.despacho_suspendido?[['Despacho','Suspendido']]:[])];$('profile').replaceChildren(...datosIdentidad.map(([etiqueta,valor])=>{const item=el('span');item.append(el('strong',etiqueta+': '),document.createTextNode(valor));return item}));
+ $('periodTitle').textContent='Estado de cuenta al '+day(s.hasta>s.hoy?s.hoy:s.hasta);
+ $('cards').replaceChildren(...[['Saldo anterior',s.saldo_inicial],['Carreras finalizadas del período',s.carreras_periodo],['Ajustes a favor del período',s.ajustes],['Descuentos y cobros del período',s.deducciones],[Number(s.saldo)<0?'Saldo a regularizar':'Pendiente de liquidar',Math.abs(Number(s.saldo))]].map(([k,v])=>card(k,cash(v))));
+ const alerts=[];if(s.sin_tarifa)alerts.push(s.sin_tarifa+' carrera(s) finalizada(s) sin valor asignado no suman al saldo.');if(s.sin_clasificar)alerts.push(s.sin_clasificar+' movimiento(s) histórico(s) sin clasificar no se incluyeron en el saldo.');if(s.carreras.length>1000||s.movimientos.length>1000)alerts.push('Consulta un rango menor para ver el listado completo.');$('warning').textContent=alerts.join(' ');
+
+ consultaCarrerasConductor=s;
+ await cargarPagosCarrera(s,rev);if(rev!==revision)return;
+ grid('ledger',['Fecha','Tipo','Concepto','Valor'],s.movimientos.slice(0,1000).map(m=>[day(m.fecha),classes[m.clase]||'Histórico sin clasificar',m.concepto,(m.clase?(m.clase==='ajuste_favor'?'+':'−'):'')+cash(m.valor)]));
+
+ if(!internal)grid('documents',['Documento','Vencimiento','Estado','Archivo'],s.documentos.map(x=>[x.clase,day(x.vence),dateState(x.vence,s.hoy),x.ruta?btn('Descargar',()=>download(x)):'Sin archivo']));
+ renderDiscipline(s);opcionesSeccionConductor(!internal,!internal||Boolean(s.puede_gestionar_disciplina));show('manage',internal);show('accessBox',internal&&s.puede_gestionar_acceso);show('rulesBox',internal&&s.puede_gestionar_acceso);
+ condicionesEnVista=internal&&s.puede_gestionar_acceso?{categoria:s.categoria,comision:s.comision_pct,cuota:s.cuota_mensual,cuotaDesde:s.cuota_desde}:null;show('workspace',true);show('privateRef',!staffView&&s.activo&&!s.despacho_suspendido);
+ if(internal&&s.puede_gestionar_acceso&&['#accessBox','#acceso'].includes(location.hash)){const access=$('accessBox');access.open=true;requestAnimationFrame(()=>{if(rev===revision&&!access.hidden)$('driverOverview').scrollIntoView({block:'start'});});}
+ if(internal)$('movement').elements.fecha.value||=today;
+ if(s.puede_gestionar_acceso)await loadAccess(rev);
+}
+async function start(u){
+ const {data:perfil,error:perfilError}=await sb.from('perfiles').select('rol,activo').eq('id',u.id).maybeSingle();
+ if(staffView&&(perfilError||!perfil?.activo||perfil.rol!=='administrador')){++revision;clear();show('dashboard',false);location.replace('./conductor.html');return;}
+ if(perfil?.activo&&['administrador','finanzas','operador'].includes(perfil.rol)){clear();show('dashboard',false);authScreen('login');status('Utiliza el portal administrativo central.',true);return;}
+ ++revision;clear();show('dashboard',false);show('changePassword',false);show('changePasswordBox',false);show('auth',false);show('changePasswordBox',false);show('selectBox',staffView);$('email').textContent=u.email||'';
+ $('title').textContent=review?'Revisión del portal de conductores':internal?'Liquidaciones de conductores':'Portal del conductor';
+ show('verifyNote',review);show('modeLink',staffView&&perfil?.activo&&perfil.rol==='administrador');
+ if(staffView){const list=await rpc('conductores');$('driver').replaceChildren(new Option('Selecciona un conductor',''),...list.map(c=>new Option(c.nombre+(c.despacho_suspendido?' · Suspendido':'')+(internal?'':' · '+(categorias[c.categoria]||'Por clasificar'))+(c.activo?'':' · Inactivo'),c.id)));const wanted=selected||params.get('conductor')||'';selected=list.some(c=>c.id===wanted)?wanted:'';$('driver').value=selected;if(selected)await refresh();else syncModeLink();}
+ else {try{await refresh();}catch(e){++revision;clear();show('dashboard',false);show('changePassword',false);show('changePasswordBox',false);authScreen('login');status('Este portal es exclusivo para conductores autorizados. Verifica tu cuenta o vuelve al panel principal.',true);return;}}
+ show('auth',false);show('dashboard',true);show('changePassword',!staffView);status('');
+}
+$('driver').onchange=()=>{selected=$('driver').value;++revision;clear();$('movement').reset();$('link').reset();$('discipForm').reset();discNote('');lastRequest='';syncModeLink();if(selected)void run(null,()=>refresh());else status('')};
+form('interval',d=>refresh(d));
+$('discipForm').onsubmit=async e=>{
+ e.preventDefault();const f=e.currentTarget,b=$('discSave'),rev=revision,d=values(f);
+ if(b.disabled)return;b.disabled=true;discNote('Guardando…');
+ try{
+  await rpc('disciplina',d);if(rev!==revision)return;f.reset();
+  try{await refresh(values($('interval')));discNote('Entrada registrada en el historial.');}
+  catch{show('workspace',true);discNote('Entrada registrada. Actualiza la página para ver el cambio.');}
+ }catch(err){if(rev===revision)discNote(err.message||'No se pudo guardar.',true)}
+ finally{b.disabled=false}
+};
+form('rules',async(d)=>{if(!internal||!condicionesEnVista||!editandoCondiciones||$('rulesBox').hidden)return;await rpc('configurar',d);await refresh(values($('interval')));status('Tipo y condiciones guardados. No se cambiaron cargos históricos.');});
+form('movement',async(d,f)=>{
+ const sig=JSON.stringify([selected,d]);if(sig!==lastRequest){movementId=crypto.randomUUID();lastRequest=sig}
+ await rpc('movimiento',{...d,id:movementId});f.reset();lastRequest='';await refresh(values($('interval')));status('Movimiento registrado en el estado de cuenta.');
+});
+form('createAccess',async(d,f)=>{const correo=d.correo.trim();const choice=window.prompt('Escribe 1 para crear una cuenta nueva o 2 para vincular una cuenta existente.','1');if(choice===null){status('Operación cancelada.');return;}if(choice==='2'){await rpc('vincular',{correo});f.reset();await loadAccess(revision);status('Cuenta vinculada. Actívala después de verificar su identidad.');return;}if(choice!=='1')throw new Error('Selecciona 1 o 2.');const {data,error}=await sb.functions.invoke('crear-acceso-conductor',{body:{conductor:selected,correo:d.correo.trim()}});if(error){let detail;try{detail=await error.context?.json()}catch{}throw new Error(detail?.error||error.message||'No se pudo conectar con el servidor')}f.reset();await loadAccess(revision);status(data?.mensaje||'Cuenta creada.');if(data?.temporal)window.prompt('Contraseña temporal. Entrégala personalmente al conductor y activa su cuenta.',data.temporal);});
+form('link',async(d,f)=>{await rpc('vincular',d);f.reset();await loadAccess(revision);status('Cuenta vinculada. Actívala después de verificar su identidad.')});
+$('changePassword').onclick=()=>{show('changePasswordBox',true);$('passwordStatus').textContent='';$('changePasswordForm').elements.actual.focus()};
+$('cancelPassword').onclick=()=>{$('changePasswordForm').reset();show('changePasswordBox',false)};
+form('changePasswordForm',async(d,f)=>{const n=$('passwordStatus');n.textContent='';try{if(d.clave!==d.confirma)throw new Error('Las contraseñas no coinciden.');if(d.actual===d.clave)throw new Error('Elige una contraseña diferente.');const {data:{user},error:ue}=await sb.auth.getUser();if(ue||!user?.email)throw new Error('Inicia sesión nuevamente.');const {error:ae}=await sb.auth.signInWithPassword({email:user.email,password:d.actual});if(ae)throw new Error('No se pudo verificar la contraseña actual.');const {error}=await sb.auth.updateUser({password:d.clave});if(error)throw error;f.reset();n.textContent='Contraseña actualizada correctamente.';status('Contraseña actualizada correctamente.');}catch(e){n.textContent=e.message;throw e}});
+$('print').onclick=()=>window.print();
+form('login',async(d,f)=>{const {data,error}=await sb.auth.signInWithPassword({email:d.correo.trim(),password:d.clave});if(error)throw new Error('No pudimos iniciar sesión. Verifica tu correo y contraseña.');f.reset();await start(data.user)});
+form('signup',async(d,f)=>{const {error}=await sb.auth.signUp({email:d.correo.trim(),password:d.clave,options:{emailRedirectTo:redirect}});if(error)throw error;f.reset();status('Revisa tu correo para confirmarlo. Movitour debe habilitar tu cuenta.')});
+$('forgot').onclick=()=>{fill('recovery',{correo:$('login').elements.correo.value});authScreen('recovery');$('recovery').elements.correo.focus()};
+$('backLogin').onclick=()=>authScreen('login');
+form('recovery',async(d,f)=>{const {error}=await sb.auth.resetPasswordForEmail(d.correo.trim(),{redirectTo:redirect});if(error)throw error;f.reset();authScreen('login');status('Si el correo corresponde a una cuenta, recibirás un enlace.')});
+form('reset',async(d,f)=>{if(d.clave!==d.confirma)throw new Error('Las contraseñas no coinciden.');const {error}=await sb.auth.updateUser({password:d.clave});if(error)throw error;resetting=false;f.reset();await sb.auth.signOut({scope:'local'});authScreen('login');status('Contraseña guardada.')});
+$('logout').onclick=()=>run($('logout'),async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;++revision;selected='';clear();show('dashboard',false);authScreen('login')});
+$('authTitle').textContent=review?'Acceso a la vista de revisión':internal?'Acceso a liquidaciones':'Portal del conductor';
+sb.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY'){resetting=true;show('dashboard',false);authScreen('reset');status('')}if(event==='SIGNED_OUT'&&!resetting){++revision;clear();show('dashboard',false);authScreen('login')}});
+void run(null,async()=>{const {data}=await sb.auth.getSession();if(resetting)return;if(data.session){const {data:u}=await sb.auth.getUser();if(u.user)return start(u.user);}authScreen('login')});
+
+function crearCorreoReferido(kind,nombre,personal){
+ const conductor=kind==='conductor',limpio=x=>String(x??'').replace(/[\r\n]+/g,' ').trim(),n=limpio(nombre),p=limpio(personal);
+ const titulo=conductor?'Conduce con Movitour':'Viaja con Movitour';
+ const subject='Movitour | '+(conductor?'Invitación para conductores':'Invitación para pasajeros');
+ const intro=conductor?'Te invitamos a conocer cómo incorporarte a nuestra red de conductores de transporte corporativo y ejecutivo en Guayaquil.':'Te invitamos a conocer nuestros servicios de transporte corporativo y ejecutivo en Guayaquil.';
+ const detalle=conductor?'En el Portal de Conductores puedes conocer el proceso de registro. La incorporación está sujeta a verificación y autorización de Movitour.':'Conoce nuestras opciones de traslados ejecutivos y programados, y cuéntanos qué tipo de servicio necesitas.';
+ const url=conductor?'https://www.moviturs.com/conductores.html':'https://www.moviturs.com/contacto-movitour.html';
+ const cta=conductor?'Ir al Portal de Conductores':'Conocer los servicios';
+ const invitacion=p?p+' te invita a conocer Movitour.':'';
+ const safe=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+ const texto=['Hola, '+n+':',invitacion,intro,detalle,cta+': '+url,'Saludos cordiales,\nMovitour'].filter(Boolean).join('\n\n');
+ const html='<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;margin:0 auto;border:1px solid #d7e1ed;border-collapse:separate;border-spacing:0;background:#ffffff;color:#112a49;font:16px/1.55 Arial,sans-serif"><tbody>'+
+ '<tr><td style="padding:16px 24px;text-align:center;background:#ffffff"><img src="https://www.moviturs.com/WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" width="360" alt="Movitour · Transporte ejecutivo y turismo" style="display:inline-block;width:100%;max-width:360px;height:auto;border:0"></td></tr>'+
+ '<tr><td style="padding:19px 24px;background:#112a49;color:#ffffff;border-bottom:4px solid #ffd34d"><p style="margin:0 0 4px;color:#ffd34d;font-size:12px;font-weight:bold;letter-spacing:1px">INVITACIÓN MOVITOUR</p><p style="margin:0;color:#ffffff;font-size:26px;line-height:1.2;font-weight:bold">'+titulo+'</p></td></tr>'+
+ '<tr><td style="padding:21px 24px;background:#ffffff;color:#112a49"><p style="margin:0 0 12px"><strong>Hola, '+safe(n)+':</strong></p>'+
+ (p?'<p style="margin:0 0 12px"><strong>'+safe(p)+'</strong> te invita a conocer Movitour.</p>':'')+
+ '<p style="margin:0 0 12px">'+intro+'</p><p style="margin:0 0 19px">'+detalle+'</p>'+
+ '<p style="margin:0 0 20px"><a href="'+url+'" style="display:inline-block;padding:10px 17px;background:#ffd34d;color:#112a49;border:1px solid #d5a819;border-radius:7px;text-decoration:none;font-weight:bold">'+cta+'</a></p>'+
+ '<p style="margin:0">Saludos cordiales,<br><strong>Movitour</strong></p></td></tr>'+
+ '<tr><td style="padding:12px 24px;background:#eef4fa;color:#34495f;font-size:13px">Transporte corporativo y ejecutivo · Guayaquil, Ecuador</td></tr></tbody></table>';
+ return {subject,texto,html};
+}
+
+function prepararEnlaceReferidoWhatsApp(pais,telefono,mensaje){
+ const c=String(pais??'').trim(),raw=String(telefono??'').trim(),compacto=raw.replace(/[\s().-]/g,'');
+ if(!/^\+[1-9]\d{0,2}$/.test(c)||!/^\+?\d+$/.test(compacto))throw new Error('Revisa el código de país y el número.');
+ const codigo=c.slice(1);
+ let local=compacto;
+ if(compacto.startsWith('+')){
+  if(!compacto.startsWith(c))throw new Error('El número pegado no coincide con el código de país. Ajusta el código y vuelve a intentar.');
+  local=compacto.slice(c.length);
+ }else if(c==='+593'&&local.length===12&&local.startsWith('593'))local=local.slice(3);
+ if(c==='+593'&&/^09\d{8}$/.test(local))local=local.slice(1);
+ if(!/^[1-9]\d{5,13}$/.test(local)||(c==='+593'&&!/^9\d{8}$/.test(local))||codigo.length+local.length>15)throw new Error(c==='+593'?'Ingresa un celular de Ecuador: 09XXXXXXXX, 9XXXXXXXX o +5939XXXXXXXX.':'Revisa el número sin el cero inicial y con el código de país correcto.');
+ const numero=codigo+local,texto=encodeURIComponent(mensaje);
+ return {numero,chat:'https://wa.me/'+numero+'?text='+texto,elegir:'https://wa.me/?text='+texto};
+}
+document.querySelectorAll('[data-ref-kind]').forEach(b=>{
+ const f=document.createElement('form');f.hidden=true;
+ f.innerHTML='<label>Nombre de la persona invitada<input name="nombre" required maxlength="120" autocomplete="off"></label><label>Medio de invitación<select name="medio" required><option value="">Selecciona una opción</option><option value="whatsapp">WhatsApp</option><option value="correo">Correo electrónico</option></select></label><div data-phone hidden><label>Número de WhatsApp</label><div style="display:grid;grid-template-columns:85px minmax(0,1fr);gap:8px;align-items:center"><div style="min-width:0"><input name="pais" value="+593" pattern="[+][1-9][0-9]{0,2}" inputmode="tel"></div><div style="min-width:0"><input name="telefono" type="tel" inputmode="tel" autocomplete="off" placeholder="0999123456"></div></div><small>Puedes escribir el número local o pegarlo completo con el código de país.</small></div><div data-email hidden><label>Correo electrónico<input name="correo" type="email"></label></div><button type="submit">Preparar invitación</button><button type="button" class="alt" data-cancel>Cancelar</button><p role="status" aria-live="polite"></p>';
+ b.after(f);const e=f.elements,p=f.querySelector('[data-phone]'),m=f.querySelector('[data-email]'),note=f.querySelector('[role=status]');
+ const panel=document.createElement('section');panel.hidden=true;panel.className='invite-email';
+ panel.innerHTML='<h3>Vista previa de la invitación</h3><p class="muted" data-envelope></p><div data-art></div><p class="muted">Copia la plantilla, abre tu correo y pégala en el cuerpo del mensaje.</p><div class="invite-email-actions"><button type="button" data-copy>1. Copiar plantilla con formato</button> <a data-mail>2. Abrir mi correo</a> <a data-plain>Usar versión sin formato</a></div><p class="muted" role="status" aria-live="polite" data-copy-status></p>';
+ f.after(panel);
+ const waPanel=document.createElement('section');waPanel.hidden=true;waPanel.className='invite-email';
+ waPanel.innerHTML='<h3>Invitación por WhatsApp</h3><p class="muted" data-wa-number></p><label>Mensaje preparado<textarea data-wa-text readonly rows="5"></textarea></label><div class="invite-email-actions"><a data-wa-open style="background:#18704b;color:white;border-radius:8px;text-decoration:none">Abrir WhatsApp con este número</a><a data-wa-choose>Elegir contacto en WhatsApp</a><button type="button" class="alt" data-wa-copy>Copiar mensaje</button></div><p class="muted" role="status" aria-live="polite" data-wa-status></p>';
+ panel.after(waPanel);
+ const waText=waPanel.querySelector('[data-wa-text]'),waStatus=waPanel.querySelector('[data-wa-status]');
+ waPanel.querySelector('[data-wa-copy]').onclick=async()=>{
+  try{await navigator.clipboard.writeText(waText.value);waStatus.textContent='Mensaje copiado. Abre el chat correcto y pégalo.'}
+  catch(_){waText.focus();waText.select();waStatus.textContent='Seleccioné el mensaje. Toca Copiar y pégalo en el chat correcto.'}
+ };
+ const art=panel.querySelector('[data-art]'),feedback=panel.querySelector('[data-copy-status]');
+ let preparado=null;
+ function limpiarCorreo(){preparado=null;panel.hidden=true;feedback.textContent='';waPanel.hidden=true;waStatus.textContent='';waText.value='';for(const a of waPanel.querySelectorAll('a'))a.removeAttribute('href')}
+ f.addEventListener('input',limpiarCorreo);
+ panel.querySelector('[data-copy]').onclick=async()=>{
+  if(!preparado)return;
+  try{
+   if(!navigator.clipboard?.write||!window.ClipboardItem)throw new Error();
+   const item=new ClipboardItem({'text/html':new Blob([preparado.html],{type:'text/html'}),'text/plain':new Blob([preparado.texto],{type:'text/plain'})});
+   await navigator.clipboard.write([item]);feedback.textContent='Plantilla copiada. Abre tu correo y pégala en el cuerpo del mensaje.';
+  }catch(_){
+   try{const range=document.createRange();range.selectNodeContents(art);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);feedback.textContent='Seleccioné la plantilla: toca Copiar. También puedes usar la versión sin formato.';}
+   catch(_){feedback.textContent='Tu navegador no pudo copiar el diseño. Usa la versión sin formato.';}
+  }
+ };
+
+ function sync(){limpiarCorreo();const w=e.medio.value==='whatsapp',c=e.medio.value==='correo';p.hidden=!w;m.hidden=!c;e.pais.disabled=e.telefono.disabled=!w;e.pais.required=e.telefono.required=w;e.correo.disabled=!c;e.correo.required=c;note.textContent='';}
+ e.medio.onchange=sync;sync();b.onclick=()=>{f.hidden=false;e.nombre.focus()};f.querySelector('[data-cancel]').onclick=()=>{f.reset();sync();f.hidden=true};
+ f.onsubmit=event=>{event.preventDefault();const name=e.nombre.value.trim().replace(/[*_~`\r\n]/g,' ');if(!name){note.textContent='Ingresa el nombre.';return;}const kind=b.dataset.refKind;const personal=b.closest('#privateRef')?$('driverTitle').textContent.trim():'';const body='Hola, '+name+'.\n\n'+(personal?personal+' te invita a conocer Movitour. ':'Te invitamos a conocer Movitour. ')+(kind==='conductor'?'Conoce nuestras oportunidades de incorporación como conductor. El registro está sujeto a verificación y autorización.':'Conoce nuestros servicios de transporte ejecutivo y turismo.')+'\n\nhttps://www.moviturs.com\n\nMovitour';
+ if(e.medio.value==='whatsapp'){
+  const msg='*MOVITOUR*\n\n'+body.replace('Hola, '+name+'.','Hola, *'+name+'*.');
+  try{
+   const links=prepararEnlaceReferidoWhatsApp(e.pais.value,e.telefono.value,msg);
+   waPanel.querySelector('[data-wa-number]').textContent='Número: +'+links.numero+'. Revisa el destinatario antes de continuar.';
+   waText.value=msg;waPanel.querySelector('[data-wa-open]').href=links.chat;waPanel.querySelector('[data-wa-choose]').href=links.elegir;
+   waPanel.hidden=false;waStatus.textContent='';note.textContent='El mensaje está listo. Tú decides cuándo enviarlo.';waPanel.scrollIntoView({block:'nearest',behavior:'smooth'});
+  }catch(err){waPanel.hidden=true;note.textContent=err.message;}
+  return;
+ }
+ else if(e.medio.value==='correo'){
+  preparado=crearCorreoReferido(kind,name,personal);
+  const correo=e.correo.value.trim(),mail='mailto:'+encodeURIComponent(correo).replace(/%40/gi,'@')+'?subject='+encodeURIComponent(preparado.subject);
+  panel.querySelector('[data-envelope]').textContent='Para: '+correo+' · Asunto: '+preparado.subject;
+  art.innerHTML=preparado.html;
+  panel.querySelector('[data-mail]').href=mail;
+  panel.querySelector('[data-plain]').href=mail+'&body='+encodeURIComponent(preparado.texto.replace(/\n/g,'\r\n'));
+  panel.hidden=false;feedback.textContent='';note.textContent='La invitación está lista para revisar.';panel.scrollIntoView({block:'nearest',behavior:'smooth'});return;
+ }
+ note.textContent='Revisa la invitación en tu aplicación y envíala si estás de acuerdo. El código de referido aún no está habilitado.';};
+});
+</script></body></html>
