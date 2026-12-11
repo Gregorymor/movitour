@@ -1278,20 +1278,39 @@ const recordLine=x=>{
   let ubicacionTurno=0;
    ubicar.onclick=()=>{
     if(!navigator.geolocation){zona.textContent='Tu navegador no permite compartir la ubicación. '+textoZona();return;}
-    const solicitud=++ubicacionTurno;ubicar.disabled=true;zona.textContent='Buscando tu ubicación…';
+    const solicitud=++ubicacionTurno,versionAlPedir=version;ubicar.disabled=true;zona.textContent='Buscando tu ubicación…';
     navigator.geolocation.getCurrentPosition(({coords})=>{
      if(solicitud!==ubicacionTurno||!ddl.open)return;
      ubicar.disabled=false;
+     if(versionAlPedir!==version){zona.textContent=textoZona();return;}
      const {latitude:lat,longitude:lng,accuracy}=coords;
      if(!Number.isFinite(lat)||!Number.isFinite(lng)||accuracy>12000){zona.textContent='No se obtuvo una ubicación suficientemente precisa. '+textoZona();return;}
      gpsCentroDispositivo={lat:Number(lat.toFixed(2)),lng:Number(lng.toFixed(2))};
-     clearTimeout(pedido);++version;token=null;opciones.replaceChildren();atrib.hidden=true;
+     clearTimeout(pedido);const revision=++version;token=null;opciones.replaceChildren();atrib.hidden=true;pendiente=true;
      zona.textContent=textoZona()+' Otra ciudad: escribe «lugar; ciudad».';
      if(mapaGps){mapaGps.panTo(gpsCentroDispositivo);mapaGps.setZoom(13);}
      const ubicacionPrecisa=Number.isFinite(accuracy)&&accuracy<=150;
-     mensaje.textContent=ubicacionPrecisa?'Puedes usar tu ubicación como punto de '+tipo+' o seguir escribiendo para buscar.':'La ubicación es aproximada. Escribe una dirección o marca el punto en el mapa.';
-     if(ubicacionPrecisa)opcion('Usar mi ubicación como '+tipo,()=>{entrada.value='';elegir(lat,lng,'');});
-     atrib.hidden=true;
+     const coordenadas=lat.toFixed(6)+', '+lng.toFixed(6);
+     entrada.value=ubicacionPrecisa?'Mi ubicación: '+coordenadas:'';
+     if(!ubicacionPrecisa){mensaje.textContent='La ubicación es aproximada. Escribe una dirección o marca el punto en el mapa.';return;}
+     mensaje.textContent='Buscando la dirección de tu ubicación…';
+     let esperaDireccion=0;
+     const resolverDireccion=(async()=>{
+      await cargarGoogleMaps();
+      const {Geocoder}=await google.maps.importLibrary('geocoding');
+      if(revision!==version||solicitud!==ubicacionTurno||!ddl.open)return '';
+      const {results}=await new Geocoder().geocode({location:{lat,lng}});
+      const exacta=(results||[]).find(r=>(r.types||[]).some(tipo=>['street_address','premise','subpremise','route','intersection','establishment'].includes(tipo)));
+      return exacta?.formatted_address||'';
+     })();
+     void Promise.race([resolverDireccion,new Promise(resolve=>{esperaDireccion=setTimeout(()=>resolve(''),6500);})]).catch(()=>null).then(direccion=>{
+      if(revision!==version||solicitud!==ubicacionTurno||!ddl.open)return;
+      const direccionActual=String(direccion||'').trim();
+      opcion('Usar mi ubicación como '+tipo,()=>{++version;elegir(lat,lng,direccionActual);});
+      if(!direccionActual)atrib.hidden=true;
+      if(direccionActual){entrada.value=direccionActual;mensaje.textContent='Dirección actual encontrada. Confirma si quieres usar este punto.';}
+      else{mensaje.textContent='Encontré tu punto, pero no el nombre de la calle. Puedes usar el punto o escribir la dirección.';}
+     }).finally(()=>clearTimeout(esperaDireccion));
     },()=>{
      if(solicitud!==ubicacionTurno||!ddl.open)return;
      ubicar.disabled=false;zona.textContent='No se pudo acceder a tu ubicación. '+textoZona();
