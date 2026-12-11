@@ -186,6 +186,14 @@ form input:disabled,form select:disabled,form textarea:disabled,form input[reado
 #records #entry .mv-route-check-trigger{box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;white-space:normal;overflow-wrap:anywhere}#records #entry .mv-route-check-trigger::after{content:"▾";flex:none;font-weight:800;color:#244770}
 .mv-route-check-dialog{box-sizing:border-box;width:min(90vw,460px);max-height:80vh;overflow:auto;border:0;border-radius:14px;padding:14px;background:#fff;color:#172638}.mv-route-check-dialog>h3{margin:0 0 10px;color:#1b436d}.mv-route-check-dialog>.mv-route-check-option{box-sizing:border-box;display:flex;align-items:center;gap:9px;min-height:44px;width:100%;margin:0 0 6px;padding:7px 9px;border:1px solid #cdd9e9;border-radius:8px;background:#f6f8fb;color:#213b5c;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .mv-route-check-dialog>.mv-route-check-option[data-kind=domicilio]{background:#e8f2ff;border-color:#b0ceee;color:#194775}.mv-route-check-dialog>.mv-route-check-option[data-kind=trabajo]{background:#e5f4e9;border-color:#a8d5b8;color:#195839}.mv-route-check-dialog .mv-route-check-mark{display:grid;place-items:center;box-sizing:border-box;width:19px;height:19px;flex:0 0 19px;background:#fff;border:1px solid #7693b6;border-radius:4px;color:#174d8b;font-weight:800}.mv-route-check-dialog .mv-route-check-option[aria-pressed=true] .mv-route-check-mark{background:#d9eafd;border-color:#4273ac}
+</style><style id="mv-dest-detail-panels">
+#records #entry .mv-dest-detail-pair{display:grid;grid-column:2/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+#records #entry .mv-dest-detail-button{box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:5px;width:100%;min-width:0;min-height:44px;margin:0;padding:6px 8px;border:1px solid #c6d8ef;border-radius:8px;background:#e8f1fc;color:#25476c;text-align:left;font-size:13px;line-height:1.2;white-space:normal}
+#records #entry .mv-dest-detail-button[data-kind=gps]{background:#e8f5ee;border-color:#bfdccf;color:#235843}#records #entry .mv-dest-detail-mark{flex:none;font-size:17px;font-weight:800}
+#records #entry .mv-dest-pane{width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;border:1px solid #d0ddec;border-radius:12px;background:#fff;color:#18344d;padding:14px}
+#records #entry .mv-dest-pane::backdrop{background:#132e496b}#records #entry .mv-dest-pane-header{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0 0 10px;border-bottom:1px solid #d7e4f2;padding-bottom:7px}#records #entry .mv-dest-pane-header h3{margin:0;color:#234a74}#records #entry .mv-dest-pane-header button{margin:0;min-width:44px;min-height:44px;font-size:21px;padding:0}
+#records #entry .mv-dest-pane input{box-sizing:border-box;min-height:44px;width:100%;font-size:16px}#records #entry .mv-dest-pane .mv-dest-close{width:100%;min-height:44px;margin:4px 0 0}
+@media(max-width:650px){#records #entry .mv-dest-detail-pair{grid-column:1/-1}}
 </style></head><body><header style="background:white;color:#112a49;text-align:center;padding:16px"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour" style="display:block;width:100%;max-width:650px;height:auto;margin:0 auto 10px"><div style="font-weight:700;font-size:18px">Oficina Digital Segura</div></header><main><section class="panel" id="login"><form id="loginForm"><h1>Iniciar sesión</h1><p class="muted">Ingresa con la cuenta autorizada de Movitour.</p><label for="portalIngreso">Ingresar como</label><select id="portalIngreso"><option value="admin">Administración</option><option value="conductores">Portal de conductores</option><option value="empresas">Portal de empresas</option></select><label>Correo electrónico<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Ingresar</button><button type="button" id="recuperarClave" class="secondary" style="margin-left:8px">¿Olvidaste tu contraseña?</button><p id="loginStatus" role="alert" aria-live="assertive" style="font-weight:700;color:#9a2323"></p></form><form id="recuperarClaveForm" class="hide" aria-labelledby="tituloRecuperacion">
 <h1 id="tituloRecuperacion">Recuperar contraseña</h1>
 <label>Correo electrónico<input id="correoRecuperacion" type="email" autocomplete="email" required></label>
@@ -1065,6 +1073,34 @@ const recordLine=x=>{
   $('altaAyuda').textContent=empresaFiltro&&empresaFiltro!==company.value?'Se conserva la empresa de la carrera que tienes abierta.':'';
   pass.value=altaNueva;pass.dispatchEvent(new Event('change'));
  };
+ const montarDetallesDestino=form=>{
+  if(typeof HTMLDialogElement==='undefined'||typeof HTMLDialogElement.prototype.showModal!=='function')return;
+  const ref=form.elements.referencia_destino,gps=form.elements.gps_destino;
+  const row=ref?.closest('.despacho-origen-grupo'),refLabel=ref?.closest('label'),gpsLabel=gps?.closest('label');
+  if(!row||!refLabel||!gpsLabel||gpsLabel.parentElement!==row)return;
+  const botones=document.createElement('div');botones.className='mv-dest-detail-pair';refLabel.before(botones);
+  for(const [field,label,key,title] of [[ref,refLabel,'referencia','Referencia del destino'],[gps,gpsLabel,'gps','GPS del destino']]){
+   const btn=document.createElement('button');btn.type='button';btn.className='mv-dest-detail-button';btn.dataset.kind=key;btn.setAttribute('aria-haspopup','dialog');
+   const named=document.createElement('span');named.textContent=title;
+   const mark=document.createElement('span');mark.className='mv-dest-detail-mark';mark.setAttribute('aria-hidden','true');btn.append(named,mark);botones.append(btn);
+   const ddl=document.createElement('dialog');ddl.className='mv-dest-pane';ddl.id='mv-dest-pane-'+key;btn.setAttribute('aria-controls',ddl.id);btn.setAttribute('aria-expanded','false');ddl.setAttribute('aria-labelledby',ddl.id+'-titulo');
+   const head=document.createElement('div');head.className='mv-dest-pane-header';
+   const h=document.createElement('h3');h.id=ddl.id+'-titulo';h.textContent=title;
+   const x=document.createElement('button');x.type='button';x.className='secondary';x.setAttribute('aria-label','Cerrar '+title.toLowerCase());x.textContent='×';head.append(h,x);
+   const close=document.createElement('button');close.type='button';close.className='secondary mv-dest-close';close.textContent='Cerrar';
+   row.append(ddl);ddl.append(head,label,close);
+   const actualizar=()=>{const lleno=Boolean(field.value.trim());mark.textContent=lleno?'✓':'›';btn.setAttribute('aria-label',title+(lleno?', con datos':''));};
+   const abrir=()=>{if(ddl.open)return;ddl.showModal();btn.setAttribute('aria-expanded','true');field.focus({preventScroll:true});};
+   btn.onclick=abrir;x.onclick=close.onclick=()=>ddl.close();
+   ddl.addEventListener('close',()=>{actualizar();btn.setAttribute('aria-expanded','false');});
+   field.addEventListener('input',actualizar);field.addEventListener('change',actualizar);
+   form.elements.destino.addEventListener('change',()=>queueMicrotask(actualizar));
+   field.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();ddl.close();}});
+   field.addEventListener('invalid',e=>{if(ddl.open)return;e.preventDefault();const primero=Array.from(form.elements).find(el=>el.willValidate&&!el.validity.valid);if(primero===field)abrir();});
+   actualizar();
+  }
+ };
+ montarDetallesDestino(form);
  const avisoEmpresaPasajero=document.createElement('div');avisoEmpresaPasajero.className='mv-passenger-company-toast';avisoEmpresaPasajero.setAttribute('role','status');avisoEmpresaPasajero.setAttribute('aria-live','polite');avisoEmpresaPasajero.setAttribute('aria-atomic','true');form.append(avisoEmpresaPasajero);
  let avisoEmpresaTimer;const limpiarAvisoEmpresa=()=>{clearTimeout(avisoEmpresaTimer);avisoEmpresaPasajero.textContent='';};const requiereEmpresaPasajero=e=>{if(company.value)return;e.preventDefault();avisoEmpresaPasajero.textContent='Selecciona primero una empresa';clearTimeout(avisoEmpresaTimer);avisoEmpresaTimer=setTimeout(limpiarAvisoEmpresa,3300);};
  for(const event of ['pointerdown','mousedown','click'])pass.addEventListener(event,requiereEmpresaPasajero);pass.addEventListener('keydown',e=>{if(!['Tab','Escape','Shift','Control','Alt','Meta'].includes(e.key))requiereEmpresaPasajero(e);});company.addEventListener('change',limpiarAvisoEmpresa);
