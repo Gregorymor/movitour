@@ -208,7 +208,7 @@ form input:disabled,form select:disabled,form textarea:disabled,form input[reado
 #records #entry .mv-dest-pane::backdrop{background:#132e496b}#records #entry .mv-dest-pane-header{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0 0 10px;border-bottom:1px solid #d7e4f2;padding-bottom:7px}#records #entry .mv-dest-pane-header h3{margin:0;color:#234a74}#records #entry .mv-dest-pane-header button{margin:0;min-width:44px;min-height:44px;font-size:21px;padding:0}
 #records #entry .mv-dest-pane input{box-sizing:border-box;min-height:44px;width:100%;font-size:16px}#records #entry .mv-dest-pane .mv-route-pane-save{width:100%;min-height:44px;margin:5px 0 0;background:#236452;color:#fff;font-weight:750}#records #entry .mv-route-pane-note,#records #entry .mv-route-pane-error{font-size:13px;line-height:1.35;margin:5px 0 0}#records #entry .mv-route-pane-note{color:#425974}#records #entry .mv-route-pane-error{color:#9b2525}#records #entry .mv-route-pane-error:empty{margin:0}
 @media(max-width:650px){#records #entry .mv-dest-detail-pair{grid-column:1/-1}}
-#records #entry .mv-gps-retry[hidden]{display:none!important}#records #entry .mv-gps-live{margin:0 0 12px}#records #entry .mv-gps-live gmp-place-autocomplete{display:block;width:100%;color-scheme:light}#records #entry .mv-gps-live-map:not([hidden]){height:clamp(145px,24vh,235px);width:100%;margin-top:7px;border-radius:8px}
+#records #entry .mv-gps-retry[hidden]{display:none!important}#records #entry .mv-gps-live{margin:0 0 12px}#records #entry .mv-gps-live input[type=search]{display:block;width:100%;font-size:16px}.mv-gps-choices:not(:empty){display:grid;gap:4px;margin:5px 0;max-height:180px;overflow-y:auto}.mv-gps-choices button{margin:0;text-align:left;min-height:44px}.mv-gps-attribution{font-size:12px;font-weight:500;color:#425974}#records #entry .mv-gps-live [hidden]{display:none!important}#records #entry .mv-gps-live-map:not([hidden]){height:clamp(145px,24vh,235px);width:100%;margin-top:7px;border-radius:8px}
 </style><style id="mv-origen-selector-unico">#records #entry label[data-route-merged][hidden]{display:none}#records #entry .mv-route-check-trigger[data-route-kind]{background:#e8f4ed;border:1px solid #c9e2d3;color:#25573d}#records #entry .despacho-origen-grupo[data-dispatch-destination]{margin-block-start:8px}</style></head><body><header style="background:white;color:#112a49;text-align:center;padding:16px"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour" style="display:block;width:100%;max-width:650px;height:auto;margin:0 auto 10px"><div style="font-weight:700;font-size:18px">Oficina Digital Segura</div></header><main><section class="panel" id="login"><form id="loginForm"><h1>Iniciar sesión</h1><p class="muted">Ingresa con la cuenta autorizada de Movitour.</p><label for="portalIngreso">Ingresar como</label><select id="portalIngreso"><option value="admin">Administración</option><option value="conductores">Portal de conductores</option><option value="empresas">Portal de empresas</option></select><label>Correo electrónico<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Ingresar</button><button type="button" id="recuperarClave" class="secondary" style="margin-left:8px">¿Olvidaste tu contraseña?</button><p id="loginStatus" role="alert" aria-live="assertive" style="font-weight:700;color:#9a2323"></p></form><form id="recuperarClaveForm" class="hide" aria-labelledby="tituloRecuperacion">
 <h1 id="tituloRecuperacion">Recuperar contraseña</h1>
 <label>Correo electrónico<input id="correoRecuperacion" type="email" autocomplete="email" required></label>
@@ -1065,7 +1065,7 @@ const recordLine=x=>{
  if(status===401)throw Error('Tu sesión no pudo autorizar Google Maps. Vuelve a iniciar sesión.');
  if(status===403)throw Error('Esta cuenta o portal no tiene acceso a Google Maps.');
  if(status===503)throw Error('Google Maps no está configurado para esta función.');
- if(status===502)throw Error('Google no pudo calcular la ruta. Revisa el origen y el destino o vuelve a intentar.');
+ if(status===404&&body.action==='resolve_address')throw Error('No se ubicó esa dirección con precisión. Agrega el sector o la ciudad.');if(status===502)throw Error(body.action==='resolve_address'?'Google no pudo ubicar esa dirección. Intenta con el nombre y la ciudad.':'Google no pudo calcular la ruta. Revisa el origen y el destino o vuelve a intentar.');
  throw Error(r.data?.error||'No se pudo conectar a Google Maps. Intenta de nuevo.');}return r.data;};
  const setPoint=(k,lat,lng,label)=>{mapPoints[k]={lat,lng,label};if(markers[k])markers[k].setMap(null);markers[k]=new google.maps.Marker({map:mapInstance,position:{lat,lng},label:k==='origen'?'O':'D'});mapInstance.panTo({lat,lng});const cot=$('cotizadorEncomiendas')?.querySelector('form');if(cot){cot.elements[k==='origen'?'desde':'hasta'].value=label;cot.elements.km.value='';}mapStatus.textContent=(k==='origen'?'Origen':'Destino')+' seleccionado: '+label;};
  let googleMapsLoading;const cargarGoogleMaps=()=>{if(window.google?.maps?.importLibrary)return Promise.resolve();if(googleMapsLoading)return googleMapsLoading;
@@ -1126,48 +1126,81 @@ const recordLine=x=>{
  };
  const montarBusquedaGps=(ddl,tipo,field,label,alCambiar)=>{
   const panel=document.createElement('section');panel.className='mv-gps-live';panel.setAttribute('aria-label','Buscar dirección en Google Maps');
-  const buscador=document.createElement('div'),mapa=document.createElement('div'),mensaje=document.createElement('p'),reintentar=document.createElement('button');
-  reintentar.type='button';reintentar.className='secondary mv-gps-retry';reintentar.textContent='Reintentar búsqueda aquí';reintentar.hidden=true;
+  const entrada=document.createElement('input');entrada.type='search';entrada.inputMode='search';entrada.autocomplete='off';entrada.maxLength=150;
+  entrada.placeholder='Escribe una calle, sector o lugar';entrada.setAttribute('aria-label','Buscar dirección de '+tipo);
+  const opciones=document.createElement('div');opciones.className='mv-gps-choices';opciones.setAttribute('aria-label','Sugerencias de Google Maps');
+  const mapa=document.createElement('div'),mensaje=document.createElement('p'),buscar=document.createElement('button');
+  mapa.className='mv-gps-live-map';mapa.hidden=true;mensaje.className='mv-route-pane-note';mensaje.setAttribute('role','status');mensaje.textContent='Escribe al menos 3 caracteres o marca un punto en el mapa.';
+  buscar.type='button';buscar.className='secondary mv-gps-locate';buscar.textContent='Buscar dirección';buscar.hidden=true;
+  const atrib=document.createElement('span');atrib.className='mv-gps-attribution';atrib.textContent='Google Maps';atrib.hidden=true;
+  panel.append(entrada,opciones,atrib,mensaje,buscar,mapa);label.before(panel);
   label.querySelector('[data-mv-map]')?.remove();
-  mapa.className='mv-gps-live-map';mapa.hidden=true;mensaje.className='mv-route-pane-note';mensaje.setAttribute('role','status');
-  panel.append(buscador,mensaje,reintentar,mapa);label.before(panel);
-  const texto=[...label.childNodes].find(n=>n.nodeType===3);if(texto)texto.textContent='O pega un enlace de Google Maps';
-  let inicio,mapaGps,pin,elegido,version=0;
+  const texto=[...label.childNodes].find(n=>n.nodeType===3);if(texto)texto.textContent='Enlace de Google Maps (opcional)';
+  const centro={lat:-2.17,lng:-79.92};
+  let mapaGps,inicio,pin,elegido,version=0,pedido,token,libPlaces,pendiente=false;
+  const marcar=(lat,lng)=>{
+   if(!mapaGps)return;
+   try{if(pin)pin.setMap(null);pin=new google.maps.Marker({map:mapaGps,position:{lat,lng}});mapaGps.panTo({lat,lng});mapaGps.setZoom(16);}catch{}
+  };
   const elegir=(lat,lng,dir)=>{
    if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
+   if(dir)entrada.value=dir;
    const link='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(lat+','+lng);
-   elegido={link,dir};field.value=link;alCambiar();if(pin)pin.setMap(null);
-   pin=new google.maps.Marker({map:mapaGps,position:{lat,lng}});mapaGps.panTo({lat,lng});
-   mensaje.textContent=dir||'Punto marcado en el mapa. Toca Guardar GPS.';
+   elegido={link,dir,lat,lng};field.value=link;pendiente=false;alCambiar();opciones.replaceChildren();atrib.hidden=true;buscar.hidden=true;marcar(lat,lng);
+   mensaje.textContent=(dir||'Punto marcado en el mapa')+' · Toca Guardar GPS.';
   };
+  const opcion=(nombre,accion)=>{
+   const o=document.createElement('button');o.type='button';o.className='secondary';o.textContent=nombre;o.onclick=accion;opciones.append(o);atrib.hidden=false;
+  };
+  const respaldo=(turno,aviso)=>{if(turno!==version||!ddl.open)return;opciones.replaceChildren();atrib.hidden=true;mensaje.textContent=aviso;buscar.hidden=false;};
+  const consultar=async(consulta,turno)=>{
+   if(turno!==version||!ddl.open)return;
+   try{
+    await cargarGoogleMaps();if(turno!==version||!ddl.open)return;
+    libPlaces??=await google.maps.importLibrary('places');if(turno!==version||!ddl.open)return;
+    token??=new libPlaces.AutocompleteSessionToken();
+    const {suggestions}=await libPlaces.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:consulta,includedRegionCodes:['ec'],region:'ec',sessionToken:token});
+    if(turno!==version||!ddl.open)return;
+    opciones.replaceChildren();const lugares=(suggestions||[]).map(x=>x.placePrediction).filter(Boolean).slice(0,5);
+    if(!lugares.length){respaldo(turno,'No aparecen sugerencias. Añade el sector o busca la dirección completa.');return;}
+    mensaje.textContent='Elige la dirección correcta.';
+    for(const pred of lugares){const nombre=pred.text.toString();opcion(nombre,async()=>{
+     const sel=++version;token=null;opciones.replaceChildren();atrib.hidden=true;mensaje.textContent='Ubicando dirección…';
+     try{const lugar=pred.toPlace();await lugar.fetchFields({fields:['formattedAddress','location']});if(sel!==version||!ddl.open)return;
+      if(!lugar.location)throw Error('Sin ubicación');elegir(lugar.location.lat(),lugar.location.lng(),lugar.formattedAddress||nombre);
+     }catch{respaldo(sel,'No se pudo ubicar la sugerencia. Prueba buscar la dirección completa.');}
+    });}
+   }catch{token=null;respaldo(turno,'Las sugerencias no cargaron. Puedes buscar la dirección escrita sin pegar un enlace.');}
+  };
+  buscar.onclick=async()=>{
+   const consulta=entrada.value.trim();if(consulta.length<3){entrada.focus();return;}
+   clearTimeout(pedido);const turno=++version;token=null;buscar.disabled=true;
+   mensaje.textContent='Buscando dirección…';opciones.replaceChildren();atrib.hidden=true;
+   try{const dato=await callMaps({action:'resolve_address',address:consulta});if(turno!==version||!ddl.open)return;
+    if(!Number.isFinite(dato.lat)||!Number.isFinite(dato.lng))throw Error('No se ubicó la dirección. Agrega el sector.');
+    mensaje.textContent='Se encontró un punto. Confirma que corresponde a la dirección.';
+    opcion('Usar este punto: '+consulta,()=>elegir(dato.lat,dato.lng,consulta));buscar.hidden=true;marcar(dato.lat,dato.lng);
+   }catch(err){respaldo(turno,err?.message||'No se ubicó la dirección. Agrega el sector o intenta de nuevo.');}
+   finally{buscar.disabled=false;}
+  };
+  entrada.addEventListener('input',()=>{
+   clearTimeout(pedido);const q=entrada.value.trim(),turno=++version;pendiente=Boolean(q);opciones.replaceChildren();atrib.hidden=true;buscar.hidden=true;
+   if(q.length<3){mensaje.textContent='Escribe al menos 3 caracteres.';if(!q)token=null;return;}
+   mensaje.textContent='Buscando sugerencias…';pedido=setTimeout(()=>void consultar(q,turno),420);
+  });
+  entrada.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!buscar.hidden){buscar.click();return;}const q=entrada.value.trim();if(q.length>=3){clearTimeout(pedido);void consultar(q,++version);}}});
   const cargar=()=>{
-   if(mapaGps){google.maps.event.trigger(mapaGps,'resize');if(pin)mapaGps.panTo(pin.getPosition());return;}
-   if(inicio)return;reintentar.hidden=true;mensaje.textContent='Cargando Google Maps…';
-   inicio=(async()=>{
-    await cargarGoogleMaps();
-    const [{Map},{PlaceAutocompleteElement}]=await Promise.all([google.maps.importLibrary('maps'),google.maps.importLibrary('places')]);
-    const centro={lat:-2.17,lng:-79.92};
-    const entrada=new PlaceAutocompleteElement({includedRegionCodes:['ec'],locationBias:{center:centro,radius:18000}});
-    entrada.setAttribute('aria-label','Buscar dirección de '+tipo);entrada.setAttribute('placeholder','Escribe una calle, sector o lugar');
-    entrada.addEventListener('gmp-error',()=>{mensaje.textContent='No se pudieron cargar sugerencias. Puedes marcar un punto o pegar un enlace.';});
-    entrada.addEventListener('gmp-select',async ev=>{
-     const turno=++version;try{
-      const lugar=ev.placePrediction.toPlace();await lugar.fetchFields({fields:['formattedAddress','location']});if(turno!==version||!ddl.open)return;
-      if(!lugar.location)throw Error('Sin coordenadas');
-      elegir(lugar.location.lat(),lugar.location.lng(),lugar.formattedAddress||ev.placePrediction.text?.toString()||'');
-      mapaGps.setZoom(16);
-     }catch{if(turno===version)mensaje.textContent='No se pudo ubicar esa dirección. Prueba otra sugerencia o marca el punto.';}
-    });
-    buscador.replaceChildren(entrada);mapa.hidden=false;
-    mapaGps=new Map(mapa,{center:centro,zoom:12,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,gestureHandling:'cooperative'});
-    mapaGps.addListener('click',ev=>{if(!ev.latLng)return;++version;elegir(ev.latLng.lat(),ev.latLng.lng(),'');});
-    mensaje.textContent='Escribe una dirección o marca un punto en el mapa.';
-   })().catch(err=>{buscador.replaceChildren();mapa.hidden=true;mapaGps=null;mensaje.textContent=(err?.message||'No se pudo cargar Google Maps.')+' También puedes pegar un enlace abajo.';reintentar.hidden=false;}).finally(()=>{inicio=null;});
+   if(mapaGps){google.maps.event.trigger(mapaGps,'resize');if(elegido?.link===field.value)marcar(elegido.lat,elegido.lng);return;}
+   if(inicio)return;
+   inicio=(async()=>{await cargarGoogleMaps();const {Map}=await google.maps.importLibrary('maps');if(!ddl.open)return;
+    mapa.hidden=false;mapaGps=new Map(mapa,{center:centro,zoom:12,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,gestureHandling:'cooperative'});
+    mapaGps.addListener('click',ev=>{if(!ev.latLng)return;clearTimeout(pedido);++version;token=null;entrada.value='';elegir(ev.latLng.lat(),ev.latLng.lng(),'');});
+    if(elegido?.link===field.value)marcar(elegido.lat,elegido.lng);
+   })().catch(()=>{mapa.hidden=true;mapaGps=null;}).finally(()=>{inicio=null;});
   };
-  reintentar.onclick=cargar;
-  ddl.addEventListener('close',()=>{++version;});
-  field.addEventListener('input',()=>{++version;elegido=null;});
-  return {cargar,direccion:()=>elegido?.link===field.value?elegido.dir:''};
+  ddl.addEventListener('close',()=>{clearTimeout(pedido);++version;token=null;});
+  field.addEventListener('input',()=>{clearTimeout(pedido);++version;token=null;elegido=null;pendiente=false;opciones.replaceChildren();atrib.hidden=true;buscar.hidden=true;});
+  return {cargar,pendiente:()=>pendiente,direccion:()=>elegido?.link===field.value?elegido.dir:''};
  };
  const montarDetallesRuta=(form,tipo)=>{
   if(typeof HTMLDialogElement==='undefined'||typeof HTMLDialogElement.prototype.showModal!=='function')return;
@@ -1190,7 +1223,7 @@ const recordLine=x=>{
    const actualizar=()=>{const lleno=Boolean(field.value.trim());mark.textContent=lleno?'✓':'›';btn.setAttribute('aria-label',title+(lleno?', con datos':''));};
    const gpsEnVivo=key==='gps'?montarBusquedaGps(ddl,tipo,field,label,()=>{error.textContent='';actualizar();}):null;
    const abrir=()=>{if(ddl.open)return;ddl.showModal();btn.setAttribute('aria-expanded','true');if(gpsEnVivo)gpsEnVivo.cargar();else field.focus({preventScroll:true});};
-   const guardarDato=()=>{const dato=field.value.trim();if(key==='gps'&&dato&&!enlaceGpsOrigenValido(dato)){error.textContent='Pega un enlace de GPS válido (https:// o http://).';field.focus({preventScroll:true});return;}
+   const guardarDato=()=>{if(gpsEnVivo?.pendiente()){error.textContent='Elige una dirección o marca un punto antes de guardar el GPS.';return;}const dato=field.value.trim();if(key==='gps'&&dato&&!enlaceGpsOrigenValido(dato)){error.textContent='Pega un enlace de GPS válido (https:// o http://).';field.focus({preventScroll:true});return;}
     const direccion=gpsEnVivo?.direccion(),ruta=form.elements[tipo],nueva=form.querySelector('#nuevo_'+tipo);
     if(direccion&&nueva&&(!ruta.value||(ruta.value==='__nuevo__'&&!nueva.value.trim()))&&Array.from(ruta.options).some(o=>o.value==='__nuevo__'&&!o.disabled)){
      const referencia=ref.value;
