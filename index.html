@@ -1109,17 +1109,17 @@ const recordLine=x=>{
   $('altaAyuda').textContent='';
   pass.value=altaNueva;pass.dispatchEvent(new Event('change'));
  };
- const montarDetallesDestino=form=>{
+ const montarDetallesRuta=(form,tipo)=>{
   if(typeof HTMLDialogElement==='undefined'||typeof HTMLDialogElement.prototype.showModal!=='function')return;
-  const ref=form.elements.referencia_destino,gps=form.elements.gps_destino;
+  const ref=form.elements['referencia_'+tipo],gps=form.elements['gps_'+tipo];
   const row=ref?.closest('.despacho-origen-grupo'),refLabel=ref?.closest('label'),gpsLabel=gps?.closest('label');
-  if(!row||!refLabel||!gpsLabel||gpsLabel.parentElement!==row)return;
-  const botones=document.createElement('div');botones.className='mv-dest-detail-pair';refLabel.before(botones);
-  for(const [field,label,key,title] of [[ref,refLabel,'referencia','Referencia del destino'],[gps,gpsLabel,'gps','GPS del destino']]){
+  if(!row||!refLabel||refLabel.parentElement!==row||!gpsLabel||gpsLabel.parentElement!==row)return;
+  const botones=document.createElement('div');botones.className='mv-dest-detail-pair';botones.dataset.routeKind=tipo;refLabel.before(botones);
+  for(const [field,label,key,title] of [[ref,refLabel,'referencia','Referencia del '+tipo],[gps,gpsLabel,'gps','GPS del '+tipo]]){
    const btn=document.createElement('button');btn.type='button';btn.className='mv-dest-detail-button';btn.dataset.kind=key;btn.setAttribute('aria-haspopup','dialog');
    const named=document.createElement('span');named.textContent=title;
    const mark=document.createElement('span');mark.className='mv-dest-detail-mark';mark.setAttribute('aria-hidden','true');btn.append(named,mark);botones.append(btn);
-   const ddl=document.createElement('dialog');ddl.className='mv-dest-pane';ddl.id='mv-dest-pane-'+key;btn.setAttribute('aria-controls',ddl.id);btn.setAttribute('aria-expanded','false');ddl.setAttribute('aria-labelledby',ddl.id+'-titulo');
+   const ddl=document.createElement('dialog');ddl.className='mv-dest-pane';ddl.id='mv-route-pane-'+tipo+'-'+key;btn.setAttribute('aria-controls',ddl.id);btn.setAttribute('aria-expanded','false');ddl.setAttribute('aria-labelledby',ddl.id+'-titulo');
    const head=document.createElement('div');head.className='mv-dest-pane-header';
    const h=document.createElement('h3');h.id=ddl.id+'-titulo';h.textContent=title;
    const x=document.createElement('button');x.type='button';x.className='secondary';x.setAttribute('aria-label','Cerrar '+title.toLowerCase());x.textContent='×';head.append(h,x);
@@ -1130,13 +1130,13 @@ const recordLine=x=>{
    btn.onclick=abrir;x.onclick=close.onclick=()=>ddl.close();
    ddl.addEventListener('close',()=>{actualizar();btn.setAttribute('aria-expanded','false');});
    field.addEventListener('input',actualizar);field.addEventListener('change',actualizar);
-   form.elements.destino.addEventListener('change',()=>queueMicrotask(actualizar));
+   form.elements[tipo].addEventListener('change',()=>queueMicrotask(actualizar));
    field.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();ddl.close();}});
    field.addEventListener('invalid',e=>{if(ddl.open)return;e.preventDefault();const primero=Array.from(form.elements).find(el=>el.willValidate&&!el.validity.valid);if(primero===field)abrir();});
    actualizar();
   }
  };
- montarDetallesDestino(form);
+ for(const tipo of ['origen','destino'])montarDetallesRuta(form,tipo);
  const avisoEmpresaPasajero=document.createElement('div');avisoEmpresaPasajero.className='mv-passenger-company-toast';avisoEmpresaPasajero.setAttribute('role','status');avisoEmpresaPasajero.setAttribute('aria-live','polite');avisoEmpresaPasajero.setAttribute('aria-atomic','true');form.append(avisoEmpresaPasajero);
  let avisoEmpresaTimer;const limpiarAvisoEmpresa=()=>{clearTimeout(avisoEmpresaTimer);avisoEmpresaPasajero.textContent='';};const requiereEmpresaPasajero=e=>{if(company.value)return;e.preventDefault();avisoEmpresaPasajero.textContent='Selecciona primero una empresa';clearTimeout(avisoEmpresaTimer);avisoEmpresaTimer=setTimeout(limpiarAvisoEmpresa,3300);};
  for(const event of ['pointerdown','mousedown','click'])pass.addEventListener(event,requiereEmpresaPasajero);pass.addEventListener('keydown',e=>{if(!['Tab','Escape','Shift','Control','Alt','Meta'].includes(e.key))requiereEmpresaPasajero(e);});company.addEventListener('change',limpiarAvisoEmpresa);
