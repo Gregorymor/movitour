@@ -206,7 +206,7 @@ form input:disabled,form select:disabled,form textarea:disabled,form input[reado
 #records #entry .mv-dest-detail-button[data-kind=gps]{background:#e8f5ee;border-color:#bfdccf;color:#235843}#records #entry .mv-dest-detail-mark{flex:none;font-size:17px;font-weight:800}
 #records #entry .mv-dest-pane{width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:auto;border:1px solid #d0ddec;border-radius:12px;background:#fff;color:#18344d;padding:14px}
 #records #entry .mv-dest-pane::backdrop{background:#132e496b}#records #entry .mv-dest-pane-header{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0 0 10px;border-bottom:1px solid #d7e4f2;padding-bottom:7px}#records #entry .mv-dest-pane-header h3{margin:0;color:#234a74}#records #entry .mv-dest-pane-header button{margin:0;min-width:44px;min-height:44px;font-size:21px;padding:0}
-#records #entry .mv-dest-pane input{box-sizing:border-box;min-height:44px;width:100%;font-size:16px}#records #entry .mv-dest-pane .mv-dest-close{width:100%;min-height:44px;margin:4px 0 0}
+#records #entry .mv-dest-pane input{box-sizing:border-box;min-height:44px;width:100%;font-size:16px}#records #entry .mv-dest-pane .mv-route-pane-save{width:100%;min-height:44px;margin:5px 0 0;background:#236452;color:#fff;font-weight:750}#records #entry .mv-route-pane-note,#records #entry .mv-route-pane-error{font-size:13px;line-height:1.35;margin:5px 0 0}#records #entry .mv-route-pane-note{color:#425974}#records #entry .mv-route-pane-error{color:#9b2525}#records #entry .mv-route-pane-error:empty{margin:0}
 @media(max-width:650px){#records #entry .mv-dest-detail-pair{grid-column:1/-1}}
 </style><style id="mv-origen-selector-unico">#records #entry label[data-route-merged][hidden]{display:none}#records #entry .mv-route-check-trigger[data-route-kind]{background:#e8f4ed;border:1px solid #c9e2d3;color:#25573d}#records #entry .despacho-origen-grupo[data-dispatch-destination]{margin-block-start:8px}</style></head><body><header style="background:white;color:#112a49;text-align:center;padding:16px"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour" style="display:block;width:100%;max-width:650px;height:auto;margin:0 auto 10px"><div style="font-weight:700;font-size:18px">Oficina Digital Segura</div></header><main><section class="panel" id="login"><form id="loginForm"><h1>Iniciar sesión</h1><p class="muted">Ingresa con la cuenta autorizada de Movitour.</p><label for="portalIngreso">Ingresar como</label><select id="portalIngreso"><option value="admin">Administración</option><option value="conductores">Portal de conductores</option><option value="empresas">Portal de empresas</option></select><label>Correo electrónico<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Ingresar</button><button type="button" id="recuperarClave" class="secondary" style="margin-left:8px">¿Olvidaste tu contraseña?</button><p id="loginStatus" role="alert" aria-live="assertive" style="font-weight:700;color:#9a2323"></p></form><form id="recuperarClaveForm" class="hide" aria-labelledby="tituloRecuperacion">
 <h1 id="tituloRecuperacion">Recuperar contraseña</h1>
@@ -1123,15 +1123,18 @@ const recordLine=x=>{
    const head=document.createElement('div');head.className='mv-dest-pane-header';
    const h=document.createElement('h3');h.id=ddl.id+'-titulo';h.textContent=title;
    const x=document.createElement('button');x.type='button';x.className='secondary';x.setAttribute('aria-label','Cerrar '+title.toLowerCase());x.textContent='×';head.append(h,x);
-   const close=document.createElement('button');close.type='button';close.className='secondary mv-dest-close';close.textContent='Cerrar';
-   row.append(ddl);ddl.append(head,label,close);
+   const guardar=document.createElement('button');guardar.type='button';guardar.className='mv-route-pane-save';guardar.textContent=key==='referencia'?'Guardar referencia':'Guardar GPS';
+   const ayuda=document.createElement('p');ayuda.className='mv-route-pane-note';ayuda.textContent='Se registra al guardar la carrera.';
+   const error=document.createElement('p');error.className='mv-route-pane-error';error.setAttribute('role','alert');
+   row.append(ddl);ddl.append(head,label,ayuda,error,guardar);
    const actualizar=()=>{const lleno=Boolean(field.value.trim());mark.textContent=lleno?'✓':'›';btn.setAttribute('aria-label',title+(lleno?', con datos':''));};
    const abrir=()=>{if(ddl.open)return;ddl.showModal();btn.setAttribute('aria-expanded','true');field.focus({preventScroll:true});};
-   btn.onclick=abrir;x.onclick=close.onclick=()=>ddl.close();
-   ddl.addEventListener('close',()=>{actualizar();btn.setAttribute('aria-expanded','false');});
-   field.addEventListener('input',actualizar);field.addEventListener('change',actualizar);
+   const guardarDato=()=>{const dato=field.value.trim();if(key==='gps'&&dato&&!enlaceGpsOrigenValido(dato)){error.textContent='Pega un enlace de GPS válido (https:// o http://).';field.focus({preventScroll:true});return;}field.value=dato;actualizar();ddl.close();};
+   btn.onclick=abrir;x.onclick=()=>ddl.close();guardar.onclick=guardarDato;
+   ddl.addEventListener('close',()=>{error.textContent='';actualizar();btn.setAttribute('aria-expanded','false');});
+   field.addEventListener('input',()=>{error.textContent='';actualizar();});field.addEventListener('change',actualizar);
    form.elements[tipo].addEventListener('change',()=>queueMicrotask(actualizar));
-   field.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();ddl.close();}});
+   field.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();guardarDato();}});
    field.addEventListener('invalid',e=>{if(ddl.open)return;e.preventDefault();const primero=Array.from(form.elements).find(el=>el.willValidate&&!el.validity.valid);if(primero===field)abrir();});
    actualizar();
   }
