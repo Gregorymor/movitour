@@ -1423,6 +1423,43 @@ const recordLine=x=>{
    const ayuda=document.createElement('p');ayuda.className='mv-route-pane-note';ayuda.textContent='Se registra al guardar la carrera.';
    const error=document.createElement('p');error.className='mv-route-pane-error';error.setAttribute('role','alert');
    row.append(ddl);ddl.append(head,label,ayuda,error,guardar);
+    if(key==='referencia'){
+     const historial=document.createElement('details');historial.style.margin='0 0 8px';
+     const resumen=document.createElement('summary');resumen.textContent='Historial de referencias';resumen.style.cssText='cursor:pointer;padding:7px 0;font-weight:700;color:#19537a';
+     const lista=document.createElement('div');lista.style.cssText='display:grid;gap:5px;max-height:10rem;overflow:auto';
+     const estadoHistorial=document.createElement('p');estadoHistorial.className='mv-route-pane-note';estadoHistorial.setAttribute('role','status');
+     historial.append(resumen,estadoHistorial,lista);ayuda.before(historial);
+     const datos=()=>{const ruta=form.elements[tipo],v=ruta.value;return {
+      empresa:company.value?resolverEmpresaDespacho(company.value,pago.value):null,
+      pasajero:pass.value&&!pass.value.startsWith('__')&&!pass.selectedOptions[0]?.disabled?pass.value:'',
+      direccion:(v.startsWith('__')?form.elements['nuevo_'+tipo]?.value||form.querySelector('#nuevo_'+tipo)?.value||'':v).trim()
+     };};
+     let turno=0;
+     const consultarReferencias=async()=>{
+      const t=++turno;lista.replaceChildren();estadoHistorial.textContent='';
+      if(!ddl.open||!historial.open)return;
+      const {empresa,pasajero,direccion}=datos();const vigente=()=>{const a=datos();return t===turno&&ddl.open&&historial.open&&empresa===a.empresa&&pasajero===a.pasajero&&direccion===a.direccion;};
+      if(!empresa||!pasajero||!direccion){estadoHistorial.textContent='Selecciona el pasajero y la dirección para ver sus referencias.';return;}
+      estadoHistorial.textContent='Cargando referencias…';
+      const campo='referencia_'+tipo;
+      try{
+       const {data,error}=await sb.from('operaciones').select(campo).eq('empresa_id',empresa).eq('empleado_id',pasajero).eq(tipo,direccion).not(campo,'is',null).neq('estado','cancelada').order('fecha_servicio',{ascending:false,nullsFirst:false}).limit(40);
+       if(!vigente())return;if(error)throw error;
+       const vistas=new Set();
+       for(const fila of data||[]){
+        const valor=String(fila[campo]||'').trim();const k=valor.normalize('NFC').replace(/\s+/g,' ').toLocaleLowerCase('es');
+        if(!k||vistas.has(k))continue;vistas.add(k);
+        const opcion=document.createElement('button');opcion.type='button';opcion.className='secondary';opcion.textContent=valor;opcion.style.cssText='text-align:left;white-space:normal;overflow-wrap:anywhere';
+        opcion.onclick=()=>{if(!vigente())return;field.value=valor;field.dispatchEvent(new Event('input',{bubbles:true}));historial.open=false;field.focus({preventScroll:true});};
+        lista.append(opcion);if(vistas.size===8)break;
+       }
+       estadoHistorial.textContent=vistas.size?'Elige una referencia o escribe otra.':'Todavía no hay referencias guardadas para esta dirección.';
+      }catch{if(vigente())estadoHistorial.textContent='No se pudo cargar el historial. Puedes escribir la referencia.';}
+     };
+     historial.addEventListener('toggle',consultarReferencias);
+     for(const el of [company,pago,pass,form.elements[tipo],form.querySelector('#nuevo_'+tipo)].filter(Boolean))el.addEventListener('change',()=>{if(historial.open)historial.open=false;++turno;lista.replaceChildren();estadoHistorial.textContent='';});
+     ddl.addEventListener('close',()=>{historial.open=false;++turno;lista.replaceChildren();estadoHistorial.textContent='';});
+    }
    const actualizar=()=>{const lleno=Boolean(field.value.trim());mark.textContent=lleno?'✓':'›';btn.setAttribute('aria-label',title+(lleno?', con datos':''));};
    const gpsEnVivo=key==='gps'?montarBusquedaGps(ddl,tipo,field,label,()=>{error.textContent='';actualizar();sincronizarReferencia();}):null;
    const abrir=()=>{if(ddl.open||btn.getClientRects().length===0)return;ddl.showModal();btn.setAttribute('aria-expanded','true');if(gpsEnVivo)gpsEnVivo.cargar();else{if(refFaltante())error.textContent=mensajeReferenciaGps(tipo);field.focus({preventScroll:true});}};
