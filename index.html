@@ -1042,7 +1042,7 @@ const recordLine=x=>{
    dlg.onclose=()=>{btn.setAttribute('aria-expanded','false');dlg.remove();};document.body.append(dlg);dlg.showModal();btn.setAttribute('aria-expanded','true');
   };
   btn.onclick=abrir;select.addEventListener('change',refrescar);new MutationObserver(refrescar).observe(select,{childList:true,subtree:true});
-  select.addEventListener('invalid',e=>{e.preventDefault();btn.focus();abrir();});refrescar();
+  select.addEventListener('invalid',e=>{e.preventDefault();const primero=Array.from(select.form?.elements||[]).find(el=>el.willValidate&&!el.validity.valid);if(primero!==select||document.querySelector('.mv-route-check-dialog[open]'))return;btn.focus();abrir();});refrescar();
  };
  const destinoAbrir=document.createElement('button');destinoAbrir.type='button';destinoAbrir.className='secondary hide';form.elements.destino.after(destinoAbrir);
  montarSelectorDireccionChecks(form.elements.origen,$('abrirOrigenColores'),'origen');montarSelectorDireccionChecks(form.elements.destino,destinoAbrir,'destino');
