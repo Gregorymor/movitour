@@ -953,11 +953,6 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
 const multiruta=(x,k)=>Array.isArray(x?.ruta_paradas?.[k])?x.ruta_paradas[k]:[];
 const filasParadasConductor=(x,k,tipo,refs)=>{const puntos=multiruta(x,k),titulo=k.toUpperCase();if(!puntos.length)return [[titulo,x[k]],...refs.filter(([campo])=>campo===k).map(([,valor])=>['REFERENCIA DEL '+titulo,valor])];
  return puntos.flatMap((p,i)=>{const etiqueta=titulo+(puntos.length>1?' '+(i+1):''),mostrarRef=tipo===2||(k==='origen'&&enlaceGpsOrigenValido(p.gps));return [[etiqueta,p.direccion],...(p.referencia&&mostrarRef?[['REFERENCIA · '+etiqueta,p.referencia]]:[])];});};
-const resumenParadasConductor=(x,tipo=2)=>['origen','destino'].flatMap(k=>multiruta(x,k).map((p,i)=>[
- '*'+(k==='origen'?'Origen':'Destino')+' '+(i+1)+'*',p.direccion,
- ...(p.referencia&&(tipo===2||(k==='origen'&&enlaceGpsOrigenValido(p.gps)))?['Referencia: '+p.referencia]:[]),
- ...(p.gps&&enlaceGpsOrigenValido(p.gps)?['GPS: '+p.gps]:[])
-].join('\n')));
 function prepararParadasDespacho(form,contexto,catalogosDatos){
  const e=form.elements, field=k=>form.querySelector('#nuevo_'+k), meta=(k,p)=>e[p+'_'+k];
  const leerPunto=k=>({direccion:e[k].value.startsWith('__')?field(k).value.trim():e[k].value,referencia:meta(k,'referencia')?.value.trim()||'',gps:meta(k,'gps')?.value.trim()||''});
@@ -1037,18 +1032,12 @@ let y=tipo===1?555+desplazamiento:400+margenBajoFranja;for(const [k,lines] of pr
  const leyendaWhatsapp=()=>{
   if(gestor)return '*Gracias por su confianza.*\n\nSu comodidad y tranquilidad\nson nuestra prioridad.\n\n*Movitour*\n¡Buen viaje!';
   const datos=datosLeyenda.map(d=>d.icono+' *'+d.etiqueta+'*\n'+(d.valor||'Sin registrar'));
-  const paradas=tipo===1||tipo===2?resumenParadasConductor(x,tipo):[];
- const refs=referenciasConductor.map(([tramo,valor])=>'📍 *Referencia del '+tramo+'*\n'+valor);
-  if(tipo===2)return [...datos.slice(0,1),...(paradas.length?paradas:[...refs,...datos.slice(1)]),'Gracias por tu servicio. En Movitour valoramos tu trabajo. ¡Buen viaje!'].join('\n\n');
-  return [...datos,...(tipo===1&&paradas.length?paradas:refs)].join('\n\n');
+  const refs=referenciasConductor.map(([tramo,valor])=>'📍 *Referencia del '+tramo+'*\n'+valor);
+  if(tipo===2)return [...datos.slice(0,1),...refs,...datos.slice(1),'Gracias por tu servicio. En Movitour valoramos tu trabajo. ¡Buen viaje!'].join('\n\n');
+  return [...datos,...refs].join('\n\n');
  };
  const telefonoConductorWeb=tipo===2?whatsappTelefono(conductor.telefono||conductor.celular):'';
- const textoCompletoWeb=()=>{
-  if(tipo===3)return leyendaWhatsapp();
-  const paradas=resumenParadasConductor(x,tipo);
-  const cuerpo=rows.filter(([k])=>!paradas.length||! /^(ORIGEN|DESTINO|REFERENCIA)(\b| )/.test(k)).map(([k,v])=>{const editado=tipo===2&&k==='TELÉFONO'?datosLeyenda.find(d=>d.etiqueta==='Teléfono del pasajero')?.valor:undefined;return '*'+k+':* '+String((editado??v)||'Por confirmar');});
-  return ['*Movitour · Servicio '+(x.numero_servicio||'por confirmar')+'*',...cuerpo,...paradas,...(!paradas.length&&tipo===2?datosLeyenda.filter(d=>d.etiqueta.startsWith('GPS')&&d.valor).map(d=>d.icono+' *'+d.etiqueta+'*\n'+d.valor):[]),...(tipo===2?['Gracias por tu servicio. En Movitour valoramos tu trabajo. ¡Buen viaje!']:[])].join('\n\n');
- };
+ const textoCompletoWeb=()=>leyendaWhatsapp();
  const enMovil=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const mostrarTextoWeb=()=>{const texto=textoCompletoWeb();textoWa.value=texto;textoWa.hidden=!texto;copiarTexto.hidden=!texto;return texto;};
  const imagenFinal=async()=>{const manual=tipo===3?adjuntosPasajero.get(String(x.id)):null;const photos=[];if(tipo===3&&!gestor&&vehiculo.foto_vehiculo_path){const signed=await sb.storage.from('documentos-conductores').createSignedUrl(vehiculo.foto_vehiculo_path,120);if(signed.error||!signed.data?.signedUrl)throw Error('No se pudo acceder a la fotografía registrada del vehículo');const foto=new Image();foto.crossOrigin='anonymous';foto.src=signed.data.signedUrl;await foto.decode();photos.push({img:foto,fit:true});}let manualUrl=null;try{if(manual){manualUrl=URL.createObjectURL(manual);const img=new Image();img.src=manualUrl;await img.decode();photos.push({img,fit:gestor});}if(!photos.length)return file;const heights=photos.map(({img})=>Math.max(1,Math.round(Math.min(750,c.width*img.naturalHeight/img.naturalWidth))));const out=document.createElement('canvas');out.width=c.width;out.height=c.height+heights.reduce((a,b)=>a+b,0);const ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);ctx.drawImage(c,0,0);let top=c.height;photos.forEach(({img,fit},i)=>{const h=heights[i];const w=fit?Math.min(c.width,h*img.naturalWidth/img.naturalHeight):c.width;ctx.drawImage(img,(c.width-w)/2,top,w,h);top+=h;});const blob=await new Promise(resolve=>out.toBlob(resolve,'image/png'));if(!blob)throw Error('No se pudo generar la tarjeta con fotografías');return new File([blob],file.name,{type:'image/png'});}finally{if(manualUrl)URL.revokeObjectURL(manualUrl)}};const share=document.createElement('button');share.textContent=enMovil?'Compartir imagen por WhatsApp':'Copiar imagen';share.onclick=async()=>{if(editandoLeyenda){estadoEnvio.textContent='Aplica o cancela la edición antes de compartir.';return;}const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);share.disabled=true;try{
@@ -1070,7 +1059,7 @@ let y=tipo===1?555+desplazamiento:400+margenBajoFranja;for(const [k,lines] of pr
    w.opener=null;
    if(!await puedeCompartir(x)){w.close();return;}
    w.location.replace(enlace?.url||'https://web.whatsapp.com/');
-   estadoEnvio.textContent=enlace?.precargado?'Se abrió el chat del conductor con el texto preparado. Si vas a adjuntar la imagen, pégala con Ctrl+V y revisa antes de enviar.':'Usa Copiar texto, elige el chat en WhatsApp Web y pégalo. Revisa el destinatario antes de enviar.';
+   estadoEnvio.textContent=enlace?.precargado?'Se abrió el chat del conductor con el texto preparado. Si vas a adjuntar la imagen, pégala con Ctrl+V y revisa antes de enviar.':texto?'Usa Copiar texto, elige el chat en WhatsApp Web y pégalo. Revisa el destinatario antes de enviar.':'Elige el chat en WhatsApp Web y pega o adjunta la imagen. No se añadirá texto duplicado.';
   } catch(e){try{w.close();}catch(_){}estadoEnvio.textContent='No se pudo abrir el chat. El texto sigue disponible para copiar.';}
  };
  dialog.append(abrirWa);
