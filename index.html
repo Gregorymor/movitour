@@ -787,12 +787,12 @@ let y=tipo===1?555+desplazamiento:400+margenBajoFranja;for(const [k,lines] of pr
   const campos=document.createElement('div');campos.style.cssText='display:grid;gap:6px;margin:8px 0 12px';
   const aviso=document.createElement('small');aviso.setAttribute('role','status');aviso.style.cssText='color:#a12424';aviso.hidden=true;
   const montarDato=(icono,etiqueta,inicial,tipoCampo,valido)=>{
-   const fila=document.createElement('div');fila.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:end;min-width:0';
-   const label=document.createElement('label');label.style.cssText='margin:0;min-width:0';const pictograma=document.createElement('span');pictograma.textContent=icono+' ';pictograma.setAttribute('aria-hidden','true');label.append(pictograma,etiqueta);
+   const fila=document.createElement('div');fila.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:4px 8px;align-items:center;min-width:0';
+   const label=document.createElement('label');label.style.cssText='grid-column:1/-1;margin:0;min-width:0';const pictograma=document.createElement('span');pictograma.textContent=icono+' ';pictograma.setAttribute('aria-hidden','true');label.append(pictograma,etiqueta);
    const dato={icono,etiqueta,valor:String(inicial||'')};datosLeyenda.push(dato);
-   const input=document.createElement('input');input.type=tipoCampo;input.readOnly=true;input.value=dato.valor;input.autocomplete='off';input.spellcheck=false;input.style.cssText='width:100%;min-width:0;box-sizing:border-box';label.append(input);
-   const lapiz=document.createElement('button');lapiz.type='button';lapiz.className='secondary';lapiz.style.cssText='min-width:44px;min-height:44px;margin:0';
-   const cancelar=document.createElement('button');cancelar.type='button';cancelar.className='secondary';cancelar.textContent='Cancelar';cancelar.style.cssText='min-height:44px;margin:0';
+   const input=document.createElement('input');input.type=tipoCampo;input.readOnly=true;input.value=dato.valor;input.autocomplete='off';input.spellcheck=false;input.id='mv-wa-'+tipo+'-'+x.id+'-'+datosLeyenda.length;label.htmlFor=input.id;input.style.cssText='width:100%;min-width:0;height:44px;min-height:44px;box-sizing:border-box;margin:0';
+   const lapiz=document.createElement('button');lapiz.type='button';lapiz.className='secondary';lapiz.style.cssText='width:44px;height:44px;min-width:44px;min-height:44px;box-sizing:border-box;padding:0;margin:0;display:grid;place-items:center';
+   const cancelar=document.createElement('button');cancelar.type='button';cancelar.className='secondary';cancelar.textContent='Cancelar';cancelar.style.cssText='grid-column:1/-1;justify-self:end;min-height:44px;margin:0';
    const error=texto=>{aviso.textContent=texto;aviso.hidden=!texto;};
    const presentar=()=>{const abierta=editandoLeyenda===dato;input.readOnly=!abierta;lapiz.textContent=abierta?'✓':'✎';lapiz.title=(abierta?'Aplicar ':'Editar ')+etiqueta;lapiz.setAttribute('aria-label',lapiz.title);cancelar.hidden=!abierta;};
    dato.revertir=(enfocar=false)=>{editandoLeyenda=null;input.value=dato.valor;error('');presentar();if(enfocar)lapiz.focus();};
@@ -800,7 +800,7 @@ let y=tipo===1?555+desplazamiento:400+margenBajoFranja;for(const [k,lines] of pr
    lapiz.onclick=()=>{if(editandoLeyenda===dato){aplicar();return;}editandoLeyenda?.revertir();editandoLeyenda=dato;presentar();input.focus();};
    cancelar.onclick=()=>dato.revertir(true);
    input.onkeydown=e=>{if(editandoLeyenda!==dato||e.isComposing)return;if(e.key==='Enter'){e.preventDefault();aplicar();}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dato.revertir(true);}};
-   presentar();fila.append(label,lapiz,cancelar);campos.append(fila);
+   presentar();fila.append(label,input,lapiz,cancelar);campos.append(fila);
   };
   montarDato('📞','Teléfono del pasajero',pasajero.telefono||pasajero.celular,'tel',v=>/^\+?[\d\s().-]+$/.test(v)&&/^\d{7,15}$/.test(v.replace(/\D/g,'')));
   montarDato('📍','GPS de origen',x.gps_origen,'url',enlaceGpsOrigenValido);
