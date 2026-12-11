@@ -187,7 +187,7 @@ form input:disabled,form select:disabled,form textarea:disabled,form input[reado
 #records #entry .mv-passenger-company-toast{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:10000;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:10px 15px;border:1px solid #efcf86;border-radius:9px;background:#fff1cd;color:#4c3510;box-shadow:0 4px 16px #17233836;font-size:14px;font-weight:750;line-height:1.35;pointer-events:none;text-align:center}
 #records #entry .mv-passenger-company-toast:empty{width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);box-shadow:none}
 </style><style id="mv-group-disclosure">
-#records #entry .mv-passenger-select-label{margin:0 0 4px}#records #entry .mv-passenger-select-label.mv-dispatch-select-label{margin-top:12px}#records #entry .mv-passenger-select-line{display:flex;align-items:stretch;gap:5px;min-width:0;margin:0 0 6px}
+#records #entry .mv-passenger-select-label{margin:0 0 4px}#records #entry .mv-passenger-select-label.mv-dispatch-select-label{margin-top:12px;font-size:18px;font-weight:800;line-height:1.2}#records #entry .mv-passenger-select-line{display:flex;align-items:stretch;gap:5px;min-width:0;margin:0 0 6px}
 #records #entry .mv-passenger-select-line>select{box-sizing:border-box;flex:1 1 auto;width:100%;min-width:0;min-height:44px;margin:0}
 #records #entry .mv-passenger-select-line>.mv-group-arrow{display:grid;place-items:center;flex:0 0 44px;width:44px;min-height:44px;margin:0;padding:0;box-sizing:border-box;border:1px solid #a1badd;border-radius:8px;background:#d4e5fa;color:#163e70}
 #records #entry .mv-passenger-select-line>.mv-group-arrow[hidden],#records #entry .mv-group-list[hidden]{display:none}
@@ -1284,7 +1284,7 @@ const recordLine=x=>{
    row.append(ddl);ddl.append(head,label,ayuda,error,guardar);
    const actualizar=()=>{const lleno=Boolean(field.value.trim());mark.textContent=lleno?'✓':'›';btn.setAttribute('aria-label',title+(lleno?', con datos':''));};
    const gpsEnVivo=key==='gps'?montarBusquedaGps(ddl,tipo,field,label,()=>{error.textContent='';actualizar();}):null;
-   const abrir=()=>{if(ddl.open)return;ddl.showModal();btn.setAttribute('aria-expanded','true');if(gpsEnVivo)gpsEnVivo.cargar();else field.focus({preventScroll:true});};
+   const abrir=()=>{if(ddl.open||btn.getClientRects().length===0)return;ddl.showModal();btn.setAttribute('aria-expanded','true');if(gpsEnVivo)gpsEnVivo.cargar();else field.focus({preventScroll:true});};
    const guardarDato=()=>{if(gpsEnVivo?.pendiente()){error.textContent='Elige una dirección o marca un punto antes de guardar el GPS.';return;}const dato=field.value.trim();if(key==='gps'&&dato&&!enlaceGpsOrigenValido(dato)){error.textContent='Pega un enlace de GPS válido (https:// o http://).';field.focus({preventScroll:true});return;}
     const direccion=gpsEnVivo?.direccion(),ruta=form.elements[tipo],nueva=form.querySelector('#nuevo_'+tipo);
     if(direccion&&nueva&&(!ruta.value||(ruta.value==='__nuevo__'&&!nueva.value.trim()))&&Array.from(ruta.options).some(o=>o.value==='__nuevo__'&&!o.disabled)){
@@ -1303,7 +1303,16 @@ const recordLine=x=>{
   }
  };
  for(const tipo of ['origen','destino'])montarDetallesRuta(form,tipo);
- if(new URLSearchParams(location.search).get('gpsDiagnostico')==='1')queueMicrotask(()=>form.querySelector('[data-route-kind="origen"] button[data-kind="gps"]')?.click());
+ if(new URLSearchParams(location.search).get('gpsDiagnostico')==='1'){
+  const formulario=form.closest('details');
+  const gpsOrigen=form.querySelector('[data-route-kind="origen"] button[data-kind="gps"]');
+  if(formulario&&gpsOrigen){
+   const acceso=document.createElement('button');acceso.type='button';acceso.className='secondary';acceso.textContent='Abrir GPS para la prueba';
+   acceso.style.cssText='margin:0 0 12px;min-height:44px';
+   formulario.before(acceso);
+   acceso.onclick=()=>{formulario.open=true;gpsOrigen.click();};
+  }
+ }
  const avisoEmpresaPasajero=document.createElement('div');avisoEmpresaPasajero.className='mv-passenger-company-toast';avisoEmpresaPasajero.setAttribute('role','status');avisoEmpresaPasajero.setAttribute('aria-live','polite');avisoEmpresaPasajero.setAttribute('aria-atomic','true');form.append(avisoEmpresaPasajero);
  let avisoEmpresaTimer;const limpiarAvisoEmpresa=()=>{clearTimeout(avisoEmpresaTimer);avisoEmpresaPasajero.textContent='';};const requiereEmpresaPasajero=e=>{if(company.value)return;e.preventDefault();avisoEmpresaPasajero.textContent='Selecciona primero una empresa';clearTimeout(avisoEmpresaTimer);avisoEmpresaTimer=setTimeout(limpiarAvisoEmpresa,3300);};
  for(const event of ['pointerdown','mousedown','click'])pass.addEventListener(event,requiereEmpresaPasajero);pass.addEventListener('keydown',e=>{if(!['Tab','Escape','Shift','Control','Alt','Meta'].includes(e.key))requiereEmpresaPasajero(e);});company.addEventListener('change',limpiarAvisoEmpresa);
