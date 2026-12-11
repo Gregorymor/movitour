@@ -1223,19 +1223,20 @@ const recordLine=x=>{
  const syncTariffs=()=>{const selected=availableTariffs.filter(x=>x.empresa_id===contextoTarifa()&&x.empleado_id===pass.value);pick.innerHTML='<option value="">Crear nueva tarifa / precio manual</option>'+selected.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.origen)+' → '+esc(x.destino)+' · USD '+esc(x.valor)+' ('+esc(x.modalidad)+')</option>').join('');actualizarDirecciones()};
  for(const campo of ['origen','destino'])form.elements[campo].onchange=()=>{const extra=$('nuevo_'+campo),valor=form.elements[campo].value,nuevo=valor==='__nuevo__'||valor.startsWith('__registrar_');extra.classList.toggle('hide',!nuevo);extra.required=nuevo;extra.placeholder=valor==='__registrar_direccion_domicilio'?'Registrar dirección de domicilio':valor==='__registrar_direccion_trabajo'?'Registrar dirección de trabajo':'Escribe o busca dirección de '+campo;if(!nuevo)extra.value=''};
   for(const campo of ['origen','destino']){
-   const input=$('nuevo_'+campo),box=$('coincidencias_'+campo),ruta=form.elements[campo],list=input.getAttribute('list');
-   const mostrar=document.createElement('button');mostrar.type='button';mostrar.className='secondary';mostrar.textContent='Mostrar sugerencias';mostrar.setAttribute('aria-controls',box.id);mostrar.setAttribute('aria-expanded','false');mostrar.hidden=true;box.after(mostrar);
-   let ocultas=false;
-   const ocultar=()=>{ocultas=true;box.replaceChildren();input.removeAttribute('list');mostrar.hidden=false;mostrar.focus({preventScroll:true});};
-   function renderSugerencias(){
-    if(ocultas)return;sugerirRuta(campo);
+   const input=$('nuevo_'+campo),box=$('coincidencias_'+campo),ruta=form.elements[campo];
+   // El panel propio es la única lista; su cierre no modifica el campo.
+   input.removeAttribute('list');
+   let consultaCerrada=null;
+   const ocultar=()=>{consultaCerrada=input.value;box.replaceChildren();input.focus({preventScroll:true});};
+   const renderSugerencias=()=>{
+    if(consultaCerrada===input.value)return;
+    consultaCerrada=null;sugerirRuta(campo);
     if(!box.textContent.trim())return;
-    const cerrar=document.createElement('button');cerrar.type='button';cerrar.className='secondary';cerrar.textContent='× Ocultar sugerencias';cerrar.setAttribute('aria-controls',box.id);cerrar.onclick=ocultar;box.prepend(cerrar);
-   }
-   mostrar.onclick=()=>{ocultas=false;mostrar.hidden=true;if(list)input.setAttribute('list',list);renderSugerencias();input.focus({preventScroll:true});};
+    const cerrar=document.createElement('button');cerrar.type='button';cerrar.className='secondary';cerrar.textContent='× Cerrar';cerrar.setAttribute('aria-label','Cerrar sugerencias de '+campo);cerrar.setAttribute('aria-controls',box.id);cerrar.onclick=ocultar;box.prepend(cerrar);
+   };
    input.addEventListener('input',renderSugerencias);
-   input.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing&&!ocultas&&box.textContent.trim()){e.preventDefault();ocultar();}});
-   ruta.addEventListener('change',()=>{if(!ruta.value.startsWith('__')){ocultas=false;mostrar.hidden=true;box.replaceChildren();if(list)input.setAttribute('list',list);}});
+   input.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing&&box.textContent.trim()){e.preventDefault();ocultar();}});
+   ruta.addEventListener('change',()=>{if(!ruta.value.startsWith('__')){consultaCerrada=null;box.replaceChildren();}});
   }
   let pasajeroPrevio='';const altaNueva='__nuevo_pasajero__';
  const abrirAlta=()=>{
