@@ -1033,7 +1033,7 @@ let y=tipo===1?555+desplazamiento:400+margenBajoFranja;for(const [k,lines] of pr
   if(gestor)return '*Gracias por su confianza.*\n\nSu comodidad y tranquilidad\nson nuestra prioridad.\n\n*Movitour*\n¡Buen viaje!';
   const datos=datosLeyenda.map(d=>d.icono+' *'+d.etiqueta+'*\n'+(d.valor||'Sin registrar'));
   const refs=referenciasConductor.map(([tramo,valor])=>'📍 *Referencia del '+tramo+'*\n'+valor);
-  if(tipo===2)return [...datos.slice(0,1),...refs,...datos.slice(1),'Gracias por tu servicio. En Movitour valoramos tu trabajo. ¡Buen viaje!'].join('\n\n');
+  if(tipo===2)return [...datos.slice(0,1),...refs,...datos.slice(1),'Gracias por tu servicio.\nEn Movitour valoramos tu trabajo.\n\n*¡Buen viaje!*'].join('\n\n');
   return [...datos,...refs].join('\n\n');
  };
  const telefonoConductorWeb=tipo===2?whatsappTelefono(conductor.telefono||conductor.celular):'';
