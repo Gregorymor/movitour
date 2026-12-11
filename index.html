@@ -916,15 +916,15 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
         const l=n('label'),c=n('input');c.type='checkbox';
         const pos=guardados.findIndex(x=>norm(x.direccion)===key);c.checked=pos>=0;
         l.append(c,n('span',(pos>=0?(pos+1)+'. ':'')+p.direccion));
-        c.addEventListener('change',()=>{try{if(c.checked)marcar(k,p);else {estado.quitar(k,p.direccion);alCambiar(estado.paraRegistrar());sincronizar();}aviso.textContent='';render();const labels=Array.from(lista.querySelectorAll('input'));labels[Array.from(items.keys()).indexOf(key)]?.focus();}catch(e){aviso.textContent=e.message;c.checked=!c.checked;}});
+        c.addEventListener('change',()=>{try{if(c.checked)marcar(k,p);else {const restantes=estado.quitar(k,p.direccion);alCambiar(estado.paraRegistrar());sincronizar();if(restantes.length&&norm(leerPunto(k).direccion)===key)adoptarPunto?.(k,restantes.at(-1));}aviso.textContent='';render();const labels=Array.from(lista.querySelectorAll('input'));labels[Array.from(items.keys()).indexOf(key)]?.focus();}catch(e){aviso.textContent=e.message;c.checked=!c.checked;}});
         lista.append(l);
       }
     }
     function abrir(){render();aviso.textContent='';if(!dialog.open)dialog.showModal();}
     const editar=()=>{dialog.close();empezarPunto?.(k);select.value='__nuevo__';select.dispatchEvent(new Event('change',{bubbles:true}));campo.value='';campo.dispatchEvent(new Event('input',{bubbles:true}));campo.focus();};
     const abrirBtn=boton('Checklist',abrir);abrirBtn.hidden=true;
-    const guardar=boton('✓ Guardar dirección',()=>{try{sincronizar();const original=leerPunto(k);const punto={...original,direccion:campo.value};marcar(k,punto);adoptarPunto?.(k,estado.lista(k).find(x=>norm(x.direccion)===norm(punto.direccion)));status.textContent='Dirección añadida a esta carrera.';abrir();}catch(e){status.textContent=e.message;campo.focus();}});
-    const actualizarBoton=()=>{guardar.hidden=!select.value.startsWith('__');};
+    const guardar=boton('✓ Guardar dirección',()=>{try{sincronizar();const punto=leerPunto(k);marcar(k,punto);adoptarPunto?.(k,estado.lista(k).find(x=>norm(x.direccion)===norm(punto.direccion)));status.textContent='Dirección añadida a esta carrera.';abrir();}catch(e){status.textContent=e.message;campo.focus();}});
+    const actualizarBoton=()=>{guardar.hidden=!select.value;};
     dialog.append(titulo,aviso,lista,boton('＋ Agregar otra dirección',editar),boton('Cerrar',()=>dialog.close()));
     barra.append(guardar,abrirBtn,status);campo.after(barra);form.ownerDocument.body.append(dialog);
     controles[k]={dialog,estado:status,abrir:abrirBtn};
@@ -935,11 +935,11 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
   limpiarDialogos.observe(form.ownerDocument.getElementById('records')||form.parentElement,{childList:true,subtree:false});
   sincronizar();
   return {payload:()=>{sincronizar();const puntos=estado.paraRegistrar();const multiple=lados.some(k=>puntos[k].length>1);
-    if(!multiple)return null;
     for(const k of lados){
-      const select=form.elements[k],campo=form.querySelector('#nuevo_'+k);
-      if(select.value.startsWith('__')&&campo.value.trim()&&puntos[k].length&&!puntos[k].some(x=>norm(x.direccion)===norm(campo.value)))throw new Error('Guarda primero la nueva dirección de '+k+'.');
+      const actual=leerPunto(k).direccion;
+      if(actual&&puntos[k].length&&!puntos[k].some(x=>norm(x.direccion)===norm(actual)))throw new Error('Guarda primero la nueva dirección de '+k+'.');
     }
+    if(!multiple)return null;
     for(const k of lados)if(!puntos[k].length){const p=leerPunto(k);if(p?.direccion)puntos[k]=[p];}
     return prepararCarreraConParadas(puntos,total());
   }};
@@ -959,7 +959,7 @@ function prepararParadasDespacho(form,contexto,catalogosDatos){
  const api=montarEditorParadas(form,{contexto,total:()=>e.valor_conductor.value,leerPunto,
   catalogo:k=>catalogosDatos(k).map(direccion=>({direccion,referencia:'',gps:''})),
   empezarPunto:k=>{for(const prop of ['referencia','gps']){const n=meta(k,prop);if(n)n.value='';}},
-  adoptarPunto:(k,p)=>{if(!Array.from(e[k].options).some(o=>o.value===p.direccion))e[k].add(new Option(p.direccion,p.direccion));e[k].value=p.direccion;e[k].dispatchEvent(new Event('change',{bubbles:true}));},
+  adoptarPunto:(k,p)=>{if(!p)return;if(!Array.from(e[k].options).some(o=>o.value===p.direccion))e[k].add(new Option(p.direccion,p.direccion));e[k].value=p.direccion;e[k].dispatchEvent(new Event('change',{bubbles:true}));for(const campo of ['referencia','gps']){const n=meta(k,campo);if(n&&n.value!==String(p[campo]||'')){n.value=p[campo]||'';n.dispatchEvent(new Event('change',{bubbles:true}));}}},
   alCambiar:p=>{const mas=p.origen.length>1||p.destino.length>1;const llave=mas?JSON.stringify(p):'';form.mvRutaManual=mas;if(llave!==ultima){ultima=llave;if(e.tarifa_id)e.tarifa_id.value='';if(e.valor_conductor)e.valor_conductor.value='';}if(mas)form.querySelector('#tarifaSelectorLabel')?.classList.add('hide');}
  });
  for(const k of ['empresa_id','empleado_id'])e[k].addEventListener('change',()=>{ultima='';form.mvRutaManual=false;});
