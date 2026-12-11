@@ -1177,6 +1177,15 @@ const recordLine=x=>{
   label.querySelector('[data-mv-map]')?.remove();
   const texto=[...label.childNodes].find(n=>n.nodeType===3);if(texto)texto.textContent='Enlace de Google Maps (opcional)';
   const centro={lat:-2.17,lng:-79.92};
+  const modoDiagnostico=tipo==='origen'&&new URLSearchParams(location.search).get('gpsDiagnostico')==='1';
+  const dispositivo=/iPhone|iPod/i.test(navigator.userAgent)?'iphone':/Android/i.test(navigator.userAgent)?'android':'otro';
+  const señales=new Set(),enviadas=new Set();let pruebaActiva=false;
+  const reportar=paso=>{if(!modoDiagnostico)return;señales.add(paso);if(!pruebaActiva)return;
+   for(const hito of señales){if(enviadas.has(hito))continue;enviadas.add(hito);
+    void callMaps({action:'diagnostico_gps',dispositivo,paso:hito}).catch(()=>enviadas.delete(hito));}
+  };
+  if(modoDiagnostico){const probar=document.createElement('button');probar.type='button';probar.className='secondary';probar.textContent='Probar GPS de este celular';panel.prepend(probar);
+   probar.onclick=()=>{pruebaActiva=true;reportar('inicio');entrada.value='Martha de Roldós, Guayaquil';entrada.dispatchEvent(new Event('input',{bubbles:true}));cargar();};}
   let mapaGps,inicio,pin,elegido,version=0,pedido,token,libPlaces,pendiente=false;
   const marcar=(lat,lng)=>{
    if(!mapaGps)return;
@@ -1196,21 +1205,21 @@ const recordLine=x=>{
   const consultar=async(consulta,turno)=>{
    if(turno!==version||!ddl.open)return;
    try{
-    await cargarGoogleMaps();if(turno!==version||!ddl.open)return;
+    await cargarGoogleMaps();reportar('api_lista');if(turno!==version||!ddl.open)return;
     libPlaces??=await google.maps.importLibrary('places');if(turno!==version||!ddl.open)return;
     token??=new libPlaces.AutocompleteSessionToken();
     const {suggestions}=await libPlaces.AutocompleteSuggestion.fetchAutocompleteSuggestions({input:consulta,includedRegionCodes:['ec'],region:'ec',sessionToken:token});
     if(turno!==version||!ddl.open)return;
     opciones.replaceChildren();const lugares=(suggestions||[]).map(x=>x.placePrediction).filter(Boolean).slice(0,5);
-    if(!lugares.length){respaldo(turno,'No aparecen sugerencias. Añade el sector o busca la dirección completa.');return;}
-    mensaje.textContent='Elige la dirección correcta.';
+    if(!lugares.length){reportar('sugerencias_vacias');respaldo(turno,'No aparecen sugerencias. Añade el sector o busca la dirección completa.');return;}
+    reportar('sugerencias_listas');mensaje.textContent='Elige la dirección correcta.';
     for(const pred of lugares){const nombre=pred.text.toString();opcion(nombre,async()=>{
      const sel=++version;token=null;opciones.replaceChildren();atrib.hidden=true;mensaje.textContent='Ubicando dirección…';
      try{const lugar=pred.toPlace();await lugar.fetchFields({fields:['formattedAddress','location']});if(sel!==version||!ddl.open)return;
-      if(!lugar.location)throw Error('Sin ubicación');elegir(lugar.location.lat(),lugar.location.lng(),lugar.formattedAddress||nombre);
-     }catch{respaldo(sel,'No se pudo ubicar la sugerencia. Prueba buscar la dirección completa.');}
+      if(!lugar.location)throw Error('Sin ubicación');reportar('punto_listo');elegir(lugar.location.lat(),lugar.location.lng(),lugar.formattedAddress||nombre);
+     }catch{reportar('punto_error');respaldo(sel,'No se pudo ubicar la sugerencia. Prueba buscar la dirección completa.');}
     });}
-   }catch{token=null;respaldo(turno,'Las sugerencias no cargaron. Puedes buscar la dirección escrita sin pegar un enlace.');}
+   }catch{reportar('sugerencias_error');token=null;respaldo(turno,'Las sugerencias no cargaron. Puedes buscar la dirección escrita sin pegar un enlace.');}
   };
   buscar.onclick=async()=>{
    const consulta=entrada.value.trim();if(consulta.length<3){entrada.focus();return;}
@@ -1239,17 +1248,17 @@ const recordLine=x=>{
    if(mapaGps){google.maps.event.trigger(mapaGps,'resize');if(elegido?.link===field.value)marcar(elegido.lat,elegido.lng);return;}
    if(inicio)return;const run=++versionMapa;
    reintentarMapa.hidden=true;estadoMapa.textContent='Cargando vista previa del mapa…';
-   inicio=(async()=>{await cargarGoogleMaps();const {Map,RenderingType}=await google.maps.importLibrary('maps');if(!ddl.open||run!==versionMapa)return;
+   inicio=(async()=>{try{await cargarGoogleMaps();reportar('api_lista');}catch(err){reportar('api_error');throw err;}const {Map,RenderingType}=await google.maps.importLibrary('maps');if(!ddl.open||run!==versionMapa)return;
     mapa.hidden=false;mapa.classList.add('mv-gps-map-loading');
     mapaGps=new Map(mapa,{center:centro,zoom:12,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,gestureHandling:'cooperative',...(RenderingType?.RASTER?{renderingType:RenderingType.RASTER}:{})});
-    mapaGps.addListener('tilesloaded',()=>{if(run!==versionMapa)return;clearTimeout(temporizadorMapa);baldosas=true;mapa.classList.remove('mv-gps-map-loading');estadoMapa.textContent='';});
+    mapaGps.addListener('tilesloaded',()=>{if(run!==versionMapa)return;clearTimeout(temporizadorMapa);baldosas=true;reportar('mapa_listo');mapa.classList.remove('mv-gps-map-loading');estadoMapa.textContent='';});
     mapaGps.addListener('click',ev=>{if(!ev.latLng||run!==versionMapa)return;clearTimeout(pedido);++version;token=null;entrada.value='';elegir(ev.latLng.lat(),ev.latLng.lng(),'');});
-    temporizadorMapa=setTimeout(()=>{if(run===versionMapa&&!baldosas)mostrarFalloMapa('El mapa no pudo dibujarse. La búsqueda y el GPS guardado no se pierden.');},9000);
+    temporizadorMapa=setTimeout(()=>{if(run===versionMapa&&!baldosas){reportar('mapa_sin_imagen');mostrarFalloMapa('El mapa no pudo dibujarse. La búsqueda y el GPS guardado no se pierden.');}},9000);
     requestAnimationFrame(()=>{if(run!==versionMapa||!mapaGps)return;google.maps.event.trigger(mapaGps,'resize');if(elegido?.link===field.value)marcar(elegido.lat,elegido.lng);});
-   })().catch(()=>{if(run===versionMapa&&ddl.open)mostrarFalloMapa('No se pudo mostrar el mapa. El punto puede encontrarse con la búsqueda de arriba.');}).finally(()=>{inicio=null;});
+   })().catch(()=>{if(run===versionMapa&&ddl.open){reportar('mapa_inicio_error');mostrarFalloMapa('No se pudo mostrar el mapa. El punto puede encontrarse con la búsqueda de arriba.');}}).finally(()=>{inicio=null;});
   };
   reintentarMapa.onclick=cargar;
-  const fallaAutorizacion=()=>{if(ddl.open)mostrarFalloMapa('Google Maps no autorizó la vista del mapa. La búsqueda de direcciones sigue disponible.');};
+  const fallaAutorizacion=()=>{if(ddl.open){reportar('mapa_no_autorizado');mostrarFalloMapa('Google Maps no autorizó la vista del mapa. La búsqueda de direcciones sigue disponible.');}};
   ddl.addEventListener('close',()=>{clearTimeout(pedido);++version;token=null;window.removeEventListener('mv-google-maps-auth-error',fallaAutorizacion);if(!baldosas){clearTimeout(temporizadorMapa);++versionMapa;mapaGps=null;pin=null;mapa.replaceChildren();mapa.hidden=true;}});
   const abrirMapa=()=>{window.addEventListener('mv-google-maps-auth-error',fallaAutorizacion);cargar();};
   field.addEventListener('input',()=>{clearTimeout(pedido);++version;token=null;elegido=null;pendiente=false;opciones.replaceChildren();atrib.hidden=true;buscar.hidden=true;});
@@ -1294,6 +1303,7 @@ const recordLine=x=>{
   }
  };
  for(const tipo of ['origen','destino'])montarDetallesRuta(form,tipo);
+ if(new URLSearchParams(location.search).get('gpsDiagnostico')==='1')queueMicrotask(()=>form.querySelector('[data-route-kind="origen"] button[data-kind="gps"]')?.click());
  const avisoEmpresaPasajero=document.createElement('div');avisoEmpresaPasajero.className='mv-passenger-company-toast';avisoEmpresaPasajero.setAttribute('role','status');avisoEmpresaPasajero.setAttribute('aria-live','polite');avisoEmpresaPasajero.setAttribute('aria-atomic','true');form.append(avisoEmpresaPasajero);
  let avisoEmpresaTimer;const limpiarAvisoEmpresa=()=>{clearTimeout(avisoEmpresaTimer);avisoEmpresaPasajero.textContent='';};const requiereEmpresaPasajero=e=>{if(company.value)return;e.preventDefault();avisoEmpresaPasajero.textContent='Selecciona primero una empresa';clearTimeout(avisoEmpresaTimer);avisoEmpresaTimer=setTimeout(limpiarAvisoEmpresa,3300);};
  for(const event of ['pointerdown','mousedown','click'])pass.addEventListener(event,requiereEmpresaPasajero);pass.addEventListener('keydown',e=>{if(!['Tab','Escape','Shift','Control','Alt','Meta'].includes(e.key))requiereEmpresaPasajero(e);});company.addEventListener('change',limpiarAvisoEmpresa);
