@@ -1106,8 +1106,39 @@ const recordLine=x=>{
  for(const event of ['pointerdown','mousedown','click'])pass.addEventListener(event,requiereEmpresaPasajero);pass.addEventListener('keydown',e=>{if(!['Tab','Escape','Shift','Control','Alt','Meta'].includes(e.key))requiereEmpresaPasajero(e);});company.addEventListener('change',limpiarAvisoEmpresa);
  const buscadorPasajero=$('buscarPasajeroDespacho'),resultadoPasajeros=$('resultadoPasajerosDespacho');
  const buscadorResultados=document.createElement('div');buscadorResultados.className='mv-passenger-results';buscadorResultados.setAttribute('aria-label','Resultados de pasajeros');resultadoPasajeros.after(buscadorResultados);
- const filtrarPasajeros=()=>{const consulta=buscadorPasajero.value.trim(),q=normalizarRuta(consulta).split(' ').filter(Boolean);buscadorResultados.replaceChildren();if(!q.length){resultadoPasajeros.textContent='';return;}const candidatos=passengers.filter(p=>p.activo===true&&companyOptions.some(e=>String(e.id)===String(p.empresa_id))&&q.every(t=>normalizarRuta(p.nombre).includes(t))).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es'));resultadoPasajeros.textContent=candidatos.length?candidatos.length+' coincidencia(s)'+(candidatos.length>30?' · mostrando las primeras 30':''):'No se encontraron pasajeros activos.';for(const p of candidatos.slice(0,30)){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=p.nombre+' · '+(companyNames.get(p.empresa_id)||'Empresa registrada');b.onclick=()=>{company.value=String(p.empresa_id);company.dispatchEvent(new Event('change',{bubbles:true}));pass.value=String(p.id);if(pass.value!==String(p.id)){resultadoPasajeros.textContent='No se pudo seleccionar el pasajero en su empresa.';return;}pass.dispatchEvent(new Event('change',{bubbles:true}));buscadorPasajero.value=p.nombre;buscadorResultados.replaceChildren();resultadoPasajeros.textContent='Pasajero seleccionado';};buscadorResultados.append(b);}};
- buscadorPasajero.addEventListener('input',filtrarPasajeros);buscadorPasajero.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(buscadorResultados.childElementCount===1)buscadorResultados.firstElementChild.click();}});company.onchange=()=>{sync();filtrarPasajeros();};
+ const elegirPasajeroDespacho=(p,empresa,forma)=>{
+  if(![...company.options].some(o=>o.value===empresa&&!o.disabled))return;
+  if(company.value!==empresa){company.value=empresa;company.dispatchEvent(new Event('change',{bubbles:true}));}
+  pass.value=String(p.id);
+  if(pass.value!==String(p.id)){resultadoPasajeros.textContent='No se pudo seleccionar el pasajero.';return;}
+  pago.value=forma;
+  pass.dispatchEvent(new Event('change',{bubbles:true}));
+  pago.dispatchEvent(new Event('change',{bubbles:true}));
+  buscadorPasajero.value=p.nombre;buscadorResultados.replaceChildren();
+  resultadoPasajeros.textContent=forma==='efectivo'?'Pasajero seleccionado · Particular, en efectivo':'Pasajero seleccionado · Corporativo, con voucher';
+ };
+ const filtrarPasajeros=()=>{
+  const q=normalizarRuta(buscadorPasajero.value).split(' ').filter(Boolean);
+  buscadorResultados.replaceChildren();if(!q.length){resultadoPasajeros.textContent='';return;}
+  const vip=String(vipEmpresa?.id||'');
+  const empresasActivas=new Set(companyRows.filter(c=>c.activa===true).map(c=>String(c.id)));
+  const candidatos=passengers.filter(p=>p.activo===true&&empresasActivas.has(String(p.empresa_id))&&q.every(t=>normalizarRuta(p.nombre).includes(t))).sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es'));
+  resultadoPasajeros.textContent=candidatos.length?candidatos.length+' coincidencia(s)'+(candidatos.length>30?' · mostrando las primeras 30':''):'No se encontraron pasajeros activos.';
+  for(const p of candidatos.slice(0,30)){
+   const empresa=String(p.empresa_id);
+   const opciones=[];
+   if(empresa!==vip)opciones.push([empresa,'mensual_factura','Corporativo · '+(companyNames.get(p.empresa_id)||'Empresa registrada')+' · Voucher']);
+   if(vip)opciones.push([vip,'efectivo','Particular · '+(companyNames.get(vipEmpresa.id)||'Clientes VIP')+' · Efectivo']);
+   if(directoVip())opciones.reverse();
+   for(const [id,forma,etiqueta] of opciones){
+    const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=p.nombre+' · '+etiqueta;
+    b.onclick=()=>elegirPasajeroDespacho(p,id,forma);buscadorResultados.append(b);
+   }
+  }
+ };
+ buscadorPasajero.addEventListener('input',filtrarPasajeros);buscadorPasajero.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(buscadorResultados.childElementCount===1)buscadorResultados.firstElementChild.click();}});
+ let empresaAnterior=company.value;
+ company.onchange=()=>{if(empresaAnterior&&empresaAnterior===vipEmpresa?.id&&!directoVip())pago.value='';empresaAnterior=company.value;sync();filtrarPasajeros();};
  pass.onchange=()=>{
   const visible=pass.value===altaNueva;$('altaPasajero').classList.toggle('hide',!visible);$('altaAbrir').setAttribute('aria-expanded',String(visible));
   if(!visible){pasajeroPrevio=pass.value;syncTariffs();return;}
