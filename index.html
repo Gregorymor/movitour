@@ -257,6 +257,18 @@ form input:disabled,form select:disabled,form textarea:disabled,form input[reado
 .mv-edit-fixed-actions>p{grid-column:1/-1;max-height:4em;overflow:auto;margin:0;color:#9b1c1c}
 .mv-edit-fixed-actions>p:empty{display:none}
 .mv-edit-save-point{min-height:40px;color:#17533d!important;background:#e2f2e9!important;border:1px solid #afcfbd}
+</style><style>
+.mv-edit-stops>[hidden]{display:none!important}
+.mv-edit-stops .mv-dest-select-trigger{min-width:0;text-align:left;position:relative;padding-inline-end:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv-dest-select-trigger::after{content:'▾';position:absolute;right:8px}.mv-dest-select-trigger[aria-expanded=true]::after{content:'▴'}
+.mv-dest-select-options{grid-column:1/-1;min-width:0;background:#fff;border:1px solid #c3d4e0;border-radius:8px;padding:8px}
+.mv-dest-select-scroll{max-height:min(30dvh,248px);overflow:auto;overscroll-behavior:contain}
+.mv-dest-select-scroll>strong{display:block;margin-top:6px}
+.mv-dest-select-row{display:flex;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid #e4ecf1}
+.mv-dest-select-row label{display:flex;align-items:center;gap:8px;min-width:0;flex:1;min-height:38px;margin:0}
+.mv-dest-select-row label span{overflow-wrap:anywhere}
+.mv-dest-select-row label input[type=checkbox]{width:21px;height:21px;min-height:21px;flex:0 0 21px;margin:0;accent-color:#167044}
+.mv-dest-select-actions{display:flex;gap:6px;flex-wrap:wrap}.mv-dest-select-options p{margin:4px 0;color:#31546b}.mv-dest-select-options p:empty{display:none}
 </style></head><body><header style="background:white;color:#112a49;text-align:center;padding:16px"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour" style="display:block;width:100%;max-width:650px;height:auto;margin:0 auto 10px"><div style="font-weight:700;font-size:18px">Oficina Digital Segura</div></header><main><section class="panel" id="login"><form id="loginForm"><h1>Iniciar sesión</h1><p class="muted">Ingresa con la cuenta autorizada de Movitour.</p><label for="portalIngreso">Ingresar como</label><select id="portalIngreso"><option value="admin">Administración</option><option value="conductores">Portal de conductores</option><option value="empresas">Portal de empresas</option></select><label>Correo electrónico<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Ingresar</button><button type="button" id="recuperarClave" class="secondary" style="margin-left:8px">¿Olvidaste tu contraseña?</button><p id="loginStatus" role="alert" aria-live="assertive" style="font-weight:700;color:#9a2323"></p></form><form id="recuperarClaveForm" class="hide" aria-labelledby="tituloRecuperacion">
 <h1 id="tituloRecuperacion">Recuperar contraseña</h1>
 <label>Correo electrónico<input id="correoRecuperacion" type="email" autocomplete="email" required></label>
@@ -975,6 +987,24 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
 
 
 
+
+function planificarDestinosEdicion(puntos,catalogo){
+ const clave=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toUpperCase();
+ const actuales=puntos.map((p,i)=>({p,i,id:'actual-'+i})).filter(o=>clave(o.p.direccion));
+ const vistas=new Set(actuales.map(o=>clave(o.p.direccion)));
+ const otras=[];
+ for(const p of catalogo){const k=clave(p.direccion);if(!k||vistas.has(k))continue;vistas.add(k);otras.push({p,id:'guardado-'+otras.length});}
+ const resultado=(marcadas)=>{
+  const quitar=new Set(actuales.filter(o=>!marcadas.has(o.id)).map(o=>o.i));
+  const nuevas=[...marcadas.values()].filter(o=>o.i===undefined).map(o=>o.p);
+  const siguiente=puntos.filter((p,i)=>!quitar.has(i)&&(!nuevas.length||p.direccion.trim()||p.referencia.trim()||p.gps.trim())).concat(nuevas);
+  if(!siguiente.some(p=>p.direccion.trim()))throw Error('Selecciona al menos un destino.');
+  if(siguiente.length>10)throw Error('La carrera admite hasta 10 destinos.');
+  return {siguiente,quitadas:quitar.size};
+ };
+ return {actuales,otras,resultado,clave};
+}
+
 function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
  const lados=['origen','destino'], grupos={};
  const desde=(p={})=>({direccion:String(p.direccion??''),referencia:String(p.referencia??''),gps:String(p.gps??'')});
@@ -993,7 +1023,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
   const estado=document.createElement('small');estado.setAttribute('role','status');
   cab.append(titulo,sel,add,remove,estado);
   campos[0].closest('label').before(cab);
-  let activo=0;
+  let activo=0,selectorPendiente=()=>false;
   const leer=()=>desde({direccion:campos[0].value,referencia:campos[1].value,gps:campos[2].value});
   const escribir=()=>{const p=puntos[activo];[p.direccion,p.referencia,p.gps].forEach((v,i)=>{campos[i].value=v;});};
   const clave=p=>String(p.direccion??'').normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toUpperCase();
@@ -1031,12 +1061,66 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
   guardarPunto.onclick=()=>{recordar();const p=puntos[activo];opciones();if(!p.direccion.trim()){estado.textContent='Escribe la dirección.';campos[0].focus();return;}if(p.gps.trim()&&!enlaceGpsOrigenValido(p.gps.trim())){estado.textContent='Verifica el enlace GPS.';campos[2].focus();return;}if(p.gps.trim()&&!p.referencia.trim()){estado.textContent='Escribe la referencia de este punto.';campos[1].focus();return;}estado.textContent='Dirección incluida. Pulsa Guardar cambios para registrarla.';};
   for(const campo of campos)campo.addEventListener('input',()=>{const op=sel.options[activo];if(op)op.textContent=etiqueta(leer(),activo);});
   escribir();opciones();
-  grupos[lado]={historial,puntos,recordar,pendientesNuevos,enfocar(i,campo){activo=i;escribir();opciones();campos[campo].focus();}};
+
+  if(lado==='destino'){
+   sel.hidden=true;
+   const boton=document.createElement('button');boton.type='button';boton.className='secondary mv-dest-select-trigger';boton.setAttribute('aria-expanded','false');boton.setAttribute('aria-controls','mv-edit-destinos-opciones');
+   const panel=document.createElement('div');panel.className='mv-dest-select-options';panel.id='mv-edit-destinos-opciones';panel.hidden=true;selectorPendiente=()=>!panel.hidden;
+   sel.before(boton);remove.before(panel);
+   const crear=(tag,texto)=>{const node=document.createElement(tag);if(texto)node.textContent=texto;return node;};
+   const cerrar=()=>{panel.hidden=true;boton.setAttribute('aria-expanded','false');};
+   const rotular=()=>{boton.textContent=etiqueta(leer(),activo);boton.setAttribute('aria-label','Destinos en orden: '+etiqueta(leer(),activo));};
+   const abrir=()=>{
+    recordar();
+    const {actuales,otras,resultado}=planificarDestinosEdicion(puntos,catalogoDestinos.map(desde));
+    const seleccion=new Map(actuales.map(o=>[o.id,o]));
+    const listado=crear('div');listado.className='mv-dest-select-scroll';
+    const aviso=crear('p');aviso.setAttribute('role','status');
+    const aplicar=crear('button','Aplicar selección');aplicar.type='button';
+    const salir=crear('button','Cerrar');salir.type='button';salir.className='secondary';
+    const acciones=crear('div');acciones.className='mv-dest-select-actions';acciones.append(aplicar,salir);
+    const actualizar=(punto=null)=>{
+     try{
+      const r=resultado(seleccion),anterior=punto||puntos[activo];
+      if(r.quitadas&&!confirm('¿Quitar '+r.quitadas+' destino(s) de esta carrera?'))return;
+      puntos.splice(0,puntos.length,...r.siguiente);
+      const posicion=puntos.indexOf(anterior);activo=posicion>=0?posicion:puntos.length-1;
+      escribir();opciones();rotular();cerrar();
+      estado.textContent='Destinos incluidos. Pulsa Guardar cambios para registrarlos.';
+      if(punto)campos[0].focus();else boton.focus();
+     }catch(e){aviso.textContent=e.message;}
+    };
+    const desplegar=(titulo,items)=>{
+     if(!items.length)return;
+     listado.append(crear('strong',titulo));
+     for(const o of items){
+      const fila=crear('div');fila.className='mv-dest-select-row';
+      const label=crear('label'),check=crear('input');check.type='checkbox';check.checked=seleccion.has(o.id);
+      label.append(check,crear('span',(o.i===undefined?'':(o.i+1)+'. ')+o.p.direccion));fila.append(label);
+      check.onchange=()=>{if(check.checked)seleccion.set(o.id,o);else seleccion.delete(o.id);aviso.textContent=seleccion.size+' destinos seleccionados.';};
+      if(o.i!==undefined){const activar=crear('button','Editar');activar.type='button';activar.className='secondary';activar.setAttribute('aria-label','Editar destino '+(o.i+1));activar.onclick=()=>{if(!seleccion.has(o.id)){aviso.textContent='Marca este destino antes de editarlo.';return;}actualizar(o.p);};fila.append(activar);}
+      listado.append(fila);
+     }
+    };
+    desplegar('Destinos de esta carrera',actuales);
+    desplegar('Destinos guardados del pasajero',otras);
+    if(!actuales.length&&!otras.length)listado.append(crear('p','No hay destinos para elegir. Usa «Agregar destino».'));
+    aplicar.onclick=()=>actualizar();salir.onclick=()=>{cerrar();boton.focus();};
+    panel.replaceChildren(listado,aviso,acciones);panel.hidden=false;boton.setAttribute('aria-expanded','true');
+   };
+   boton.onclick=()=>panel.hidden?abrir():cerrar();
+   panel.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cerrar();boton.focus();}};
+   for(const campo of campos)campo.addEventListener('input',()=>{rotular();if(!panel.hidden)cerrar();});
+   add.addEventListener('click',()=>{rotular();cerrar();});remove.addEventListener('click',()=>{rotular();cerrar();});
+   rotular();
+  }
+
+  grupos[lado]={historial,puntos,recordar,pendientesNuevos,selectorPendiente,enfocar(i,campo){activo=i;escribir();opciones();campos[campo].focus();}};
  }
  return precio=>{
   const ruta={}, inicialmente={};
   for(const lado of lados){
-   const g=grupos[lado];g.recordar();
+   const g=grupos[lado];if(g.selectorPendiente())throw Error('Aplica la selección de destinos o cierra el desplegable antes de guardar.');g.recordar();
    inicialmente[lado]=g.historial;
    const esVacioNuevo=p=>g.pendientesNuevos.has(p)&&[p.direccion,p.referencia,p.gps].every(v=>!v.trim());
    ruta[lado]=g.puntos.flatMap((p,i)=>{
