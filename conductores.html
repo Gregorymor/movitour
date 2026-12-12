@@ -510,7 +510,13 @@ form('login',async(d,f)=>{const {data,error}=await sb.auth.signInWithPassword({e
 form('signup',async(d,f)=>{const {error}=await sb.auth.signUp({email:d.correo.trim(),password:d.clave,options:{emailRedirectTo:redirect}});if(error)throw error;f.reset();status('Revisa tu correo para confirmarlo. Movitour debe habilitar tu cuenta.')});
 $('forgot').onclick=()=>{fill('recovery',{correo:$('login').elements.correo.value});authScreen('recovery');$('recovery').elements.correo.focus()};
 $('backLogin').onclick=()=>authScreen('login');
-form('recovery',async(d,f)=>{const {error}=await sb.auth.resetPasswordForEmail(d.correo.trim(),{redirectTo:redirect});if(error)throw error;f.reset();authScreen('login');status('Si el correo corresponde a una cuenta, recibirás un enlace.')});
+form('recovery',async(d,f)=>{
+ const redirectTo=staffView?redirect:'https://viper.moviturs.com/conductores';
+ const {error}=await sb.auth.resetPasswordForEmail(d.correo.trim(),{redirectTo});
+ if(error)throw error;
+ f.reset();authScreen('login');
+ status(staffView?'Si el correo corresponde a una cuenta, recibirás un enlace.':'Si el correo corresponde a una cuenta, recibirás un enlace para crear tu contraseña de 8 caracteres en Viper. Usa el correo más reciente.');
+});
 form('reset',async(d,f)=>{if(d.clave!==d.confirma)throw new Error('Las contraseñas no coinciden.');const {error}=await sb.auth.updateUser({password:d.clave});if(error)throw error;resetting=false;f.reset();await sb.auth.signOut({scope:'local'});authScreen('login');status('Contraseña guardada.')});
 $('logout').onclick=()=>run($('logout'),async()=>{const {error}=await sb.auth.signOut({scope:'local'});if(error)throw error;++revision;selected='';clear();show('dashboard',false);authScreen('login')});
 $('authTitle').textContent=review?'Acceso a la vista de revisión':internal?'Acceso a liquidaciones':'Portal del conductor';
