@@ -1,0 +1,51 @@
+name: Verificar APK Alfa en Android 14
+on:
+  push:
+    branches: [prueba/emulador-alfa-01]
+permissions: {}
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar y verificar APK
+        run: |
+          curl -fsSL --retry 3 https://viper.moviturs.com/movitour-alfa-01.apk -o app.apk
+          echo "08a43de601e4f8bd6a149425b64133142c8c4e1193fae4e3ea822dc2077a30c4  app.apk" | sha256sum -c -
+          sudo chown "$(whoami)" /dev/kvm
+      - name: Probar inicio y regreso a la aplicación
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: |
+            adb install app.apk
+            adb logcat -c
+            adb shell am start -W -n com.movitour.driver/.MainActivity
+            sleep 5
+            adb exec-out screencap -p > inicio.png
+            adb shell uiautomator dump /sdcard/inicio.xml
+            adb pull /sdcard/inicio.xml .
+            adb shell input keyevent KEYCODE_HOME
+            sleep 2
+            adb shell am start -W -n com.movitour.driver/.MainActivity
+            sleep 3
+            adb exec-out screencap -p > regreso.png
+            adb shell uiautomator dump /sdcard/regreso.xml
+            adb pull /sdcard/regreso.xml .
+            adb logcat -b crash -d > errores.txt
+            adb shell dumpsys package com.movitour.driver | grep -E 'versionName|versionCode'
+            grep -q 'Bienvenido a Movitour' inicio.xml
+            grep -q 'Contraseña' inicio.xml
+            grep -q 'Bienvenido a Movitour' regreso.xml
+            ! grep -q 'FATAL EXCEPTION' errores.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prueba-alfa
+          path: |
+            *.png
+            *.xml
+            errores.txt
