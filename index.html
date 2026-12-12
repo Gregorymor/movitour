@@ -290,7 +290,7 @@ form input:disabled,form select:disabled,form textarea:disabled,form input[reado
 const get=id=>document.getElementById(id);
 get('recuperarClave').addEventListener('click',function(){get('loginForm').classList.add('hide');get('recuperarClaveForm').classList.remove('hide');get('correoRecuperacion').value=get('email').value.trim();get('recuperacionEstado').textContent='';get('correoRecuperacion').focus();});
 get('volverAlIngreso').addEventListener('click',function(){get('recuperarClaveForm').classList.add('hide');get('loginForm').classList.remove('hide');});
-get('recuperarClaveForm').addEventListener('submit',async function(e){e.preventDefault();e.stopImmediatePropagation();const b=get('enviarRecuperacion'),status=get('recuperacionEstado');if(b.disabled)return;b.disabled=true;status.textContent='Solicitando enlace de recuperación…';try{const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');const client=createClient('https://proqjyarbrwqfzoottng.supabase.co','sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});const {error}=await client.auth.resetPasswordForEmail(get('correoRecuperacion').value.trim(),{redirectTo:new URL('acceso.html',location.href).href});if(error)throw error;status.textContent='Si existe la cuenta, recibirás un enlace. Revisa también spam.';}catch(err){status.textContent='No se pudo solicitar el correo: '+(err.message||String(err));}finally{b.disabled=false;}});
+get('recuperarClaveForm').addEventListener('submit',async function(e){e.preventDefault();e.stopImmediatePropagation();const b=get('enviarRecuperacion'),status=get('recuperacionEstado');if(b.disabled)return;b.disabled=true;status.textContent='Solicitando enlace de recuperación…';try{const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');const client=createClient('https://proqjyarbrwqfzoottng.supabase.co','sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});const {error}=await client.auth.resetPasswordForEmail(get('correoRecuperacion').value.trim(),{redirectTo:'https://viper.moviturs.com/acceso'});if(error)throw error;status.textContent='Si existe la cuenta, recibirás un enlace. Revisa también spam.';}catch(err){status.textContent='No se pudo solicitar el correo: '+(err.message||String(err));}finally{b.disabled=false;}});
 })();
 </script><script type="module">
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -410,7 +410,7 @@ $('recuperarClaveForm').onsubmit = async event => {
   boton.disabled = true;
   estado.textContent = 'Solicitando enlace de recuperación…';
   try {
-    const redirectTo = new URL('acceso.html', location.href).href;
+    const redirectTo = 'https://viper.moviturs.com/acceso';
     const {error} = await sb.auth.resetPasswordForEmail($('correoRecuperacion').value.trim(), {redirectTo});
     estado.textContent = error
       ? 'No se pudo solicitar el enlace: ' + error.message
