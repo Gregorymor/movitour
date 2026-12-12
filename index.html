@@ -1402,7 +1402,7 @@ const recordLine=x=>{
  const normalizarFiltro=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();const movilFiltro=v=>normalizarFiltro(v).replace(/[^a-z0-9]/g,'');const mapaMoviles=new Map(vehicleRows.map(v=>[String(v.id),v]));const fechaFiltro=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Guayaquil',year:'numeric',month:'2-digit',day:'2-digit'});
  const esProgramada=x=>{const d=new Date(x.fecha_servicio),now=new Date();if(!x.fecha_servicio||!Number.isFinite(d.getTime())||['finalizada','cancelada','en_curso'].includes(x.estado))return false;const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Guayaquil',year:'numeric',month:'2-digit',day:'2-digit'});if(fmt.format(d)>fmt.format(now))return true;return !horaOmitida(d)&&d.getTime()-now.getTime()>=3600000;};
  const vistaCarrera=x=>x.estado==='finalizada'?'finalizadas':x.estado==='cancelada'?'anuladas':esProgramada(x)?'programadas':'activas';
- const coincideVistaDespacho=(x,vista)=>vista==='efectivo'?x.forma_pago==='efectivo':vistaCarrera(x)===vista;
+ const coincideVistaDespacho=(x,vista)=>vista==='efectivo'?(esPagoParticularVip(x.forma_pago)&&(/^(vip|viper)$/i.test(String(x.codigo_empresa||'').trim())||Boolean(vipEmpresa?.id&&x.empresa_id===vipEmpresa.id)||companyRows.some(c=>c.id===x.empresa_id&&(/^(vip|viper)$/i.test(String(c.codigo||'').trim())||/^(clientes? )?(vip|viper)$/i.test(String(c.razon_social||'').trim()))))):vistaCarrera(x)===vista;
  const codigosPorCarrera=new Map();
  let consultaCodigos='',leyendoCodigos=false;
  const claveVoucher=valor=>String(valor??'').normalize('NFKD').replace(/[^a-zA-Z0-9]/g,'').toLowerCase();
