@@ -10,6 +10,7 @@ android {
     defaultConfig {
         applicationId = "com.movitour.driver"
         minSdk = 26
+        testInstrumentationRunner = "com.movitour.driver.MapProbe"
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
         versionName = "0.2"

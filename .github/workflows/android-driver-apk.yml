@@ -44,7 +44,7 @@ jobs:
           MOVITOUR_KEY_ALIAS: ${{ secrets.MOVITOUR_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          gradle -p android-driver :app:assembleDebug \
+          gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/movitour-signing.jks" \
             -Pandroid.injected.signing.store.password="$MOVITOUR_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$MOVITOUR_KEY_ALIAS" \
@@ -67,3 +67,21 @@ jobs:
           name: Movitour-Android-prueba
           path: android-driver/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Preparar prueba de actualización
+        run: |
+          sudo chown "$(whoami)" /dev/kvm
+          curl -fsSL --retry 3 https://viper.moviturs.com/movitour-alfa-01.apk -o old.apk
+          echo "08a43de601e4f8bd6a149425b64133142c8c4e1193fae4e3ea822dc2077a30c4  old.apk" | sha256sum -c -
+      - name: Probar mapa, GPS y navegación
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: python3 probe.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-02
+          path: '*.png'

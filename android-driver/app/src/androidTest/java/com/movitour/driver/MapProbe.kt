@@ -1,0 +1,56 @@
+package com.movitour.driver
+
+import android.app.Instrumentation
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.movitour.driver.data.DispatchRideRepository
+import com.movitour.driver.ui.*
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.postgrest.Postgrest
+
+// Instrumentation only. No credentials or live dispatch data.
+class MapProbe : Instrumentation() {
+    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+    override fun onStart() {
+        val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val client = createSupabaseClient("https://example.invalid","test") {
+            install(Auth) { autoLoadFromStorage=false; autoSaveToStorage=false }
+            install(Postgrest)
+        }
+        val repo = DispatchRideRepository(client)
+        runOnMainSync {
+            activity.setContent {
+                MaterialTheme {
+                    var page by remember { mutableStateOf(DriverDestination.Online) }
+                    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+                        Surface(color=Color(0xFF112A49)) {
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                DriverMenu(page) { page=it }
+                                Text("Movitour Conductores",color=Color.White)
+                            }
+                        }
+                        key(page) {
+                            Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
+                                DispatchInbox(repo,"simulado",page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
+                                    onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Thread.sleep(150000)
+        finish(0, Bundle())
+    }
+}
