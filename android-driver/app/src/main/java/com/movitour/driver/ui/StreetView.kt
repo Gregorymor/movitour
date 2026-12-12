@@ -67,7 +67,11 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
                     }
                     state.marker.position = GeoPoint(fix.latitude, fix.longitude)
                     if (!map.overlays.contains(state.marker)) map.overlays.add(state.marker)
-                    state.camera.onGpsFix(fix.latitude,fix.longitude)
+                    if (map.width > 0) state.camera.onGpsFix(fix.latitude,fix.longitude)
+                    else map.post {
+                        if (map.isAttachedToWindow && map.overlays.contains(state.marker))
+                            state.camera.onGpsFix(state.marker.position.latitude, state.marker.position.longitude)
+                    }
                 }
                 map.invalidate()
             },

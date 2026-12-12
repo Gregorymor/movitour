@@ -122,7 +122,7 @@ fun DispatchInbox(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = yellow)
             ) {
-                Text(if (onReturnToOnline != null) "← Volver a Carreras en línea" else "← Volver a carreras activas")
+                Text("← Volver a Carreras en línea")
             }
         }
         if (page != DriverDestination.History) {
@@ -338,7 +338,13 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>) {
             for (provider in providers) {
                 try {
                     if (manager.isProviderEnabled(provider)) {
-                        manager.requestLocationUpdates(provider, 5000L, 5f, listener, android.os.Looper.getMainLooper())
+                        manager.requestLocationUpdates(provider, 4000L, 0f, listener, android.os.Looper.getMainLooper())
+                        val recent = manager.getLastKnownLocation(provider)
+                        if (recent != null && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0L..60000000000L &&
+                            (fix == null || recent.accuracy < (fix?.accuracy ?: Float.MAX_VALUE))) {
+                            fix = recent
+                            message = "Posición reciente · Actualizando GPS"
+                        }
                         started = true
                     }
                 } catch (_: SecurityException) {} catch (_: IllegalArgumentException) {}

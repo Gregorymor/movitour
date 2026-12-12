@@ -68,7 +68,7 @@ private fun DriverApp() {
         val activeClient = accountClient ?: return@LaunchedEffect
         activeClient.auth.sessionStatus.collect { status ->
             if (accountClient !== activeClient) return@collect
-            reconnecting = status is SessionStatus.RefreshFailure || status is SessionStatus.Initializing
+            reconnecting = status is SessionStatus.RefreshFailure || (status is SessionStatus.Initializing && activeClient.auth.currentSessionOrNull() == null)
             if (status is SessionStatus.NotAuthenticated) {
                 kotlinx.coroutines.delay(1500)
                 if (accountClient !== activeClient || activeClient.auth.sessionStatus.value !is SessionStatus.NotAuthenticated) return@collect
@@ -165,7 +165,7 @@ private fun DriverApp() {
                                 put("accion", "resumen")
                                 put("datos", buildJsonObject { put("modo", "portal") })
                             }).decodeAs<DriverAccess>()
-                            if (access == null) {
+                            if (access.driverId.isBlank()) {
                                 error = "La cuenta necesita un acceso activo de conductor."
                             } else {
                                 secret = ""

@@ -31,7 +31,7 @@ class MapProbe : Instrumentation() {
         val repo = DispatchRideRepository(client)
         runOnMainSync {
             activity.setContent {
-                MaterialTheme {
+                MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
                     var page by remember { mutableStateOf(DriverDestination.Online) }
                     Column(Modifier.fillMaxSize().systemBarsPadding()) {
                         Surface(color=Color(0xFF112A49)) {
