@@ -257,6 +257,17 @@ form input:disabled,form select:disabled,form textarea:disabled,form input[reado
 .mv-edit-fixed-actions>p{grid-column:1/-1;max-height:4em;overflow:auto;margin:0;color:#9b1c1c}
 .mv-edit-fixed-actions>p:empty{display:none}
 .mv-edit-save-point{min-height:40px;color:#17533d!important;background:#e2f2e9!important;border:1px solid #afcfbd}
+</style><style>
+.mv-edit-dest-buttons{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mv-edit-dest-buttons button{flex:1 1 auto}
+.mv-edit-dest-checklist{width:min(92vw,520px);max-height:calc(100dvh - 24px);border:1px solid #bbcedb;border-radius:12px;padding:12px;color:#112a49}
+.mv-edit-dest-checklist h3,.mv-edit-dest-checklist h4{margin:4px 0 8px}
+.mv-edit-dest-checklist p{margin:4px 0 8px}
+.mv-edit-check-options{max-height:min(48dvh,360px);overflow:auto;overscroll-behavior:contain}
+.mv-edit-check-options label{display:flex;gap:10px;align-items:center;min-height:40px;padding:3px 4px;color:#112a49}
+.mv-edit-check-options label input[type=checkbox]{width:20px;height:20px;min-height:20px;margin:0;flex:0 0 20px}
+.mv-edit-check-options label span{overflow-wrap:anywhere}
+.mv-edit-check-actions{display:flex;gap:8px;flex-wrap:wrap}.mv-edit-check-actions button{min-height:44px}
 </style></head><body><header style="background:white;color:#112a49;text-align:center;padding:16px"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour" style="display:block;width:100%;max-width:650px;height:auto;margin:0 auto 10px"><div style="font-weight:700;font-size:18px">Oficina Digital Segura</div></header><main><section class="panel" id="login"><form id="loginForm"><h1>Iniciar sesión</h1><p class="muted">Ingresa con la cuenta autorizada de Movitour.</p><label for="portalIngreso">Ingresar como</label><select id="portalIngreso"><option value="admin">Administración</option><option value="conductores">Portal de conductores</option><option value="empresas">Portal de empresas</option></select><label>Correo electrónico<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Ingresar</button><button type="button" id="recuperarClave" class="secondary" style="margin-left:8px">¿Olvidaste tu contraseña?</button><p id="loginStatus" role="alert" aria-live="assertive" style="font-weight:700;color:#9a2323"></p></form><form id="recuperarClaveForm" class="hide" aria-labelledby="tituloRecuperacion">
 <h1 id="tituloRecuperacion">Recuperar contraseña</h1>
 <label>Correo electrónico<input id="correoRecuperacion" type="email" autocomplete="email" required></label>
@@ -974,7 +985,56 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
 
 
 
-function editarParadasGuardadas(form, carrera) {
+
+function opcionesChecklistEdicion(puntos,catalogo){
+ const clave=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toUpperCase();
+ const actuales=puntos.map((p,i)=>({p,i,id:'actual-'+i})).filter(o=>clave(o.p.direccion));
+ const vistas=new Set(actuales.map(o=>clave(o.p.direccion)));
+ const otras=[];
+ for(const p of catalogo){const k=clave(p.direccion);if(!k||vistas.has(k))continue;vistas.add(k);otras.push({p,id:'guardado-'+otras.length});}
+ const resultado=(marcadas)=>{
+  const quitar=new Set(actuales.filter(o=>!marcadas.has(o.id)).map(o=>o.i));
+  const nuevas=[...marcadas.values()].filter(o=>o.i===undefined).map(o=>o.p);
+  const siguiente=puntos.filter((p,i)=>!quitar.has(i)&&(!nuevas.length||p.direccion.trim()||p.referencia.trim()||p.gps.trim())).concat(nuevas);
+  if(!siguiente.some(p=>p.direccion.trim()))throw Error('Selecciona al menos un destino.');
+  if(siguiente.length>10)throw Error('La carrera admite hasta 10 destinos.');
+  return {siguiente,quitadas:quitar.size};
+ };
+ return {actuales,otras,resultado,clave};
+}
+function abrirChecklistEdicion(editor,boton,puntos,catalogo,aplicar){
+ const {actuales,otras,resultado,clave}=opcionesChecklistEdicion(puntos,catalogo);
+ const seleccion=new Map(actuales.map(o=>[o.id,o]));
+ const el=(tag,txt)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;return e;};
+ const modal=el('dialog');modal.className='mv-edit-dest-checklist';modal.setAttribute('aria-label','Checklist de destinos');
+ const buscar=el('input');buscar.type='search';buscar.placeholder='Buscar destino guardado';buscar.setAttribute('aria-label','Buscar destino guardado');
+ const listas=el('div');listas.className='mv-edit-check-options';
+ const aviso=el('p');aviso.setAttribute('role','status');
+ const pie=el('div');pie.className='mv-edit-check-actions';
+ const aceptar=el('button','Aplicar selección'),cerrar=el('button','Cerrar');aceptar.type=cerrar.type='button';cerrar.className='secondary';pie.append(aceptar,cerrar);
+ function pintar(){
+  listas.replaceChildren();const termino=clave(buscar.value);
+  for(const [titulo,items,vacio] of [['En esta carrera',actuales,'Todavía no hay destinos registrados.'],['Guardados para este pasajero',otras,'No hay otros destinos guardados para este pasajero.']]){
+   listas.append(el('h4',titulo));const visibles=items.filter(o=>!termino||clave(o.p.direccion).includes(termino));
+   if(!visibles.length)listas.append(el('p',termino?'No se encontraron coincidencias.':vacio));
+   for(const o of visibles){
+    const label=el('label'),check=el('input');check.type='checkbox';check.checked=seleccion.has(o.id);
+    check.onchange=()=>{if(check.checked)seleccion.set(o.id,o);else seleccion.delete(o.id);aviso.textContent=seleccion.size+' destinos seleccionados.';};
+    label.append(check,el('span',(o.i===undefined?'':(o.i+1)+'. ')+o.p.direccion));listas.append(label);
+   }
+  }
+ }
+ buscar.oninput=pintar;
+ aceptar.onclick=()=>{try{const r=resultado(seleccion);if(r.quitadas&&!confirm('¿Quitar '+r.quitadas+' destino(s) de esta carrera?'))return;aplicar(r.siguiente);modal.close();}catch(e){aviso.textContent=e.message;}};
+ cerrar.onclick=()=>modal.close();
+ const cerrarConEditor=()=>{if(modal.open)modal.close();};
+ editor.addEventListener('close',cerrarConEditor,{once:true});
+ modal.addEventListener('close',()=>{editor.removeEventListener('close',cerrarConEditor);modal.remove();if(editor.open)boton.focus();},{once:true});
+ modal.append(el('h3','Seleccionar destinos'),el('p','Los destinos actuales conservan su orden. Los nuevos se agregan en el orden en que los marques.'),buscar,listas,aviso,pie);
+ pintar();document.body.append(modal);modal.showModal();
+}
+
+function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
  const lados=['origen','destino'], grupos={};
  const desde=(p={})=>({direccion:String(p.direccion??''),referencia:String(p.referencia??''),gps:String(p.gps??'')});
  const json=p=>JSON.stringify(p);
@@ -1003,6 +1063,11 @@ function editarParadasGuardadas(form, carrera) {
   const filaGps=form.querySelector('[data-mv-edit-map="'+lado+'"]')?.closest('.mv-edit-gps-pair');
   (filaGps||campos[2].closest('label')).after(guardarPunto);
   guardarPunto.onclick=()=>{recordar();const p=puntos[activo];opciones();if(!p.direccion.trim()){estado.textContent='Escribe la dirección.';campos[0].focus();return;}if(p.gps.trim()&&!enlaceGpsOrigenValido(p.gps.trim())){estado.textContent='Verifica el enlace GPS.';campos[2].focus();return;}if(p.gps.trim()&&!p.referencia.trim()){estado.textContent='Escribe la referencia de este punto.';campos[1].focus();return;}estado.textContent='Dirección incluida. Pulsa Guardar cambios para registrarla.';};
+  if(lado==='destino'){
+   const grupo=document.createElement('div');grupo.className='mv-edit-dest-buttons';add.before(grupo);grupo.append(add);
+   const checklist=document.createElement('button');checklist.type='button';checklist.className='secondary';checklist.textContent='Checklist';checklist.setAttribute('aria-label','Checklist de destinos');checklist.setAttribute('aria-haspopup','dialog');grupo.append(checklist);
+   checklist.onclick=()=>{recordar();abrirChecklistEdicion(form.closest('dialog'),checklist,puntos,catalogoDestinos.map(desde),siguiente=>{const anterior=puntos[activo];puntos.splice(0,puntos.length,...siguiente);const posicion=puntos.indexOf(anterior);activo=posicion>=0?posicion:puntos.length-1;escribir();opciones();estado.textContent='Selección actualizada. Pulsa Guardar cambios para registrarla.';});};
+  }
   campos[0].addEventListener('input',()=>{const op=sel.options[activo];if(op)op.textContent=(activo+1)+'. '+(campos[0].value.trim()||'Dirección por completar');});
   escribir();opciones();
   grupos[lado]={historial,puntos,recordar,enfocar(i,campo){activo=i;escribir();opciones();campos[campo].focus();}};
@@ -1311,7 +1376,9 @@ const recordLine=x=>{
  nuevoMotivo.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!btnGuardarMotivo.disabled)guardarNuevoMotivo();}});
  estado.onchange=()=>{const cerrando=estado.value==='finalizada',anulando=estado.value==='cancelada';confirmBox.hidden=!cerrando;confirma.required=cerrando;confirma.checked=false;alertaAnular.hidden=!anulando;motivos.required=anulando;aceptaAnular.required=anulando;aceptaAnular.checked=false;if(anulando)cargarRazones();f.querySelector('[data-avisos]').hidden=anulando;f.querySelector('[data-editar-detalle]').hidden=rapido||anulando;for(const name of ['origen','destino'])f.elements[name].required=!rapido&&!anulando;const boton=f.querySelector('[type=submit]');boton.textContent=anulando?'Anular carrera':'Guardar cambios';boton.classList.toggle('dispatch-anular-submit',anulando);};const contactoEdit=f.elements.pasajero_edicion||f.elements.pasajero_visual;const refrescarEdit=montarContacto(contactoEdit.closest('label'),()=>f.elements.pasajero_edicion?f.elements.pasajero_edicion.value:x.empleado_id);contactoEdit.addEventListener('change',refrescarEdit);if(table==='despacho'&&!rapido){decorarEditorCarrera(dlg);agruparMapaEnEdicion(dlg);agruparTarifaYEspera(dlg);compactarAvisosEdicion(dlg);}const a=f.elements.asignacion;const unidadActual=vehicleRows.find(v=>String(v.id)===String(x.vehiculo_id));const conductorActual=drv.find(d=>String(d.id)===String(x.conductor_id));a.add(new Option(x.vehiculo_id?((unidadActual?'Móvil '+unidadActual.numero_unidad:'Unidad asignada (no disponible en catálogo)')+' · '+(conductorActual?.label||'Conductor no disponible')):'Asignar unidad',''));for(const v of vehicleRows){const d=drv.find(d=>!d.disabled&&String(v.conductor_id)===String(d.id));if(d)a.add(new Option('Móvil '+(v.numero_unidad||'')+' · '+d.label+' · '+(v.placa||''),JSON.stringify([d.id,v.id])));}f.elements.origen.value=x.origen||'';f.elements.referencia_origen.value=x.referencia_origen||'';f.elements.gps_origen.value=x.gps_origen||'';f.elements.destino.value=x.destino||'';f.elements.referencia_destino.value=x.referencia_destino||'';f.elements.gps_destino.value=x.gps_destino||'';f.elements.precio.value=x.valor_conductor==null?'':Number(x.valor_conductor).toFixed(2);f.elements.precio.addEventListener('blur',()=>{const p=f.elements.precio;if(p.value!==''&&Number.isFinite(p.valueAsNumber)&&!p.validity.stepMismatch)p.value=p.valueAsNumber.toFixed(2);});f.elements.espera.value=x.espera_minutos??'';f.elements.notas.value=x.comentarios??'';
  const revisionRutaInicial=x.ruta_revision??null;const precioInicialEdicion=f.elements.precio.value;const precioBaseEdicion=x.valor_conductor;
- const leerParadasEditadas=table==='despacho'&&!rapido?editarParadasGuardadas(f,x):null;
+ const pasajeroParadas=passengers.find(p=>String(p.id)===String(x.empleado_id));
+ const historialParadas=pasajeroParadas&&String(pasajeroParadas.empresa_id)===String(x.empresa_id)?savedDestinations.filter(p=>String(p.empleado_id)===String(x.empleado_id)):[];
+ const leerParadasEditadas=table==='despacho'&&!rapido?editarParadasGuardadas(f,x,historialParadas):null;
  
  const fechaEdit=f.elements.fecha_edicion,horaEdit=f.elements.hora_edicion;const original=new Date(x.fecha_servicio||'');if(Number.isFinite(original.getTime())){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Guayaquil',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(original).map(p=>[p.type,p.value]));fechaEdit.value=p.year+'-'+p.month+'-'+p.day;horaEdit.value=horaOmitida(original)?'':p.hour+':'+p.minute;}const fechaInicial=fechaEdit.value,horaInicial=horaEdit.value,cambiaFechaHora=()=>!rapido&&(fechaEdit.value!==fechaInicial||horaEdit.value!==horaInicial);
  const avisoCond=f.elements.aviso_cond,avisoCli=f.elements.aviso_cli,avisoPend=f.querySelector('[data-aviso-pend]'),finOpt=Array.from(estado.options).find(v=>v.value==='finalizada');
