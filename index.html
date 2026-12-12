@@ -269,7 +269,7 @@ form input:disabled,form select:disabled,form textarea:disabled,form input[reado
 .mv-dest-select-row label span{overflow-wrap:anywhere}
 .mv-dest-select-row label input[type=checkbox]{width:21px;height:21px;min-height:21px;flex:0 0 21px;margin:0;accent-color:#167044}
 .mv-dest-select-actions{display:flex;gap:6px;flex-wrap:wrap}.mv-dest-select-options p{margin:4px 0;color:#31546b}.mv-dest-select-options p:empty{display:none}
-</style></head><body><header style="background:white;color:#112a49;text-align:center;padding:16px"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour" style="display:block;width:100%;max-width:650px;height:auto;margin:0 auto 10px"><div style="font-weight:700;font-size:18px">Oficina Digital Segura</div></header><main><section class="panel" id="login"><form id="loginForm"><h1>Iniciar sesión</h1><p class="muted">Ingresa con la cuenta autorizada de Movitour.</p><label for="portalIngreso">Ingresar como</label><select id="portalIngreso"><option value="admin">Administración</option><option value="conductores">Portal de conductores</option><option value="empresas">Portal de empresas</option></select><label>Correo electrónico<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Ingresar</button><button type="button" id="recuperarClave" class="secondary" style="margin-left:8px">¿Olvidaste tu contraseña?</button><p id="loginStatus" role="alert" aria-live="assertive" style="font-weight:700;color:#9a2323"></p></form><form id="recuperarClaveForm" class="hide" aria-labelledby="tituloRecuperacion">
+</style><style>.mv-dest-select-bulk{padding-bottom:6px;border-bottom:1px solid #e0e9ee;margin-bottom:4px}.mv-dest-select-bulk button{white-space:normal}</style></head><body><header style="background:white;color:#112a49;text-align:center;padding:16px"><img src="./WhatsApp%20Image%202026-12-05%20at%2012.13.57.jpeg" alt="Movitour" style="display:block;width:100%;max-width:650px;height:auto;margin:0 auto 10px"><div style="font-weight:700;font-size:18px">Oficina Digital Segura</div></header><main><section class="panel" id="login"><form id="loginForm"><h1>Iniciar sesión</h1><p class="muted">Ingresa con la cuenta autorizada de Movitour.</p><label for="portalIngreso">Ingresar como</label><select id="portalIngreso"><option value="admin">Administración</option><option value="conductores">Portal de conductores</option><option value="empresas">Portal de empresas</option></select><label>Correo electrónico<input id="email" type="email" autocomplete="username" required></label><label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label><button type="submit">Ingresar</button><button type="button" id="recuperarClave" class="secondary" style="margin-left:8px">¿Olvidaste tu contraseña?</button><p id="loginStatus" role="alert" aria-live="assertive" style="font-weight:700;color:#9a2323"></p></form><form id="recuperarClaveForm" class="hide" aria-labelledby="tituloRecuperacion">
 <h1 id="tituloRecuperacion">Recuperar contraseña</h1>
 <label>Correo electrónico<input id="correoRecuperacion" type="email" autocomplete="email" required></label>
 <button type="submit" id="enviarRecuperacion">Enviar enlace</button>
@@ -988,7 +988,7 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
 
 
 
-function planificarDestinosEdicion(puntos,catalogo){
+function planificarDestinosEdicion(puntos,catalogo,pendiente=()=>false){
  const clave=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toUpperCase();
  const actuales=puntos.map((p,i)=>({p,i,id:'actual-'+i})).filter(o=>clave(o.p.direccion));
  const vistas=new Set(actuales.map(o=>clave(o.p.direccion)));
@@ -1000,7 +1000,7 @@ function planificarDestinosEdicion(puntos,catalogo){
   const siguiente=puntos.filter((p,i)=>!quitar.has(i)&&(!nuevas.length||p.direccion.trim()||p.referencia.trim()||p.gps.trim())).concat(nuevas);
   if(!siguiente.some(p=>p.direccion.trim()))throw Error('Selecciona al menos un destino.');
   if(siguiente.length>10)throw Error('La carrera admite hasta 10 destinos.');
-  return {siguiente,quitadas:quitar.size};
+  return {siguiente,quitadas:[...quitar].filter(i=>!pendiente(puntos[i])).length};
  };
  return {actuales,otras,resultado,clave};
 }
@@ -1012,7 +1012,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
  for(const lado of lados){
   const campos=[form.elements[lado],form.elements['referencia_'+lado],form.elements['gps_'+lado]];
   const historial=Array.isArray(carrera.ruta_paradas?.[lado])&&carrera.ruta_paradas[lado].length?carrera.ruta_paradas[lado].map(desde):[desde({direccion:carrera[lado],referencia:carrera['referencia_'+lado],gps:carrera['gps_'+lado]})];
-  const puntos=historial.map(desde),pendientesNuevos=new WeakSet();
+  const puntos=historial.map(desde),pendientesNuevos=new WeakSet(),sinMarcar=new WeakSet();
   campos[0].required=false;
   const plural=lado==='origen'?'orígenes':'destinos';
   const cab=document.createElement('div');cab.className='mv-edit-stops';cab.setAttribute('role','group');cab.setAttribute('aria-label','Paradas de '+lado);
@@ -1029,7 +1029,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
   const clave=p=>String(p.direccion??'').normalize('NFD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toUpperCase();
   const vacio=p=>[p.direccion,p.referencia,p.gps].every(v=>!v.trim());
   const completo=p=>p.direccion.trim()&&(!p.gps.trim()||(p.referencia.trim()&&enlaceGpsOrigenValido(p.gps.trim())));
-  const etiqueta=(p,i)=>(i+1)+'. '+(p.direccion.trim()||'Dirección por completar')+(lado==='destino'&&completo(p)?' ✓':'');
+  const etiqueta=(p,i)=>(i+1)+'. '+(p.direccion.trim()||'Dirección por completar')+(lado==='destino'&&!sinMarcar.has(puntos[i])&&completo(p)?' ✓':'');
   let guardados=[];
   const opciones=()=>{
    sel.replaceChildren(...puntos.map((p,i)=>new Option(etiqueta(p,i),String(i))));
@@ -1040,7 +1040,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
    }else guardados=[];
    sel.value=String(activo);remove.hidden=puntos.length===1;add.disabled=puntos.length>=10;estado.textContent=puntos.length+' '+(puntos.length===1?lado:plural);
   };
-  const recordar=()=>{const previo=puntos[activo],nuevo=leer();if(pendientesNuevos.has(previo))pendientesNuevos.add(nuevo);puntos[activo]=nuevo;};
+  const recordar=()=>{const previo=puntos[activo],nuevo=leer();if(pendientesNuevos.has(previo))pendientesNuevos.add(nuevo);if(sinMarcar.has(previo))sinMarcar.add(nuevo);puntos[activo]=nuevo;};
   sel.onchange=()=>{
    const siguiente=sel.value;recordar();
    if(siguiente.startsWith('guardado-')){
@@ -1053,12 +1053,12 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
    }
    activo=Number(siguiente);escribir();opciones();
   };
-  add.onclick=()=>{recordar();if(!puntos[activo].direccion.trim()){opciones();estado.textContent='Escribe primero la dirección de este punto.';campos[0].focus();return;}if(puntos.length>=10)return;const borrador=desde();pendientesNuevos.add(borrador);puntos.push(borrador);activo=puntos.length-1;escribir();opciones();campos[0].focus();};
+  add.onclick=()=>{recordar();if(!puntos[activo].direccion.trim()){opciones();estado.textContent='Escribe primero la dirección de este punto.';campos[0].focus();return;}if(puntos.length>=10)return;const borrador=desde();pendientesNuevos.add(borrador);if(lado==='destino')sinMarcar.add(borrador);puntos.push(borrador);activo=puntos.length-1;escribir();opciones();campos[0].focus();};
   remove.onclick=()=>{recordar();if(puntos.length<2)return;if(puntos[activo].direccion.trim()&&!confirm('¿Quitar este '+lado+' de la carrera?'))return;puntos.splice(activo,1);activo=Math.min(activo,puntos.length-1);escribir();opciones();};
   const guardarPunto=document.createElement('button');guardarPunto.type='button';guardarPunto.className='secondary mv-edit-save-point';guardarPunto.textContent='Guardar dirección';
   const filaGps=form.querySelector('[data-mv-edit-map="'+lado+'"]')?.closest('.mv-edit-gps-pair');
   (filaGps||campos[2].closest('label')).after(guardarPunto);
-  guardarPunto.onclick=()=>{recordar();const p=puntos[activo];opciones();if(!p.direccion.trim()){estado.textContent='Escribe la dirección.';campos[0].focus();return;}if(p.gps.trim()&&!enlaceGpsOrigenValido(p.gps.trim())){estado.textContent='Verifica el enlace GPS.';campos[2].focus();return;}if(p.gps.trim()&&!p.referencia.trim()){estado.textContent='Escribe la referencia de este punto.';campos[1].focus();return;}estado.textContent='Dirección incluida. Pulsa Guardar cambios para registrarla.';};
+  guardarPunto.onclick=()=>{recordar();const p=puntos[activo];opciones();if(!p.direccion.trim()){estado.textContent='Escribe la dirección.';campos[0].focus();return;}if(p.gps.trim()&&!enlaceGpsOrigenValido(p.gps.trim())){estado.textContent='Verifica el enlace GPS.';campos[2].focus();return;}if(p.gps.trim()&&!p.referencia.trim()){estado.textContent='Escribe la referencia de este punto.';campos[1].focus();return;}sinMarcar.delete(puntos[activo]);opciones();campos[0].dispatchEvent(new Event('input'));estado.textContent='Dirección incluida. Pulsa Guardar cambios para registrarla.';};
   for(const campo of campos)campo.addEventListener('input',()=>{const op=sel.options[activo];if(op)op.textContent=etiqueta(leer(),activo);});
   escribir();opciones();
 
@@ -1072,18 +1072,30 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
    const rotular=()=>{boton.textContent=etiqueta(leer(),activo);boton.setAttribute('aria-label','Destinos en orden: '+etiqueta(leer(),activo));};
    const abrir=()=>{
     recordar();
-    const {actuales,otras,resultado}=planificarDestinosEdicion(puntos,catalogoDestinos.map(desde));
-    const seleccion=new Map(actuales.map(o=>[o.id,o]));
+    const {actuales,otras,resultado}=planificarDestinosEdicion(puntos,catalogoDestinos.map(desde),p=>sinMarcar.has(p));
+    const seleccion=new Map(actuales.filter(o=>!sinMarcar.has(o.p)).map(o=>[o.id,o])),casillas=new Map();
     const listado=crear('div');listado.className='mv-dest-select-scroll';
     const aviso=crear('p');aviso.setAttribute('role','status');
     const aplicar=crear('button','Aplicar selección');aplicar.type='button';
     const salir=crear('button','Cerrar');salir.type='button';salir.className='secondary';
     const acciones=crear('div');acciones.className='mv-dest-select-actions';acciones.append(aplicar,salir);
+    const accionesTodas=crear('div');accionesTodas.className='mv-dest-select-actions mv-dest-select-bulk';
+    const marcarTodo=crear('button','Marcar todos'),desmarcarTodo=crear('button','Desmarcar todos');
+    marcarTodo.type=desmarcarTodo.type='button';marcarTodo.className=desmarcarTodo.className='secondary';
+    const marcarVisual=()=>{for(const [id,control] of casillas)control.checked=seleccion.has(id);aviso.textContent=seleccion.size+' destinos seleccionados.';};
+    marcarTodo.onclick=()=>{
+     const todos=[...actuales,...otras],propuesta=new Map(todos.map(o=>[o.id,o]));
+     try{resultado(propuesta);}catch(e){aviso.textContent=e.message+' Selecciona los puntos que necesitas.';return;}
+     for(const o of todos)if(!seleccion.has(o.id))seleccion.set(o.id,o);
+     marcarVisual();
+    };
+    desmarcarTodo.onclick=()=>{seleccion.clear();marcarVisual();};
+    accionesTodas.append(marcarTodo,desmarcarTodo);
     const actualizar=(punto=null)=>{
      try{
       const r=resultado(seleccion),anterior=punto||puntos[activo];
       if(r.quitadas&&!confirm('¿Quitar '+r.quitadas+' destino(s) de esta carrera?'))return;
-      puntos.splice(0,puntos.length,...r.siguiente);
+      puntos.splice(0,puntos.length,...r.siguiente);for(const o of seleccion.values())sinMarcar.delete(o.p);
       const posicion=puntos.indexOf(anterior);activo=posicion>=0?posicion:puntos.length-1;
       escribir();opciones();rotular();cerrar();
       estado.textContent='Destinos incluidos. Pulsa Guardar cambios para registrarlos.';
@@ -1095,7 +1107,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
      listado.append(crear('strong',titulo));
      for(const o of items){
       const fila=crear('div');fila.className='mv-dest-select-row';
-      const label=crear('label'),check=crear('input');check.type='checkbox';check.checked=seleccion.has(o.id);
+      const label=crear('label'),check=crear('input');check.type='checkbox';check.checked=seleccion.has(o.id);casillas.set(o.id,check);
       label.append(check,crear('span',(o.i===undefined?'':(o.i+1)+'. ')+o.p.direccion));fila.append(label);
       check.onchange=()=>{if(check.checked)seleccion.set(o.id,o);else seleccion.delete(o.id);aviso.textContent=seleccion.size+' destinos seleccionados.';};
       if(o.i!==undefined){const activar=crear('button','Editar');activar.type='button';activar.className='secondary';activar.setAttribute('aria-label','Editar destino '+(o.i+1));activar.onclick=()=>{if(!seleccion.has(o.id)){aviso.textContent='Marca este destino antes de editarlo.';return;}actualizar(o.p);};fila.append(activar);}
@@ -1106,7 +1118,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
     desplegar('Destinos guardados del pasajero',otras);
     if(!actuales.length&&!otras.length)listado.append(crear('p','No hay destinos para elegir. Usa «Agregar destino».'));
     aplicar.onclick=()=>actualizar();salir.onclick=()=>{cerrar();boton.focus();};
-    panel.replaceChildren(listado,aviso,acciones);panel.hidden=false;boton.setAttribute('aria-expanded','true');
+    panel.replaceChildren(accionesTodas,listado,aviso,acciones);panel.hidden=false;boton.setAttribute('aria-expanded','true');
    };
    boton.onclick=()=>panel.hidden?abrir():cerrar();
    panel.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cerrar();boton.focus();}};
@@ -1115,7 +1127,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
    rotular();
   }
 
-  grupos[lado]={historial,puntos,recordar,pendientesNuevos,selectorPendiente,enfocar(i,campo){activo=i;escribir();opciones();campos[campo].focus();}};
+  grupos[lado]={historial,puntos,recordar,pendientesNuevos,sinMarcar,selectorPendiente,enfocar(i,campo){activo=i;escribir();opciones();campos[campo].focus();}};
  }
  return precio=>{
   const ruta={}, inicialmente={};
@@ -1125,6 +1137,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
    const esVacioNuevo=p=>g.pendientesNuevos.has(p)&&[p.direccion,p.referencia,p.gps].every(v=>!v.trim());
    ruta[lado]=g.puntos.flatMap((p,i)=>{
     if(esVacioNuevo(p))return [];
+    if(g.sinMarcar.has(p)){g.enfocar(i,0);throw Error('Marca el destino '+(i+1)+' en la lista o pulsa Guardar dirección para incluirlo.');}
     if(g.historial.some(h=>json(h)===json(p))&&p.direccion.trim())return p;
     const q={direccion:p.direccion.trim(),referencia:p.referencia.trim(),gps:p.gps.trim()};
     if(!q.direccion||q.direccion.length>150){g.enfocar(i,0);throw Error('Completa la dirección de '+lado+' '+(i+1)+'.');}
