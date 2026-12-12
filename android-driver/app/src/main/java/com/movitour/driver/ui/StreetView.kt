@@ -37,6 +37,15 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
             Text("Vehículo: " + vehicle.placa + " · Cambiar")
         }
     }
+    if (fix == null) {
+        Surface(Modifier.fillMaxWidth().height(150.dp), shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceVariant) {
+            Box(Modifier.padding(18.dp),contentAlignment = Alignment.Center) {
+                Text("El mapa se centrará al obtener tu ubicación precisa.")
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxWidth().height(360.dp)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -45,9 +54,10 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
                 MapView(ctx).apply {
                     setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
-                    controller.setZoom(13.0)
-                    controller.setCenter(GeoPoint(-2.17, -79.91))
+                    controller.setZoom(18.0)
+                    controller.setCenter(GeoPoint(fix.latitude, fix.longitude))
                     setOnTouchListener { v, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_MOVE) (v.tag as? StreetState)?.camera?.pauseFollow()
                         v.parent?.requestDisallowInterceptTouchEvent(event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL)
                         false
                     }
@@ -59,8 +69,7 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
             },
             update = { map ->
                 val state = map.tag as StreetState
-                if (fix == null) map.overlays.remove(state.marker)
-                else {
+                run {
                     if (state.last != vehicle) {
                         state.marker.icon = carMarker(map.resources, vehicle.color, vehicle.placa.orEmpty())
                         state.last = vehicle
@@ -77,12 +86,12 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
             },
             onRelease = { it.onPause(); it.onDetach() }
         )
-        FilledTonalButton(onClick = { holder?.camera?.recenter() },enabled = fix != null,
+        FilledTonalButton(onClick = { holder?.camera?.recenter() },
             modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)) { Text("Ubicación") }
         Surface(Modifier.align(Alignment.BottomStart)) {
             Text("© OpenStreetMap contributors", style = MaterialTheme.typography.labelSmall)
         }
     }
-    Text(if (fix == null) "Vista de Guayaquil · Sin posición GPS" else "Ubicación GPS · " + (vehicle.placa ?: "Sin placa"),
+    Text("Ubicación GPS · " + (vehicle.placa ?: "Sin placa") + " · ±" + fix.accuracy.toInt() + " m",
         style = MaterialTheme.typography.bodySmall)
 }

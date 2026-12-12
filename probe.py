@@ -15,7 +15,7 @@ def find(label,tap=False):
      adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
     print('OK',label,flush=True)
     return
-  if label.startswith('Ubicación GPS'): adb('emu','geo','fix','-79.885','-2.178')
+
  shot('error')
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
 app='com.movitour.driver'
@@ -30,10 +30,24 @@ shot('inicio')
 adb('shell','am','force-stop',app)
 adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
 time.sleep(6)
-adb('emu','geo','fix','-79.886','-2.179')
+def verify_point(lat,lon,name):
+ for i in range(8):
+  if i%2==0:adb('emu','geo','fix',str(lon),str(lat))
+  time.sleep(2)
+  lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
+  lines=[x for x in lines if 'coords ' in x]
+  if not lines:continue
+  x,y,a,b,z=map(float,lines[-1].split('coords ')[1].split())
+  print('Simulated GPS',x,y,a,b,z,flush=True)
+  if abs(x-lat)<0.0001 and abs(y-lon)<0.0001 and abs(a-lat)<0.00001 and abs(b-lon)<0.00001 and z>=17.9:
+   time.sleep(4)
+   shot(name)
+   return
+ shot('error')
+ raise ValueError('Map center or marker did not match GPS')
+verify_point(-2.179,-79.886,'mapa')
+verify_point(-2.186,-79.891,'movimiento')
 find('Ubicación GPS')
-time.sleep(6)
-shot('mapa')
 find('Menú',True)
 find('Mis carreras')
 shot('menu')
@@ -43,7 +57,7 @@ find('← Volver',True)
 find('Carreras en línea')
 find('Programadas',True)
 adb('shell','input','keyevent','KEYCODE_BACK')
+adb('logcat','-c')
+verify_point(-2.186,-79.891,'regreso')
 find('Ubicación GPS')
-time.sleep(4)
-shot('regreso')
 assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')

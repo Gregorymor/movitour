@@ -329,7 +329,16 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>) {
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     DisposableEffect(active, foreground, manager) {
-        val listener = android.location.LocationListener { location -> fix = location; message = "GPS conectado" }
+        val listener = android.location.LocationListener { location ->
+            val age = android.os.SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
+            val previous = fix
+            if (age in 0L..15000000000L && location.hasAccuracy() && location.accuracy <= 75f &&
+                (previous == null || (location.elapsedRealtimeNanos >= previous.elapsedRealtimeNanos &&
+                  (location.accuracy <= previous.accuracy * 2 || location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos > 12000000000L)))) {
+                fix = location
+                message = "GPS conectado"
+            } else if (previous == null) message = "Activa la ubicación precisa y espera una señal GPS más exacta."
+        }
         fix = null
         if (active && foreground && permitted()) {
             message = "Buscando señal GPS…"
@@ -340,7 +349,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>) {
                     if (manager.isProviderEnabled(provider)) {
                         manager.requestLocationUpdates(provider, 4000L, 0f, listener, android.os.Looper.getMainLooper())
                         val recent = manager.getLastKnownLocation(provider)
-                        if (recent != null && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0L..60000000000L &&
+                        if (recent != null && recent.hasAccuracy() && recent.accuracy <= 50f && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0L..15000000000L &&
                             (fix == null || recent.accuracy < (fix?.accuracy ?: Float.MAX_VALUE))) {
                             fix = recent
                             message = "Posición reciente · Actualizando GPS"
@@ -352,6 +361,15 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>) {
             if (!started) message = "Activa la ubicación del teléfono y verifica los permisos."
         }
         onDispose { manager.removeUpdates(listener) }
+    }
+    LaunchedEffect(fix, active) {
+        if (active && fix != null) {
+            kotlinx.coroutines.delay(30000)
+            if (active && fix != null && android.os.SystemClock.elapsedRealtimeNanos() - fix!!.elapsedRealtimeNanos >= 30000000000L) {
+                fix = null
+                message = "Se perdió la señal GPS. Esperando tu ubicación actual…"
+            }
+        }
     }
     DriverStreetMap(fix,vehicles)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -50,7 +50,22 @@ class MapProbe : Instrumentation() {
                 }
             }
         }
-        Thread.sleep(150000)
+        fun locate(view: android.view.View): org.osmdroid.views.MapView? {
+            if (view is org.osmdroid.views.MapView) return view
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) {
+                locate(view.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        repeat(180) {
+            Thread.sleep(1000)
+            runOnMainSync {
+                val map = locate(activity.window.decorView) ?: return@runOnMainSync
+                val pin = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>().firstOrNull() ?: return@runOnMainSync
+                val center = map.mapCenter
+                android.util.Log.i("MapProbe", "coords ${center.latitude} ${center.longitude} ${pin.position.latitude} ${pin.position.longitude} ${map.zoomLevelDouble}")
+            }
+        }
         finish(0, Bundle())
     }
 }
