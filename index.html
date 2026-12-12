@@ -1041,7 +1041,8 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
  for(const lado of lados){
   const campos=[form.elements[lado],form.elements['referencia_'+lado],form.elements['gps_'+lado]];
   const historial=Array.isArray(carrera.ruta_paradas?.[lado])&&carrera.ruta_paradas[lado].length?carrera.ruta_paradas[lado].map(desde):[desde({direccion:carrera[lado],referencia:carrera['referencia_'+lado],gps:carrera['gps_'+lado]})];
-  const puntos=historial.map(desde);
+  const puntos=historial.map(desde),pendientesNuevos=new WeakSet();
+  campos[0].required=false;
   const plural=lado==='origen'?'orígenes':'destinos';
   const cab=document.createElement('div');cab.className='mv-edit-stops';cab.setAttribute('role','group');cab.setAttribute('aria-label','Paradas de '+lado);
   const titulo=document.createElement('strong');titulo.textContent=lado==='origen'?'Orígenes en orden':'Destinos en orden';
@@ -1055,9 +1056,9 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
   const leer=()=>desde({direccion:campos[0].value,referencia:campos[1].value,gps:campos[2].value});
   const escribir=()=>{const p=puntos[activo];[p.direccion,p.referencia,p.gps].forEach((v,i)=>{campos[i].value=v;});};
   const opciones=()=>{sel.replaceChildren(...puntos.map((p,i)=>new Option((i+1)+'. '+(p.direccion.trim()||'Dirección por completar'),String(i))));sel.value=String(activo);remove.hidden=puntos.length===1;add.disabled=puntos.length>=10;estado.textContent=puntos.length+' '+(puntos.length===1?lado:plural);};
-  const recordar=()=>{puntos[activo]=leer();};
+  const recordar=()=>{const previo=puntos[activo],nuevo=leer();if(pendientesNuevos.has(previo))pendientesNuevos.add(nuevo);puntos[activo]=nuevo;};
   sel.onchange=()=>{const siguiente=Number(sel.value);recordar();activo=siguiente;escribir();opciones();};
-  add.onclick=()=>{recordar();if(!puntos[activo].direccion.trim()){opciones();estado.textContent='Escribe primero la dirección de este punto.';campos[0].focus();return;}if(puntos.length>=10)return;puntos.push(desde());activo=puntos.length-1;escribir();opciones();campos[0].focus();};
+  add.onclick=()=>{recordar();if(!puntos[activo].direccion.trim()){opciones();estado.textContent='Escribe primero la dirección de este punto.';campos[0].focus();return;}if(puntos.length>=10)return;const borrador=desde();pendientesNuevos.add(borrador);puntos.push(borrador);activo=puntos.length-1;escribir();opciones();campos[0].focus();};
   remove.onclick=()=>{recordar();if(puntos.length<2)return;if(puntos[activo].direccion.trim()&&!confirm('¿Quitar este '+lado+' de la carrera?'))return;puntos.splice(activo,1);activo=Math.min(activo,puntos.length-1);escribir();opciones();};
   const guardarPunto=document.createElement('button');guardarPunto.type='button';guardarPunto.className='secondary mv-edit-save-point';guardarPunto.textContent='Guardar dirección';
   const filaGps=form.querySelector('[data-mv-edit-map="'+lado+'"]')?.closest('.mv-edit-gps-pair');
@@ -1070,14 +1071,16 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
   }
   campos[0].addEventListener('input',()=>{const op=sel.options[activo];if(op)op.textContent=(activo+1)+'. '+(campos[0].value.trim()||'Dirección por completar');});
   escribir();opciones();
-  grupos[lado]={historial,puntos,recordar,enfocar(i,campo){activo=i;escribir();opciones();campos[campo].focus();}};
+  grupos[lado]={historial,puntos,recordar,pendientesNuevos,enfocar(i,campo){activo=i;escribir();opciones();campos[campo].focus();}};
  }
  return precio=>{
   const ruta={}, inicialmente={};
   for(const lado of lados){
    const g=grupos[lado];g.recordar();
    inicialmente[lado]=g.historial;
-   ruta[lado]=g.puntos.map((p,i)=>{
+   const esVacioNuevo=p=>g.pendientesNuevos.has(p)&&[p.direccion,p.referencia,p.gps].every(v=>!v.trim());
+   ruta[lado]=g.puntos.flatMap((p,i)=>{
+    if(esVacioNuevo(p))return [];
     if(g.historial.some(h=>json(h)===json(p))&&p.direccion.trim())return p;
     const q={direccion:p.direccion.trim(),referencia:p.referencia.trim(),gps:p.gps.trim()};
     if(!q.direccion||q.direccion.length>150){g.enfocar(i,0);throw Error('Completa la dirección de '+lado+' '+(i+1)+'.');}
@@ -1086,6 +1089,7 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
     if(q.gps&&!q.referencia){g.enfocar(i,1);throw Error('Escribe la referencia de '+lado+' '+(i+1)+'.');}
     return q;
    });
+   if(!ruta[lado].length){g.enfocar(0,0);throw Error('Completa al menos un '+lado+'.');}
   }
   if(json(ruta)===json(inicialmente))return null;
   const multiple=ruta.origen.length>1||ruta.destino.length>1;
@@ -1374,7 +1378,7 @@ const recordLine=x=>{
  };
  btnGuardarMotivo.onclick=guardarNuevoMotivo;
  nuevoMotivo.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!btnGuardarMotivo.disabled)guardarNuevoMotivo();}});
- estado.onchange=()=>{const cerrando=estado.value==='finalizada',anulando=estado.value==='cancelada';confirmBox.hidden=!cerrando;confirma.required=cerrando;confirma.checked=false;alertaAnular.hidden=!anulando;motivos.required=anulando;aceptaAnular.required=anulando;aceptaAnular.checked=false;if(anulando)cargarRazones();f.querySelector('[data-avisos]').hidden=anulando;f.querySelector('[data-editar-detalle]').hidden=rapido||anulando;for(const name of ['origen','destino'])f.elements[name].required=!rapido&&!anulando;const boton=f.querySelector('[type=submit]');boton.textContent=anulando?'Anular carrera':'Guardar cambios';boton.classList.toggle('dispatch-anular-submit',anulando);};const contactoEdit=f.elements.pasajero_edicion||f.elements.pasajero_visual;const refrescarEdit=montarContacto(contactoEdit.closest('label'),()=>f.elements.pasajero_edicion?f.elements.pasajero_edicion.value:x.empleado_id);contactoEdit.addEventListener('change',refrescarEdit);if(table==='despacho'&&!rapido){decorarEditorCarrera(dlg);agruparMapaEnEdicion(dlg);agruparTarifaYEspera(dlg);compactarAvisosEdicion(dlg);}const a=f.elements.asignacion;const unidadActual=vehicleRows.find(v=>String(v.id)===String(x.vehiculo_id));const conductorActual=drv.find(d=>String(d.id)===String(x.conductor_id));a.add(new Option(x.vehiculo_id?((unidadActual?'Móvil '+unidadActual.numero_unidad:'Unidad asignada (no disponible en catálogo)')+' · '+(conductorActual?.label||'Conductor no disponible')):'Asignar unidad',''));for(const v of vehicleRows){const d=drv.find(d=>!d.disabled&&String(v.conductor_id)===String(d.id));if(d)a.add(new Option('Móvil '+(v.numero_unidad||'')+' · '+d.label+' · '+(v.placa||''),JSON.stringify([d.id,v.id])));}f.elements.origen.value=x.origen||'';f.elements.referencia_origen.value=x.referencia_origen||'';f.elements.gps_origen.value=x.gps_origen||'';f.elements.destino.value=x.destino||'';f.elements.referencia_destino.value=x.referencia_destino||'';f.elements.gps_destino.value=x.gps_destino||'';f.elements.precio.value=x.valor_conductor==null?'':Number(x.valor_conductor).toFixed(2);f.elements.precio.addEventListener('blur',()=>{const p=f.elements.precio;if(p.value!==''&&Number.isFinite(p.valueAsNumber)&&!p.validity.stepMismatch)p.value=p.valueAsNumber.toFixed(2);});f.elements.espera.value=x.espera_minutos??'';f.elements.notas.value=x.comentarios??'';
+ estado.onchange=()=>{const cerrando=estado.value==='finalizada',anulando=estado.value==='cancelada';confirmBox.hidden=!cerrando;confirma.required=cerrando;confirma.checked=false;alertaAnular.hidden=!anulando;motivos.required=anulando;aceptaAnular.required=anulando;aceptaAnular.checked=false;if(anulando)cargarRazones();f.querySelector('[data-avisos]').hidden=anulando;f.querySelector('[data-editar-detalle]').hidden=rapido||anulando;for(const name of ['origen','destino'])f.elements[name].required=!rapido&&!anulando&&table!=='despacho';const boton=f.querySelector('[type=submit]');boton.textContent=anulando?'Anular carrera':'Guardar cambios';boton.classList.toggle('dispatch-anular-submit',anulando);};const contactoEdit=f.elements.pasajero_edicion||f.elements.pasajero_visual;const refrescarEdit=montarContacto(contactoEdit.closest('label'),()=>f.elements.pasajero_edicion?f.elements.pasajero_edicion.value:x.empleado_id);contactoEdit.addEventListener('change',refrescarEdit);if(table==='despacho'&&!rapido){decorarEditorCarrera(dlg);agruparMapaEnEdicion(dlg);agruparTarifaYEspera(dlg);compactarAvisosEdicion(dlg);}const a=f.elements.asignacion;const unidadActual=vehicleRows.find(v=>String(v.id)===String(x.vehiculo_id));const conductorActual=drv.find(d=>String(d.id)===String(x.conductor_id));a.add(new Option(x.vehiculo_id?((unidadActual?'Móvil '+unidadActual.numero_unidad:'Unidad asignada (no disponible en catálogo)')+' · '+(conductorActual?.label||'Conductor no disponible')):'Asignar unidad',''));for(const v of vehicleRows){const d=drv.find(d=>!d.disabled&&String(v.conductor_id)===String(d.id));if(d)a.add(new Option('Móvil '+(v.numero_unidad||'')+' · '+d.label+' · '+(v.placa||''),JSON.stringify([d.id,v.id])));}f.elements.origen.value=x.origen||'';f.elements.referencia_origen.value=x.referencia_origen||'';f.elements.gps_origen.value=x.gps_origen||'';f.elements.destino.value=x.destino||'';f.elements.referencia_destino.value=x.referencia_destino||'';f.elements.gps_destino.value=x.gps_destino||'';f.elements.precio.value=x.valor_conductor==null?'':Number(x.valor_conductor).toFixed(2);f.elements.precio.addEventListener('blur',()=>{const p=f.elements.precio;if(p.value!==''&&Number.isFinite(p.valueAsNumber)&&!p.validity.stepMismatch)p.value=p.valueAsNumber.toFixed(2);});f.elements.espera.value=x.espera_minutos??'';f.elements.notas.value=x.comentarios??'';
  const revisionRutaInicial=x.ruta_revision??null;const precioInicialEdicion=f.elements.precio.value;const precioBaseEdicion=x.valor_conductor;
  const pasajeroParadas=passengers.find(p=>String(p.id)===String(x.empleado_id));
  const historialParadas=pasajeroParadas&&String(pasajeroParadas.empresa_id)===String(x.empresa_id)?savedDestinations.filter(p=>String(p.empleado_id)===String(x.empleado_id)):[];
