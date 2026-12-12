@@ -18,7 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.movitour.driver.data.DispatchRideRepository
-import com.movitour.driver.ui.DispatchInbox
+import com.movitour.driver.ui.*
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
@@ -35,7 +35,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-private data class DriverAccess(@SerialName("id") val driverId: String)
+private data class DriverAccess(@SerialName("id") val driverId: String, val vehiculos_asignados: List<Vehicle> = emptyList())
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,8 +54,12 @@ private fun DriverApp() {
     var error by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<Pair<DispatchRideRepository, String>?>(null) }
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
-    var finance by remember { mutableStateOf(false) }
-    var referrals by remember { mutableStateOf(false) }
+    var destination by remember { mutableStateOf(DriverDestination.Online) }
+    var fleet by remember { mutableStateOf(emptyList<Vehicle>()) }
+    val pageScroll = rememberScrollState()
+    LaunchedEffect(destination, session) { pageScroll.scrollTo(0) }
+    val goOnline = { destination = DriverDestination.Online }
+    androidx.activity.compose.BackHandler(session != null && destination != DriverDestination.Online, goOnline)
     var logoutAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -72,8 +76,7 @@ private fun DriverApp() {
                 session = null
                 accountClient = null
                 logoutAction = null
-                finance = false
-                referrals = false
+                goOnline()
                 error = "Tu sesión terminó. Inicia sesión nuevamente para consultar tus servicios."
             }
         }
@@ -83,33 +86,36 @@ private fun DriverApp() {
         if (session != null) {
             Surface(color = Color(0xFF112A49), contentColor = Color.White) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Mi cuenta", style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { confirmLogout = true }, enabled = !busy, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFFCF27))) { Text("Cerrar sesión") }
+                    DriverMenu(destination) {
+                        if (it == DriverDestination.Logout) confirmLogout = true else destination = it
+                    }
+                    Text("Movitour Conductores", style = MaterialTheme.typography.titleMedium)
+
                 }
             }
         }
     }) { padding ->
         Column(
-            Modifier.padding(padding).fillMaxWidth().padding(20.dp).verticalScroll(rememberScrollState()),
+            Modifier.padding(padding).fillMaxWidth().padding(if (session == null) 20.dp else 10.dp).verticalScroll(pageScroll),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val current = session
             if (current != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val navColors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF112A49), selectedLabelColor = Color.White)
-                    FilterChip(!finance && !referrals, { finance = false; referrals = false }, { Text("Carreras", style = MaterialTheme.typography.labelMedium) }, modifier = Modifier.weight(1f), colors = navColors)
-                    FilterChip(finance && !referrals, { finance = true; referrals = false }, { Text("Mi cuenta", style = MaterialTheme.typography.labelMedium) }, modifier = Modifier.weight(1f), colors = navColors)
-                    FilterChip(referrals, { referrals = true; finance = false }, { Text("Mis referidos", style = MaterialTheme.typography.labelMedium) }, modifier = Modifier.weight(1.2f), colors = navColors)
-                }
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Reconectando con Movitour. No es necesario cerrar sesión.", color = Color(0xFF52677E))
                 }
-                if (referrals) DriverReferralsPanel()
-                else if (!finance) DispatchInbox(current.first, current.second)
-                else accountClient?.let { FinanceScreen(it) }
+                when (destination) {
+                    DriverDestination.Referrals -> DriverReferralsPanel()
+                    DriverDestination.Account -> accountClient?.let { FinanceScreen(it) }
+                    else -> key(destination) {
+                        DispatchInbox(current.first, current.second,
+                            onReturnToOnline = if (destination == DriverDestination.Online) null else goOnline,
+                            page = destination, vehicles = fleet)
+                    }
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, containerColor = Color.White, titleContentColor = Color(0xFF112A49), textContentColor = Color(0xFF48566A), icon = { Surface(shape = androidx.compose.foundation.shape.CircleShape, color = Color(0xFFFFF1C0)) { Text("↪", modifier = Modifier.padding(14.dp), color = Color(0xFF112A49), style = MaterialTheme.typography.headlineMedium) } }, title = { Text("¿Cerrar sesión?", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, text = { Text("Estás a punto de salir de tu cuenta de conductor. Podrás volver a ingresar cuando lo necesites.") }, confirmButton = { Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF112A49), contentColor = Color.White), onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { logoutAction?.invoke(); session = null; accountClient = null; finance = false; referrals = false; logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { OutlinedButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
+                if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, containerColor = Color.White, titleContentColor = Color(0xFF112A49), textContentColor = Color(0xFF48566A), icon = { Surface(shape = androidx.compose.foundation.shape.CircleShape, color = Color(0xFFFFF1C0)) { Text("↪", modifier = Modifier.padding(14.dp), color = Color(0xFF112A49), style = MaterialTheme.typography.headlineMedium) } }, title = { Text("¿Cerrar sesión?", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, text = { Text("Estás a punto de salir de tu cuenta de conductor. Podrás volver a ingresar cuando lo necesites.") }, confirmButton = { Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF112A49), contentColor = Color.White), onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { logoutAction?.invoke(); session = null; accountClient = null; goOnline(); fleet = emptyList(); logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { OutlinedButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
             } else {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF112A49))) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -128,7 +134,7 @@ private fun DriverApp() {
                 OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Contraseña") }, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Ver") } })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val context = androidx.compose.ui.platform.LocalContext.current
-                TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://moviturs.com/conductores.html"))) }) { Text("¿Olvidaste tu contraseña?") }
+                TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://viper.moviturs.com/conductores"))) }) { Text("¿Olvidaste tu contraseña?") }
                 Button(modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFCF27), contentColor = Color(0xFF112A49), disabledContainerColor = Color(0xFFFFE8A0), disabledContentColor = Color(0xFF48566A)), enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty(), onClick = {
                     busy = true
                     error = null
@@ -165,8 +171,15 @@ private fun DriverApp() {
                                 secret = ""
                                 logoutAction = { client.auth.signOut() }
                                 accountClient = client
-                                finance = false
-                referrals = false
+                                fleet = access.vehiculos_asignados
+                                scope.launch {
+                                    try {
+                                        val vehicles = client.postgrest.rpc("movitour_mis_vehiculos_mapa").decodeList<Vehicle>()
+                                        if (accountClient === client) fleet = vehicles
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (_: Exception) { /* Conservar las placas del resumen. */ }
+                                }
+                                goOnline()
                                 session = DispatchRideRepository(client) to access.driverId
                             }
                         } catch (cancelled: CancellationException) {
@@ -325,15 +338,9 @@ private fun DriverReferralsPanel() {
             Text("Programa de referidos Movitour")
         }
     }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3DE), contentColor = navy)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Módulo en preparación", style = MaterialTheme.typography.titleMedium)
-            Text("El registro de referidos aún no está habilitado. No se enviarán invitaciones ni se guardarán datos hasta activar el programa.")
-        }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Text("Ingresa con tu cuenta en el portal de Viper para registrar y consultar referidos.")
+    Button(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://viper.moviturs.com/referidos"))) }) {
+        Text("Abrir mis referidos")
     }
-    Text("Referir pasajero", style = MaterialTheme.typography.titleMedium, color = navy)
-    Text("Referir conductor", style = MaterialTheme.typography.titleMedium, color = navy)
-    HorizontalDivider()
-    Text("Mi código e historial", style = MaterialTheme.typography.titleMedium, color = navy)
-    Text("Disponibles cuando se habilite el servicio.", color = navy)
 }

@@ -21,12 +21,15 @@ import kotlinx.coroutines.launch
 fun DispatchInbox(
     repository: DispatchRideRepository,
     authenticatedDriverId: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReturnToOnline: (() -> Unit)? = null,
+    page: DriverDestination = DriverDestination.Online,
+    vehicles: List<Vehicle> = emptyList()
 ) {
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
     var historyError by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(true) }
+    var showHistory by remember { mutableStateOf(page == DriverDestination.History) }
     var period by remember { mutableStateOf("Hoy") }
     var today by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil"))) }
     LaunchedEffect(Unit) { while (true) { today = java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil")); kotlinx.coroutines.delay(30000) } }
@@ -95,6 +98,12 @@ fun DispatchInbox(
     var now by remember { mutableStateOf(java.time.Instant.now()) }
     LaunchedEffect(Unit) { while (true) { now = java.time.Instant.now(); kotlinx.coroutines.delay(1000) } }
     var showScheduled by remember { mutableStateOf(false) }
+    val returnToRides: () -> Unit = {
+        showScheduled = false
+        onReturnToOnline?.invoke()
+    }
+    val canReturn = showScheduled || onReturnToOnline != null
+    androidx.activity.compose.BackHandler(enabled = canReturn, onBack = returnToRides)
     val scheduledRides = rides.filter { isScheduledRide(it, now) }.sortedBy { it.requestedTime }
     val activeRides = rides.filter { (it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED) && !isScheduledRide(it, now) }
     val visibleRides = if (showScheduled) scheduledRides else activeRides
@@ -107,6 +116,17 @@ fun DispatchInbox(
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (canReturn) {
+            Button(
+                onClick = returnToRides,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = yellow)
+            ) {
+                Text(if (onReturnToOnline != null) "← Volver a Carreras en línea" else "← Volver a carreras activas")
+            }
+        }
+        if (page != DriverDestination.History) {
+        if (page == DriverDestination.Home) {
         Card(colors = CardDefaults.cardColors(containerColor = navy), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MovitourLogo()
@@ -121,36 +141,20 @@ fun DispatchInbox(
                 Button(onClick = { refresh++; historyRefresh++ }, enabled = !loading && acceptingRideId == null, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = yellow, contentColor = navy)) { Text("Actualizar servicios", maxLines = 1) }
             }
         }
-        // Do not infer permission to share from the scheduled-rides display window.
-        val gpsEligibleRides = if (error == null) rides.filter { ride ->
-            ride.status == RideStatus.BOARDED ||
-                (ride.status == RideStatus.ACCEPTED &&
-                    runCatching {
-                        !java.time.OffsetDateTime.parse(ride.requestedTime).toInstant().isAfter(now)
-                    }.getOrDefault(false))
-        } else emptyList()
-        val gpsRide = gpsEligibleRides.singleOrNull()
-        key(gpsRide?.id) {
-            IntegratedDriverGps()
         }
-        Text(
-            when {
-                error != null -> "Seguimiento de despacho no disponible: no se pudo verificar el servicio."
-                gpsEligibleRides.size > 1 -> "Seguimiento de despacho no disponible: hay varios servicios activos."
-                gpsRide != null -> "Servicio elegible para seguimiento: ${gpsRide.number}. Envío a despacho aún no habilitado."
-                else -> "Sin servicio elegible para seguimiento. Las carreras programadas no activan el envío por anticipado."
-            },
-            style = MaterialTheme.typography.bodySmall
-        )
-        if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
-        acceptanceMessage?.let { Text(it) }
-        acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White)
-            FilterChip(selected = !showScheduled, onClick = { showScheduled = false }, label = { Text("Activas (" + activeRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
+            FilterChip(selected = !showScheduled, onClick = { showScheduled = false }, label = { Text(if (page == DriverDestination.Online) "Carreras en línea" else "Activas (" + activeRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
             FilterChip(selected = showScheduled, onClick = { showScheduled = true }, label = { Text("Programadas (" + scheduledRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
         }
+        if (!showScheduled && page == DriverDestination.Online) IntegratedDriverGps(vehicles)
+        if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        if (error != null) {
+            Text(error!!, color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = { refresh++ }) { Text("Reintentar consulta") }
+        }
+        acceptanceMessage?.let { Text(it) }
+        acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         visibleRides.forEach { ride ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(ride.number))) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -211,7 +215,8 @@ fun DispatchInbox(
             }
         }
         if (!loading && error == null && visibleRides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (showScheduled) "Sin carreras programadas" else "Sin servicios activos", style = MaterialTheme.typography.titleMedium); Text(if (showScheduled) "Los servicios futuros asignados aparecerán aquí." else "Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
-        Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar mis carreras" else "Mis carreras · Historial") }
+        }
+        if (page != DriverDestination.History) Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar mis carreras" else "Mis carreras · Historial") }
         if (showHistory) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (group in listOf(listOf("Hoy", "Esta semana"), listOf("Este mes", "Historial anterior"))) {
@@ -255,7 +260,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.1", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.2", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
     }
 }
 
@@ -301,7 +306,7 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
 }
 
 @Composable
-private fun IntegratedDriverGps() {
+internal fun IntegratedDriverGps(vehicles: List<Vehicle>) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
@@ -311,6 +316,10 @@ private fun IntegratedDriverGps() {
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
         active = permitted()
         if (!active) message = "Permiso no concedido"
+    }
+    LaunchedEffect(Unit) {
+        if (permitted()) active = true
+        else launcher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
     }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) }
@@ -338,25 +347,15 @@ private fun IntegratedDriverGps() {
         }
         onDispose { manager.removeUpdates(listener) }
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("GPS · Ubicación del conductor", style = MaterialTheme.typography.titleMedium)
+    DriverStreetMap(fix,vehicles)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (active && !foreground) "GPS en pausa" else message)
-            fix?.let { location ->
-                Text("Precisión aproximada: " + location.accuracy.toInt() + " m")
-                LiveDriverMap(location)
-                OutlinedButton(onClick = {
-                    val q = location.latitude.toString() + "," + location.longitude.toString()
-                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=" + android.net.Uri.encode(q)))) }
-                }) { Text("Ver mi ubicación en el mapa") }
-            }
             Button(onClick = {
                 if (active) { active = false; fix = null; message = "GPS desactivado" }
                 else if (permitted()) active = true
                 else launcher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
             }, modifier = Modifier.fillMaxWidth()) { Text(if (active) "Desactivar GPS" else "Activar GPS") }
-            Text("Ubicación local, únicamente con esta pantalla abierta. No se transmite a Movitour.", style = MaterialTheme.typography.bodySmall)
-        }
+            Text("Ubicación local, únicamente con esta pantalla abierta. El mapa consulta la zona visible en OpenStreetMap.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -382,32 +381,3 @@ private fun IntegratedRideNavigation(ride: AssignedRide) {
 
 
 /** Embedded map is opt-in; location is sent to the map provider only after consent. */
-@Composable
-private fun LiveDriverMap(location: android.location.Location) {
-    var show by remember { mutableStateOf(false) }
-    if (!show) {
-        OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) { Text("Mostrar mapa interno") }
-        Text("Al abrir el mapa se comparte el área aproximada con OpenStreetMap.", style = MaterialTheme.typography.bodySmall)
-        return
-    }
-    TextButton(onClick = { show = false }) { Text("Cerrar mapa interno") }
-    val lat = location.latitude
-    val lon = location.longitude
-    val delta = 0.008
-    val bbox = listOf(lon-delta, lat-delta, lon+delta, lat+delta).joinToString(",")
-    val url = "https://www.openstreetmap.org/export/embed.html?bbox=" + android.net.Uri.encode(bbox) + "&layer=mapnik&marker=" + android.net.Uri.encode("$lat,$lon")
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { context -> android.webkit.WebView(context).apply {
-            settings.javaScriptEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            webViewClient = object : android.webkit.WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean = request.url.scheme != "https" || request.url.host != "www.openstreetmap.org"
-            }
-        } },
-        modifier = Modifier.fillMaxWidth().height(300.dp),
-        update = { view -> if (view.tag != url) { view.tag = url; view.loadUrl(url) } },
-        onRelease = { view -> view.stopLoading(); view.destroy() }
-    )
-    Text("Mapa de OpenStreetMap · requiere internet", style = MaterialTheme.typography.bodySmall)
-}

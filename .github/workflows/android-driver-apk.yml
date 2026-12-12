@@ -1,7 +1,7 @@
 name: Movitour Android APK
 on:
   push:
-    branches: [android-apk-prueba, feature/android-mapa-integrado]
+    branches: [feature/android-movitour-02]
   workflow_dispatch:
 permissions:
   contents: read
