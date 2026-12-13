@@ -1,6 +1,10 @@
 package com.movitour.driver.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -115,7 +119,10 @@ fun DispatchInbox(
     }.sortedByDescending { it.date }
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val fixedGpsPage = page == DriverDestination.Online
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+    val mapHeight = if (maxHeight == Dp.Infinity) 220.dp else (maxHeight * 0.40f).coerceIn(88.dp, 280.dp)
+    Column(modifier = if (fixedGpsPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (canReturn) {
             Button(
                 onClick = returnToRides,
@@ -147,7 +154,13 @@ fun DispatchInbox(
             FilterChip(selected = !showScheduled, onClick = { showScheduled = false }, label = { Text(if (page == DriverDestination.Online) "Carreras en línea" else "Activas (" + activeRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
             FilterChip(selected = showScheduled, onClick = { showScheduled = true }, label = { Text("Programadas (" + scheduledRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
         }
-        if (!showScheduled && page == DriverDestination.Online) IntegratedDriverGps(vehicles)
+        if (!showScheduled && fixedGpsPage) IntegratedDriverGps(vehicles, mapHeight)
+        }
+        val ridesArea = if (fixedGpsPage) {
+            Modifier.weight(1f).clipToBounds().verticalScroll(rememberScrollState())
+        } else Modifier
+        Column(Modifier.fillMaxWidth().then(ridesArea), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (page != DriverDestination.History) {
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) {
             Text(error!!, color = MaterialTheme.colorScheme.error)
@@ -261,6 +274,8 @@ fun DispatchInbox(
             }
         }
         Text("Sesión iniciada · Alfa 0.3", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        }
+    }
     }
 }
 
@@ -306,7 +321,7 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
 }
 
 @Composable
-internal fun IntegratedDriverGps(vehicles: List<Vehicle>) {
+internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
@@ -371,7 +386,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>) {
             }
         }
     }
-    DriverStreetMap(fix,vehicles)
+    DriverStreetMap(fix, vehicles, mapHeight)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (active && !foreground) "GPS en pausa" else message)
             if (active && foreground && fix == null) {

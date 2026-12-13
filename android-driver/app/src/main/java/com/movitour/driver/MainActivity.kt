@@ -100,8 +100,10 @@ private fun DriverApp() {
             }
         }
     }) { padding ->
+        val fixedInbox = session != null && destination == DriverDestination.Online
+        val scrollModifier = if (fixedInbox) Modifier.fillMaxHeight() else Modifier.verticalScroll(pageScroll)
         Column(
-            Modifier.padding(padding).fillMaxWidth().padding(if (session == null) 20.dp else 10.dp).verticalScroll(pageScroll),
+            Modifier.padding(padding).fillMaxWidth().padding(if (session == null) 20.dp else 10.dp).then(scrollModifier),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val current = session
@@ -129,6 +131,7 @@ private fun DriverApp() {
                     DriverDestination.Account -> accountClient?.let { FinanceScreen(it) }
                     else -> key(destination) {
                         DispatchInbox(current.first, current.second,
+                            modifier = if (fixedInbox) Modifier.weight(1f) else Modifier,
                             onReturnToOnline = if (destination == DriverDestination.Online) null else goOnline,
                             page = destination, vehicles = fleet)
                     }

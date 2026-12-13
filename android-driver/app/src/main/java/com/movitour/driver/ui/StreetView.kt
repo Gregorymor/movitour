@@ -8,6 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.viewinterop.AndroidView
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
@@ -28,7 +31,7 @@ private class StreetState(val map: MapView) {
 }
 
 @Composable
-fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
+fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp) {
     var index by remember(vehicles) { mutableIntStateOf(0) }
     val vehicle = vehicles.getOrNull(index) ?: Vehicle()
     var holder by remember { mutableStateOf<StreetState?>(null) }
@@ -38,7 +41,7 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
         }
     }
     if (fix == null) {
-        Surface(Modifier.fillMaxWidth().height(150.dp), shape = MaterialTheme.shapes.medium,
+        Surface(Modifier.fillMaxWidth().height(mapHeight), shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surfaceVariant) {
             Box(Modifier.padding(18.dp),contentAlignment = Alignment.Center) {
                 Text("El mapa se centrará al obtener tu ubicación precisa.")
@@ -46,12 +49,14 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
         }
         return
     }
-    Box(Modifier.fillMaxWidth().height(360.dp)) {
+    Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.medium).clipToBounds()) {
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.matchParentSize().clipToBounds(),
             factory = { ctx ->
                 org.osmdroid.config.Configuration.getInstance().userAgentValue = "MovitourConductores/0.3 (https://viper.moviturs.com)"
                 MapView(ctx).apply {
+                    clipChildren = true
+                    clipToPadding = true
                     setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
                     controller.setZoom(18.0)

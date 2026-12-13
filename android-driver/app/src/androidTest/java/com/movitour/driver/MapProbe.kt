@@ -41,8 +41,9 @@ class MapProbe : Instrumentation() {
                             }
                         }
                         key(page) {
-                            Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
-                                DispatchInbox(repo,"simulado",page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
+                            val pageModifier = if (page == DriverDestination.Online) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
+                            Column(pageModifier.padding(10.dp)) {
+                                DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
                                     onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
                             }
                         }
@@ -63,6 +64,9 @@ class MapProbe : Instrumentation() {
                 val map = locate(activity.window.decorView) ?: return@runOnMainSync
                 val pin = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>().firstOrNull() ?: return@runOnMainSync
                 val center = map.mapCenter
+                val screen = IntArray(2)
+                map.getLocationOnScreen(screen)
+                android.util.Log.i("MapProbe", "mapBounds ${screen[1]} ${screen[1] + map.height}")
                 android.util.Log.i("MapProbe", "coords ${center.latitude} ${center.longitude} ${pin.position.latitude} ${pin.position.longitude} ${map.zoomLevelDouble}")
             }
         }

@@ -14,7 +14,7 @@ def find(label,tap=False):
      a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
      adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
     print('OK',label,flush=True)
-    return
+    return tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
 
  shot('error')
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
@@ -47,7 +47,20 @@ def verify_point(lat,lon,name):
  raise ValueError('Map center or marker did not match GPS')
 verify_point(-2.179,-79.886,'mapa')
 verify_point(-2.186,-79.891,'movimiento')
-find('Ubicación GPS')
+def fixed_bounds():
+ lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
+ top,bottom=map(int,[l for l in lines if 'mapBounds ' in l][-1].split('mapBounds ')[1].split())
+ tab=find('Carreras en línea')
+ caption=find('Ubicación GPS')
+ assert 0 < tab[3] <= top < bottom <= caption[1],(tab,top,bottom,caption)
+ return top,bottom
+map_bounds=fixed_bounds()
+button=find('Desactivar GPS')
+size=adb('shell','wm','size').decode()
+w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
+if button[3] + 25 < h-60:
+ adb('shell','input','swipe',str(w//2),str(h-60),str(button[3]+25),'450')
+ assert fixed_bounds()==map_bounds
 find('Menú',True)
 find('Mis carreras')
 shot('menu')
