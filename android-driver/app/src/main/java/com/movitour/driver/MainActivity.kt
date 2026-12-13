@@ -95,7 +95,7 @@ private fun DriverApp() {
                     DriverMenu(destination) {
                         if (it == DriverDestination.Logout) confirmLogout = true else destination = it
                     }
-                    Text("Movitour Conductores", style = MaterialTheme.typography.titleMedium)
+                    Text("Conductor", style = MaterialTheme.typography.titleMedium)
 
                 }
             }

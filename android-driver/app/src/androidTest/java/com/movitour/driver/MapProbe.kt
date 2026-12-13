@@ -38,7 +38,7 @@ class MapProbe : Instrumentation() {
                         Surface(color=Color(0xFF112A49)) {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 DriverMenu(page) { page=it }
-                                Text("Movitour Conductores",color=Color.White)
+                                Text("Conductor",color=Color.White)
                             }
                         }
                         key(page) {

@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.movitour.driver.data.DispatchRideRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -123,7 +124,7 @@ fun DispatchInbox(
     BoxWithConstraints(modifier.fillMaxWidth()) {
     val mapHeight = if (maxHeight == Dp.Infinity) 220.dp else (maxHeight * 0.40f).coerceIn(88.dp, 280.dp)
     Column(modifier = if (fixedGpsPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (canReturn) {
+        if (canReturn && !fixedGpsPage) {
             Button(
                 onClick = returnToRides,
                 modifier = Modifier.fillMaxWidth(),
@@ -149,7 +150,14 @@ fun DispatchInbox(
             }
         }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (fixedGpsPage) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                RideNavButton("En Línea", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
+                RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1f)) { showScheduled = true }
+                RideNavButton("Volver", enabled = canReturn, modifier = Modifier.weight(1f), onClick = returnToRides)
+            }
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White)
             FilterChip(selected = !showScheduled, onClick = { showScheduled = false }, label = { Text(if (page == DriverDestination.Online) "Carreras en línea" else "Activas (" + activeRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
             FilterChip(selected = showScheduled, onClick = { showScheduled = true }, label = { Text("Programadas (" + scheduledRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
@@ -273,9 +281,25 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.2", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.3", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
+    }
+}
+
+@Composable
+private fun RideNavButton(label: String, modifier: Modifier = Modifier, active: Boolean = false,
+    enabled: Boolean = true, onClick: () -> Unit) {
+    val navy = Color(0xFF112A49)
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
+        enabled = enabled, shape = MaterialTheme.shapes.medium,
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (active) navy else Color.Transparent,
+            contentColor = if (active) Color.White else navy
+        )
+    ) {
+        Text(label, fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 
