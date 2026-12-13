@@ -122,7 +122,8 @@ fun DispatchInbox(
     val yellow = Color(0xFFFFCF27)
     val fixedGpsPage = page == DriverDestination.Online
     BoxWithConstraints(modifier.fillMaxWidth()) {
-    val mapHeight = if (maxHeight == Dp.Infinity) 220.dp else (maxHeight * 0.40f).coerceIn(88.dp, 280.dp)
+    val mapHeight = if (maxHeight == Dp.Infinity) 316.dp else
+        minOf(maxHeight * 0.57f, 440.dp, (maxHeight - 220.dp).coerceAtLeast(88.dp)).coerceAtLeast(88.dp)
     Column(modifier = if (fixedGpsPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (canReturn && !fixedGpsPage) {
             Button(
@@ -283,7 +284,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.5", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.6", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }

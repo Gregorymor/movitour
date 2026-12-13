@@ -68,6 +68,8 @@ print('OK En Línea no muestra Volver',flush=True)
 print('OK controles de mapa compactos, sin rótulo Ubicación',flush=True)
 size=adb('shell','wm','size').decode()
 w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
+assert map_bounds[1]-map_bounds[0]>=h*0.40,(map_bounds,h)
+print('OK mapa ampliado conserva su marco',flush=True)
 if caption[3] + 25 < h-60:
  adb('shell','input','swipe',str(w//2),str(h-60),str(caption[3]+25),'450')
  assert fixed_bounds()==map_bounds

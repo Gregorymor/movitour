@@ -28,7 +28,7 @@ fun vehiclePaint(value: String?): Int {
 
 // The GPS point is the center of the car, independent of the plate label.
 fun carMarker(resources: Resources, vehicleColor: String?): BitmapDrawable {
-    val size = (68 * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
+    val size = (56 * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     canvas.scale(size / 100f, size / 100f)
