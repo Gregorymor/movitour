@@ -63,6 +63,8 @@ print('OK GPS automático sin botón de activación',flush=True)
 descriptions={n.get('content-desc','') for n in current_tree.iter('node')}
 assert {'Centrar en mi ubicación','Acercar mapa','Alejar mapa'} <= descriptions,descriptions
 assert 'Ubicación' not in labels
+assert 'Volver' not in labels,labels
+print('OK En Línea no muestra Volver',flush=True)
 print('OK controles de mapa compactos, sin rótulo Ubicación',flush=True)
 size=adb('shell','wm','size').decode()
 w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])

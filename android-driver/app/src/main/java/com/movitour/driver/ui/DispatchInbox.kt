@@ -155,7 +155,9 @@ fun DispatchInbox(
                 verticalAlignment = Alignment.CenterVertically) {
                 RideNavButton("En Línea", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
                 RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1f)) { showScheduled = true }
-                RideNavButton("Volver", enabled = canReturn, modifier = Modifier.weight(1f), onClick = returnToRides)
+                if (showScheduled) {
+                    RideNavButton("Volver", modifier = Modifier.weight(1f), onClick = returnToRides)
+                }
             }
         } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White)
@@ -281,7 +283,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.4", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.5", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }
