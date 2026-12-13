@@ -111,7 +111,7 @@ fun DispatchInbox(
     androidx.activity.compose.BackHandler(enabled = canReturn, onBack = returnToRides)
     val scheduledRides = rides.filter { isScheduledRide(it, now) }.sortedBy { it.requestedTime }
     val activeRides = rides.filter { (it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED) && !isScheduledRide(it, now) }
-    val visibleRides = if (showScheduled) scheduledRides else activeRides
+    val visibleRides = if (page == DriverDestination.Alerts) rides.filter { it.status == RideStatus.PENDING } else if (showScheduled) scheduledRides else activeRides
     val periodStart = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
     val periodEnd = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
     val historicalRides = history.filter { ride ->
@@ -151,7 +151,10 @@ fun DispatchInbox(
             }
         }
         }
-        if (fixedGpsPage) {
+        if (page == DriverDestination.Alerts) {
+            Text("Notificaciones", style = MaterialTheme.typography.headlineSmall)
+            Text("Servicios pendientes de aceptación")
+        } else if (fixedGpsPage) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (!showScheduled) {
@@ -240,9 +243,9 @@ fun DispatchInbox(
                 }
             }
         }
-        if (!loading && error == null && visibleRides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (showScheduled) "Sin carreras programadas" else "Sin servicios activos", style = MaterialTheme.typography.titleMedium); Text(if (showScheduled) "Los servicios futuros asignados aparecerán aquí." else "Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
+        if (!loading && error == null && visibleRides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (page == DriverDestination.Alerts) "Sin notificaciones pendientes" else if (showScheduled) "Sin carreras programadas" else "Sin servicios activos", style = MaterialTheme.typography.titleMedium); Text(if (showScheduled) "Los servicios futuros asignados aparecerán aquí." else "Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
         }
-        if (page != DriverDestination.History) Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar mis carreras" else "Mis carreras · Historial") }
+        if (page != DriverDestination.Alerts && page != DriverDestination.History) Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar mis carreras" else "Mis carreras · Historial") }
         if (showHistory) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (group in listOf(listOf("Hoy", "Esta semana"), listOf("Este mes", "Historial anterior"))) {
@@ -286,7 +289,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.10", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.11", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }

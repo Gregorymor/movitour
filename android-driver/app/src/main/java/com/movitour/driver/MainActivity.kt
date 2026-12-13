@@ -88,11 +88,12 @@ private fun DriverApp() {
         }
     }
 
+    DriverDrawer(destination, session != null, accountClient, session?.second, onSelect = {
+        if (it == DriverDestination.Logout) confirmLogout = true else destination = it
+    }) { openMenu ->
     Scaffold(topBar = {
         if (session != null) {
-            DriverTopBar(destination) {
-                if (it == DriverDestination.Logout) confirmLogout = true else destination = it
-            }
+            DriverTopBar(openMenu)
         }
     }) { padding ->
         val fixedInbox = session != null && destination == DriverDestination.Online
@@ -229,6 +230,7 @@ private fun DriverApp() {
                 Text("Movitour · Transporte ejecutivo y turismo", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = Color(0xFF52677E), style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
     }
 }
 

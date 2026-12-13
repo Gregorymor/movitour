@@ -24,7 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
-private fun JsonObject.label(key: String): String? =
+internal fun JsonObject.label(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
 @Composable
@@ -44,17 +44,7 @@ internal fun DriverProfileScreen(client: SupabaseClient, driverId: String, back:
             profile = summary
             val path = summary.label("foto_perfil")
             if (path != null) portrait = try {
-                withContext(Dispatchers.IO) {
-                    val bytes = client.storage["documentos-conductores"].downloadAuthenticated(path)
-                    if (bytes.size > 12_000_000) null else {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                        var sample = 1
-                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 768) sample *= 2
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-                            BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
-                    }
-                }
+                loadPortrait(client, path)
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) { null }
         } catch (e: CancellationException) {
@@ -136,3 +126,16 @@ internal fun DriverProfileCard(data: JsonObject, portrait: ImageBitmap? = null) 
         }
     }
 }
+
+internal suspend fun loadPortrait(client: SupabaseClient, path: String): ImageBitmap? =
+                withContext(Dispatchers.IO) {
+                    val bytes = client.storage["documentos-conductores"].downloadAuthenticated(path)
+                    if (bytes.size > 12_000_000) null else {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        var sample = 1
+                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 768) sample *= 2
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                            BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+                    }
+                }

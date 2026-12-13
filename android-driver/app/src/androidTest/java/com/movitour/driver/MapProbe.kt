@@ -34,8 +34,9 @@ class MapProbe : Instrumentation() {
             activity.setContent {
                 MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
                     var page by remember { mutableStateOf(DriverDestination.Online) }
+                    DriverDrawer(page, true, null, null, { page = it }) { openMenu ->
                     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                        DriverTopBar(page) { page=it }
+                        DriverTopBar(openMenu)
                         key(page) {
                             val pageModifier = if (page == DriverDestination.Online) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
                             Column(pageModifier.padding(10.dp)) {
@@ -53,6 +54,7 @@ class MapProbe : Instrumentation() {
                     }
                 }
             }
+        }
         }
         fun locate(view: android.view.View): org.osmdroid.views.MapView? {
             if (view is org.osmdroid.views.MapView) return view
