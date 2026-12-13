@@ -46,6 +46,10 @@ class MapProbe : Instrumentation() {
                             Column(pageModifier.padding(10.dp)) {
                                 if (page == DriverDestination.Profile) {
                                     DriverProfileCard(Json.parseToJsonElement("""{"nombre":"Conductor de prueba","categoria":"socio_conductor","licencia_vence":"2028-01-15","vehiculos_asignados":[{"placa":"ABC-0123","unidad":105}]}""").jsonObject)
+                                    var packet by remember { mutableStateOf(DriverDocumentPacket()) }
+                                    DriverDocumentsForm(packet, false, onRetry = {}, onPick = { slot ->
+                                        packet = packet.copy(files = packet.files + slot.key)
+                                    }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
                                     onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })

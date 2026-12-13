@@ -68,6 +68,7 @@ internal fun DriverProfileScreen(client: SupabaseClient, driverId: String, back:
     val data = profile
     if (data != null) {
         DriverProfileCard(data, portrait)
+        DriverDocumentsScreen(client, driverId)
     } else {
         Text("Mi perfil", style = MaterialTheme.typography.headlineSmall)
         if (failed) {
