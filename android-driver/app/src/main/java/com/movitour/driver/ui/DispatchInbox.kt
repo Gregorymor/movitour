@@ -273,7 +273,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.1", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.2", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }

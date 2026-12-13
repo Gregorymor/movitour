@@ -24,6 +24,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.json.buildJsonObject
@@ -126,7 +127,13 @@ private fun DriverApp() {
                         scope.launch { previous?.close() }
                     }) { Text("Volver a iniciar sesión") }
                 }
+                if (destination == DriverDestination.Home) {
+                    OutlinedButton(onClick = { destination = DriverDestination.Profile }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Mi perfil")
+                    }
+                }
                 when (destination) {
+                    DriverDestination.Profile -> accountClient?.let { DriverProfileScreen(it, current.second, goOnline) }
                     DriverDestination.Referrals -> DriverReferralsPanel()
                     DriverDestination.Account -> accountClient?.let { FinanceScreen(it) }
                     else -> key(destination) {
@@ -177,6 +184,7 @@ private fun DriverApp() {
                                     enableLifecycleCallbacks = false
                                 }
                                 install(Postgrest)
+                                install(Storage)
                             }
                             client.auth.awaitInitialization()
                             client.auth.signInWith(Email) {

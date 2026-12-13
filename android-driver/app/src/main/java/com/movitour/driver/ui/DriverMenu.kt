@@ -23,6 +23,7 @@ enum class DriverDestination(val title: String, val symbol: ImageVector) {
     Home("Inicio", Icons.Outlined.Home),
     Assigned("Mis carreras", Icons.Outlined.Assignment),
     History("Historial", Icons.Outlined.History),
+    Profile("Mi perfil", Icons.Outlined.Badge),
     Account("Mi cuenta", Icons.Outlined.Person),
     Referrals("Mis referidos", Icons.Outlined.GroupAdd),
     Logout("Cerrar sesión", Icons.Outlined.Logout)
