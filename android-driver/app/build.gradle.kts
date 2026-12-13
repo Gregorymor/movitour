@@ -13,7 +13,7 @@ android {
         testInstrumentationRunner = "com.movitour.driver.MapProbe"
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
-        versionName = "0.3.7"
+        versionName = "0.3.8"
         val key = providers.gradleProperty("movitourPublishableKey").orElse("").get()
         require(key.isEmpty() || key.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) {
             "Configura únicamente una clave publicable de Supabase."

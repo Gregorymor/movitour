@@ -8,7 +8,9 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -27,6 +29,27 @@ enum class DriverDestination(val title: String, val symbol: ImageVector) {
     Account("Mi cuenta", Icons.Outlined.Person),
     Referrals("Mis referidos", Icons.Outlined.GroupAdd),
     Logout("Cerrar sesión", Icons.Outlined.Logout)
+}
+
+@Composable
+internal fun DriverTopBar(current: DriverDestination, onSelect: (DriverDestination) -> Unit) {
+    Surface(color = Color(0xFF112A49), contentColor = Color.White) {
+        BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            val logoWidth = minOf(112.dp, maxWidth * 0.28f)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    DriverMenu(current, onSelect)
+                }
+                Box(Modifier.width(logoWidth).padding(horizontal = 3.dp)) {
+                    MovitourLogo()
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    Text("Conductor", style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 @Composable

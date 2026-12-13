@@ -90,14 +90,8 @@ private fun DriverApp() {
 
     Scaffold(topBar = {
         if (session != null) {
-            Surface(color = Color(0xFF112A49), contentColor = Color.White) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    DriverMenu(destination) {
-                        if (it == DriverDestination.Logout) confirmLogout = true else destination = it
-                    }
-                    Text("Conductor", style = MaterialTheme.typography.titleMedium)
-
-                }
+            DriverTopBar(destination) {
+                if (it == DriverDestination.Logout) confirmLogout = true else destination = it
             }
         }
     }) { padding ->

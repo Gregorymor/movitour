@@ -34,13 +34,8 @@ class MapProbe : Instrumentation() {
             activity.setContent {
                 MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
                     var page by remember { mutableStateOf(DriverDestination.Online) }
-                    Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                        Surface(color=Color(0xFF112A49)) {
-                            Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                                DriverMenu(page) { page=it }
-                                Text("Conductor",color=Color.White)
-                            }
-                        }
+                    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                        DriverTopBar(page) { page=it }
                         key(page) {
                             val pageModifier = if (page == DriverDestination.Online) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
                             Column(pageModifier.padding(10.dp)) {
