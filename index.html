@@ -1526,6 +1526,7 @@ const recordLine=x=>{
  if(table==='despacho'){
  const form=$('entry'),pick=$('tarifaSeleccion'),company=form.elements.empresa_id,pass=form.elements.empleado_id,pago=form.elements.forma_pago;
 
+ let autoCotizar=()=>{};
  if(role==='administrador'){
   const caja=document.createElement('details');caja.id='cotizadorEncomiendas';
   caja.style.cssText='margin:0 0 12px;padding:10px 12px;border:1px solid #cbdcec;border-radius:10px;background:#f4f8fc';
@@ -1536,24 +1537,73 @@ const recordLine=x=>{
   const openCotMap=async k=>{mapaPanel.open=true;activePoint=k;await initMovitourMap();const picker=mapaPanel.querySelector('[data-lugares]').children[k==='origen'?0:1]?.querySelector('gmp-place-autocomplete');picker?.focus();};
   caja.querySelectorAll('[data-mapa]').forEach(btn=>btn.onclick=()=>openCotMap(btn.dataset.mapa==='desde'?'origen':'destino').catch(err=>out.textContent=err.message));
   caja.querySelector('[data-ruta]').onclick=async()=>{try{mapaPanel.open=true;await initMovitourMap();await calcularRutaMapa(true);}catch(err){out.textContent=err.message;}};
-  caja.querySelector('[data-copiar]').onclick=()=>{e.value=company.value;o.value=datoRuta('origen');d.value=datoRuta('destino');f.km.value='';out.textContent='Revisa la ruta y consulta su distancia.';};
-  f.tipo.onchange=()=>{out.textContent='';};f.periodo.onchange=()=>{out.textContent='';};f.modalidad.onchange=()=>{const fijo=f.modalidad.value==='fija';f.periodo.disabled=fijo;caja.querySelector('[data-parametros]').style.display=fijo?'none':'grid';for(const k of ['km','minutos','recargo'])f[k].disabled=fijo;out.textContent='';};
-  cot.addEventListener('input',ev=>{out.textContent='';if(ev.target===o||ev.target===d)f.km.value='';});
-  cot.onsubmit=async ev=>{
-   ev.preventDefault();
-   const n=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
-   const empresa=e.value,origen=n(o.value),destino=n(d.value),tipo=f.tipo.value;
-   if(!empresa||!origen||!destino){out.textContent='Selecciona empresa, origen y destino.';return;}
-   const usd=v=>new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(v);
+  caja.querySelector('[data-copiar]').onclick=()=>{e.value=company.value;o.value=datoRuta('origen');d.value=datoRuta('destino');f.km.value='';autoCotizar();};
+  const nCot=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+  const usdCot=v=>new Intl.NumberFormat('es-EC',{style:'currency',currency:'USD'}).format(v);
+  const avisarCot=texto=>{
+   out.textContent=texto;
+   const destino=mapaPanel.querySelector('[data-cot-precio]');
+   if(destino)destino.textContent=texto||'Selecciona el origen y el destino para ver el precio aquí.';
+  };
+  let cotTurno=0,cotTemporizador,rutaEnCurso;
+  const limpiarCot=()=>{clearTimeout(cotTemporizador);++cotTurno;avisarCot('');};
+  async function mostrarTarifa(turno){
+   if(turno!==cotTurno||!caja.open||!caja.isConnected)return;
+   const vigente=()=>turno===cotTurno&&caja.open&&caja.isConnected;
+   const origen=nCot(o.value),destino=nCot(d.value),empresa=e.value,tipo=f.tipo.value;
+   if(!origen||!destino){avisarCot('Completa el origen y el destino.');return;}
+   if(!empresa){avisarCot('Selecciona la empresa para cotizar esta ruta.');return;}
    if(f.modalidad.value==='fija'){
-    const exactas=availableTariffs.filter(t=>String(t.empresa_id)===empresa&&!t.empleado_id&&n(t.descripcion_servicio)===tipo&&n(t.modalidad)==='fija'&&n(t.origen)===origen&&n(t.destino)===destino&&t.valor!=null&&Number.isFinite(Number(t.valor))&&Number(t.valor)>0);
-    out.textContent=exactas.length===1?'Tarifa registrada: '+usd(Number(exactas[0].valor))+' · Sujeta a confirmación.':exactas.length?'Hay varias tarifas para esta ruta. Revisa el tarifario.':'No hay tarifa fija general registrada. Usa la estimación por kilómetro.';
+    const exactas=availableTariffs.filter(t=>String(t.empresa_id)===empresa&&!t.empleado_id&&nCot(t.descripcion_servicio)===tipo&&nCot(t.modalidad)==='fija'&&nCot(t.origen)===origen&&nCot(t.destino)===destino&&t.valor!=null&&Number.isFinite(Number(t.valor))&&Number(t.valor)>0);
+    avisarCot(exactas.length===1?'Tarifa registrada: '+usdCot(Number(exactas[0].valor))+' · Sujeta a confirmación.':exactas.length?'Hay varias tarifas para esta ruta. Revisa el tarifario.':'No hay tarifa fija general registrada. Usa la estimación por kilómetro.');
     return;
    }
-   const keys=['km','minutos','recargo'];if(keys.some(k=>f[k].value.trim()===''||!Number.isFinite(Number(f[k].value))||Number(f[k].value)<0)){out.textContent='Completa la distancia, espera y peajes.';return;}const periodo=f.periodo.value;if(!['dia','noche'].includes(periodo)){out.textContent='Selecciona el horario del servicio.';return;}const cfg=await sb.from('configuracion').select('valor').eq('clave','cotizacion_'+tipo+'_'+periodo).maybeSingle();const conf=cfg.data?.valor;const required=['base','precioKm','minima','precioEspera','recargo'];if(cfg.error||!conf||required.some(k=>typeof conf[k]!=='number'||!Number.isFinite(conf[k])||conf[k]<0)){out.textContent='Configura primero la modalidad y horario en Gerencia → Configuración de tarifas.';return;}const v={...conf,...Object.fromEntries(keys.map(k=>[k,Number(f[k].value)]))};v.recargo+=conf.recargo;
-   const total=Math.max(v.minima,v.base+v.km*v.precioKm)+v.minutos*v.precioEspera+v.recargo;
-   out.textContent='Tarifa estimada ('+(periodo==='dia'?'día':'noche')+'): '+usd(total)+' · '+v.km.toFixed(2)+' km · Espera: '+usd(v.minutos*v.precioEspera)+' · Recargos: '+usd(v.recargo)+' · Sujeta a confirmación.';
+   const periodo=f.periodo.value;
+   if(!['dia','noche'].includes(periodo)){avisarCot('Selecciona Día o Noche para ver el precio.');return;}
+   const keys=['km','minutos','recargo'],valido=k=>f[k].value.trim()!==''&&Number.isFinite(Number(f[k].value))&&Number(f[k].value)>=0;
+   if(!['minutos','recargo'].every(valido)){avisarCot('Revisa la espera y los peajes o recargos.');return;}
+   try{
+    avisarCot('Calculando precio…');
+    const cfg=await sb.from('configuracion').select('valor').eq('clave','cotizacion_'+tipo+'_'+periodo).maybeSingle();
+    if(!vigente())return;
+    const conf=cfg.data?.valor,required=['base','precioKm','minima','precioEspera','recargo'];
+    if(cfg.error||!conf||required.some(k=>typeof conf[k]!=='number'||!Number.isFinite(conf[k])||conf[k]<0)){
+     avisarCot('No hay una tarifa configurada para este servicio y horario. Revisa Gerencia → Configuración de tarifas.');return;
+    }
+    if(!valido('km')){
+     if(f.km.value.trim()!==''){avisarCot('Revisa la distancia.');return;}
+     const valorPunto=(lado,valor)=>mapPoints[lado]?.label===valor?mapPoints[lado].lat+','+mapPoints[lado].lng:valor.trim();
+     const a=valorPunto('origen',o.value),b=valorPunto('destino',d.value),id=JSON.stringify([a,b]);
+     if(rutaEnCurso?.id!==id){
+      const promesa=callMaps({action:'route',origin:a,destination:b});
+      rutaEnCurso={id,promesa};
+      const liberar=()=>{if(rutaEnCurso?.promesa===promesa)rutaEnCurso=null;};
+      promesa.then(liberar,liberar);
+     }
+     const r=await rutaEnCurso.promesa;
+     if(!vigente())return;
+     if(!Number.isFinite(r.distanceMeters)||r.distanceMeters<0||!Number.isFinite(r.durationSeconds)||r.durationSeconds<0)throw Error('No se pudo calcular la ruta.');
+     f.km.value=(r.distanceMeters/1000).toFixed(2);
+     mapStatus.textContent=f.km.value+' km · '+Math.ceil(r.durationSeconds/60)+' min estimados';
+    }
+    if(!keys.every(valido)){avisarCot('Revisa la distancia, espera y recargos.');return;}
+    const v={...conf,...Object.fromEntries(keys.map(k=>[k,Number(f[k].value)]))};v.recargo+=conf.recargo;
+    const total=Math.max(v.minima,v.base+v.km*v.precioKm)+v.minutos*v.precioEspera+v.recargo;
+    avisarCot('Tarifa estimada ('+(periodo==='dia'?'día':'noche')+'): '+usdCot(total)+' · '+v.km.toFixed(2)+' km · Espera: '+usdCot(v.minutos*v.precioEspera)+' · Recargos: '+usdCot(v.recargo)+' · Sujeta a confirmación.');
+   }catch(err){if(vigente())avisarCot((err?.message||'No se pudo calcular la ruta.')+' Puedes ingresar los kilómetros manualmente.');}
+  }
+  autoCotizar=(inmediato=false)=>{
+   clearTimeout(cotTemporizador);const turno=++cotTurno;
+   if(inmediato)void mostrarTarifa(turno);else cotTemporizador=setTimeout(()=>mostrarTarifa(turno),450);
   };
+  f.modalidad.onchange=()=>{
+   const fijo=f.modalidad.value==='fija';f.periodo.disabled=fijo;caja.querySelector('[data-parametros]').style.display=fijo?'none':'grid';
+   for(const k of ['km','minutos','recargo'])f[k].disabled=fijo;
+  };
+  cot.addEventListener('input',ev=>{limpiarCot();if(ev.target===o||ev.target===d)f.km.value='';});
+  cot.addEventListener('change',()=>autoCotizar());
+  caja.addEventListener('toggle',()=>{if(caja.open){if(o.value&&d.value)autoCotizar();}else{clearTimeout(cotTemporizador);++cotTurno;}});
+  cot.onsubmit=ev=>{ev.preventDefault();autoCotizar(true);};
   const despachoPanel=form.closest('details');
   const filaAcciones=document.createElement('div');filaAcciones.className='mv-dispatch-actions';
   despachoPanel.before(filaAcciones);filaAcciones.append(despachoPanel,caja);for(const panel of [despachoPanel,caja]){const body=document.createElement('div');body.className='mv-action-body';for(const el of [...panel.children])if(el.tagName!=='SUMMARY')body.append(el);panel.append(body);}
@@ -1561,7 +1611,7 @@ const recordLine=x=>{
    panel.addEventListener('toggle',()=>{if(panel.open){const otro=panel===caja?despachoPanel:caja;if(otro.open)otro.open=false;}});
   }
  }
- const mapaPanel=document.createElement('details');mapaPanel.style.cssText='grid-column:1/-1;padding:12px;border:1px solid #cbdcec;border-radius:12px';mapaPanel.innerHTML='<summary style="font-weight:700;cursor:pointer">Google Maps · Buscar ubicaciones y calcular ruta</summary><div data-lugares style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"></div><div data-map hidden style="height:300px;margin:10px 0"></div><button type="button" data-compute>Calcular distancia y tiempo</button><p role="status" aria-live="polite"></p>';const cotizador=$('cotizadorEncomiendas');if(cotizador)(cotizador.querySelector('.mv-action-body')||cotizador).append(mapaPanel);mapaPanel.style.marginBottom='12px';mapaPanel.style.width='100%';mapaPanel.style.boxSizing='border-box';
+ const mapaPanel=document.createElement('details');mapaPanel.style.cssText='grid-column:1/-1;padding:12px;border:1px solid #cbdcec;border-radius:12px';mapaPanel.innerHTML='<summary style="font-weight:700;cursor:pointer">Google Maps · Buscar ubicaciones y calcular ruta</summary><div data-lugares style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"></div><div data-map hidden style="height:300px;margin:10px 0"></div><button type="button" data-compute>Calcular distancia y tiempo</button><p role="status" aria-live="polite"></p><div style="margin-top:8px;padding:10px 12px;border:1px solid #bad1e5;border-radius:10px;background:#eef6ff;color:#102f4d"><strong>Precio de la ruta</strong><div data-cot-precio role="status" aria-live="polite" style="margin-top:4px;font-weight:700;overflow-wrap:anywhere">Selecciona el origen y el destino para ver el precio aquí.</div></div>';const cotizador=$('cotizadorEncomiendas');if(cotizador)(cotizador.querySelector('.mv-action-body')||cotizador).append(mapaPanel);mapaPanel.style.marginBottom='12px';mapaPanel.style.width='100%';mapaPanel.style.boxSizing='border-box';
  const mapStatus=mapaPanel.querySelector('[role=status]'),mapPoints={};let mapReady=false,mapBusy=false,mapInstance,markers={},activePoint='origen';
  const callMaps=async body=>{const r=await sb.functions.invoke('movitour-maps',{body});if(r.error||r.data?.error){const http=r.error?.context,status=http?.status;
  if(status===401)throw Error('Tu sesión no pudo autorizar Google Maps. Vuelve a iniciar sesión.');
@@ -1569,7 +1619,7 @@ const recordLine=x=>{
  if(status===503)throw Error('Google Maps no está configurado para esta función.');
  if(status===404&&body.action==='resolve_address')throw Error('No se ubicó esa dirección con precisión. Agrega el sector o la ciudad.');if(status===502)throw Error(body.action==='resolve_address'?'Google no pudo ubicar esa dirección. Intenta con el nombre y la ciudad.':'Google no pudo calcular la ruta. Revisa el origen y el destino o vuelve a intentar.');
  throw Error(r.data?.error||'No se pudo conectar a Google Maps. Intenta de nuevo.');}return r.data;};
- const setPoint=(k,lat,lng,label)=>{mapPoints[k]={lat,lng,label};if(markers[k])markers[k].setMap(null);markers[k]=new google.maps.Marker({map:mapInstance,position:{lat,lng},label:k==='origen'?'O':'D'});mapInstance.panTo({lat,lng});const cot=$('cotizadorEncomiendas')?.querySelector('form');if(cot){cot.elements[k==='origen'?'desde':'hasta'].value=label;cot.elements.km.value='';}mapStatus.textContent=(k==='origen'?'Origen':'Destino')+' seleccionado: '+label;};
+ const setPoint=(k,lat,lng,label)=>{mapPoints[k]={lat,lng,label};if(markers[k])markers[k].setMap(null);markers[k]=new google.maps.Marker({map:mapInstance,position:{lat,lng},label:k==='origen'?'O':'D'});mapInstance.panTo({lat,lng});const cot=$('cotizadorEncomiendas')?.querySelector('form');if(cot){cot.elements[k==='origen'?'desde':'hasta'].value=label;cot.elements.km.value='';autoCotizar();}mapStatus.textContent=(k==='origen'?'Origen':'Destino')+' seleccionado: '+label;};
  if(!window.mvMapsAuthHook){const anterior=window.gm_authFailure;window.gm_authFailure=()=>{try{if(typeof anterior==='function')anterior();}finally{window.dispatchEvent(new Event('mv-google-maps-auth-error'));}};window.mvMapsAuthHook=true;}
  let googleMapsLoading;const cargarGoogleMaps=()=>{if(window.google?.maps?.importLibrary)return Promise.resolve();if(googleMapsLoading)return googleMapsLoading;
  googleMapsLoading=(async()=>{const cfg=await callMaps({action:'config'});if(!cfg?.webKey)throw Error('Google Maps no está configurado.');
@@ -1626,7 +1676,7 @@ const recordLine=x=>{
  for(const k of ['origen','destino']){const wrap=document.createElement('div'),label=document.createElement('label'),picker=new PlaceAutocompleteElement({includedRegionCodes:['ec']});label.textContent=k==='origen'?'Buscar origen':'Buscar destino';picker.setAttribute('aria-label',label.textContent);picker.style.width='100%';const choose=document.createElement('button');choose.type='button';choose.className='secondary';choose.textContent='Marcar '+k+' en mapa';choose.onclick=()=>{activePoint=k;mapStatus.textContent='Pulsa el punto de '+k+' en el mapa';};picker.addEventListener('gmp-select',async ev=>{try{const place=ev.placePrediction.toPlace();await place.fetchFields({fields:['formattedAddress','location']});if(place.location)setPoint(k,place.location.lat(),place.location.lng(),place.formattedAddress||'Ubicación seleccionada');}catch{mapStatus.textContent='No se pudo obtener la ubicación.';}});wrap.append(label,picker,choose);mapaPanel.querySelector('[data-lugares]').append(wrap);}
  mapInstance.addListener('click',ev=>{if(ev.latLng){const lat=ev.latLng.lat(),lng=ev.latLng.lng();setPoint(activePoint,lat,lng,lat.toFixed(6)+', '+lng.toFixed(6));}});mapReady=true;mapStatus.textContent=miUbicacion?avisoMiUbicacion(pintarMiUbicacion(true)):'Busca las dos direcciones o marca puntos en el mapa.';}catch(err){mapaPanel.querySelector('[data-map]').hidden=true;mapStatus.textContent=err.message;throw err;}finally{mapBusy=false;}})().finally(()=>{mapLoading=null;});return mapLoading;};mapaPanel.addEventListener('toggle',()=>{if(mapaPanel.open)initMovitourMap().catch(()=>{});});
  const routeValue=k=>mapPoints[k]?mapPoints[k].lat+','+mapPoints[k].lng:(form.elements[k].value.startsWith('__')?($('nuevo_'+k)?.value||''):form.elements[k].value);
- const calcularRutaMapa=async (desdeCot=false)=>{const b=mapaPanel.querySelector('[data-compute]');b.disabled=true;try{const cotForm=$('cotizadorEncomiendas')?.querySelector('form');const val=(k,n)=>desdeCot&&cotForm?(mapPoints[k]?.label===cotForm.elements[n].value?routeValue(k):cotForm.elements[n].value.trim()):routeValue(k);const origin=val('origen','desde'),destination=val('destino','hasta');if(!origin||!destination)throw Error('Selecciona origen y destino.');mapStatus.textContent='Consultando ruta…';const r=await callMaps({action:'route',origin,destination});const km=r.distanceMeters/1000;mapStatus.textContent=km.toFixed(2)+' km · '+Math.ceil(r.durationSeconds/60)+' min estimados';const cot=$('cotizadorEncomiendas')?.querySelector('form');if(cot){if(!desdeCot){cot.elements.desde.value=mapPoints.origen?.label||origin;cot.elements.hasta.value=mapPoints.destino?.label||destination;if(!cot.elements.empresa.value)cot.elements.empresa.value=company.value;}cot.elements.km.value=km.toFixed(2);}}catch(err){mapStatus.textContent=err.message;}finally{b.disabled=false;}};mapaPanel.querySelector('[data-compute]').onclick=()=>calcularRutaMapa(Boolean(cotizador?.open));
+ const calcularRutaMapa=async (desdeCot=false)=>{const b=mapaPanel.querySelector('[data-compute]');b.disabled=true;try{const cotForm=$('cotizadorEncomiendas')?.querySelector('form');const val=(k,n)=>desdeCot&&cotForm?(mapPoints[k]?.label===cotForm.elements[n].value?routeValue(k):cotForm.elements[n].value.trim()):routeValue(k);const origin=val('origen','desde'),destination=val('destino','hasta');if(!origin||!destination)throw Error('Selecciona origen y destino.');mapStatus.textContent='Consultando ruta…';const r=await callMaps({action:'route',origin,destination});if(origin!==val('origen','desde')||destination!==val('destino','hasta'))return;if(!Number.isFinite(r.distanceMeters)||!Number.isFinite(r.durationSeconds))throw Error('Ruta no disponible.');const km=r.distanceMeters/1000;mapStatus.textContent=km.toFixed(2)+' km · '+Math.ceil(r.durationSeconds/60)+' min estimados';const cot=$('cotizadorEncomiendas')?.querySelector('form');if(cot){if(!desdeCot){cot.elements.desde.value=mapPoints.origen?.label||origin;cot.elements.hasta.value=mapPoints.destino?.label||destination;if(!cot.elements.empresa.value)cot.elements.empresa.value=company.value;}cot.elements.km.value=km.toFixed(2);autoCotizar();}}catch(err){mapStatus.textContent=err.message;}finally{b.disabled=false;}};mapaPanel.querySelector('[data-compute]').onclick=()=>calcularRutaMapa(Boolean(cotizador?.open));
 
 
 
