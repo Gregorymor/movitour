@@ -38,10 +38,16 @@ private class StreetState(val map: MapView) {
         setOnMarkerClickListener { _, _ -> true }
     }
     var last: Vehicle? = null
+    private var resumed = false
+    fun setForeground(foreground: Boolean) {
+        if (resumed == foreground) return
+        resumed = foreground
+        if (foreground) map.onResume() else map.onPause()
+    }
 }
 
 @Composable
-fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp) {
+fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, foreground: Boolean, hasFreshFix: Boolean) {
     var index by remember(vehicles) { mutableIntStateOf(0) }
     val vehicle = vehicles.getOrNull(index) ?: Vehicle()
     var holder by remember { mutableStateOf<StreetState?>(null) }
@@ -63,7 +69,7 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp) {
         AndroidView(
             modifier = Modifier.matchParentSize().clipToBounds(),
             factory = { ctx ->
-                org.osmdroid.config.Configuration.getInstance().userAgentValue = "MovitourConductores/0.3.4 (https://viper.moviturs.com)"
+                org.osmdroid.config.Configuration.getInstance().userAgentValue = "MovitourConductores/0.3.9 (https://viper.moviturs.com)"
                 MapView(ctx).apply {
                     clipChildren = true
                     clipToPadding = true
@@ -80,11 +86,11 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp) {
                     val state = StreetState(this)
                     tag = state
                     holder = state
-                    onResume()
                 }
             },
             update = { map ->
                 val state = map.tag as StreetState
+                state.setForeground(foreground)
                 run {
                     if (state.last != vehicle) {
                         state.marker.icon = carMarker(map.resources, vehicle.color, vehicle.placa.orEmpty())
@@ -100,7 +106,7 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp) {
                 }
                 map.invalidate()
             },
-            onRelease = { it.onPause(); it.onDetach() }
+            onRelease = { (it.tag as? StreetState)?.setForeground(false); it.onDetach() }
         )
         Column(Modifier.align(Alignment.TopEnd).padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -114,7 +120,7 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp) {
                 color = Color(0xFF253D54), style = MaterialTheme.typography.labelSmall)
         }
     }
-    Text("Ubicación GPS · " + (vehicle.placa ?: "Sin placa") + " · ±" + fix.accuracy.toInt() + " m",
+    Text((if (hasFreshFix) "Ubicación GPS · " else "Ubicación GPS · Última conocida · ") + (vehicle.placa ?: "Sin placa") + " · ±" + fix.accuracy.toInt() + " m",
         style = MaterialTheme.typography.bodySmall)
 }
 

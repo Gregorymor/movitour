@@ -284,7 +284,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.8", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.9", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }
@@ -353,6 +353,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
     var fix by remember { mutableStateOf<android.location.Location?>(null) }
+    var hasFreshFix by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Buscando señal GPS…") }
     fun permitted() = context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED || context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
@@ -368,9 +369,14 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
     DisposableEffect(owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             foreground = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) hasFreshFix = false
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 active = permitted()
-                if (!active) message = "Permiso de ubicación no concedido"
+                hasFreshFix = false
+                if (!active) {
+                    fix = null
+                    message = "Permiso de ubicación no concedido"
+                }
             }
         }
         owner.lifecycle.addObserver(observer)
@@ -378,18 +384,19 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
     }
     DisposableEffect(active, foreground, manager) {
         val listener = android.location.LocationListener { location ->
+            if (!foreground || !active) return@LocationListener
             val age = android.os.SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
             val previous = fix
             if (age in 0L..15000000000L && location.hasAccuracy() && location.accuracy <= 75f &&
                 (previous == null || (location.elapsedRealtimeNanos >= previous.elapsedRealtimeNanos &&
                   (location.accuracy <= previous.accuracy * 2 || location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos > 12000000000L)))) {
                 fix = location
+                hasFreshFix = true
                 message = "GPS conectado"
             } else if (previous == null) message = "Activa la ubicación precisa y espera una señal GPS más exacta."
         }
-        fix = null
         if (active && foreground && permitted()) {
-            message = "Buscando señal GPS…"
+            message = if (fix == null) "Buscando señal GPS…" else "Actualizando señal GPS…"
             val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
             var started = false
             for (provider in providers) {
@@ -398,7 +405,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
                         manager.requestLocationUpdates(provider, 4000L, 0f, listener, android.os.Looper.getMainLooper())
                         val recent = manager.getLastKnownLocation(provider)
                         if (recent != null && recent.hasAccuracy() && recent.accuracy <= 50f && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0L..15000000000L &&
-                            (fix == null || recent.accuracy < (fix?.accuracy ?: Float.MAX_VALUE))) {
+                            (fix == null || recent.elapsedRealtimeNanos > (fix?.elapsedRealtimeNanos ?: 0L))) {
                             fix = recent
                             message = "Posición reciente · Actualizando GPS"
                         }
@@ -410,19 +417,19 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
         }
         onDispose { manager.removeUpdates(listener) }
     }
-    LaunchedEffect(fix, active) {
-        if (active && fix != null) {
-            kotlinx.coroutines.delay(30000)
-            if (active && fix != null && android.os.SystemClock.elapsedRealtimeNanos() - fix!!.elapsedRealtimeNanos >= 30000000000L) {
-                fix = null
-                message = "Se perdió la señal GPS. Esperando tu ubicación actual…"
-            }
+    LaunchedEffect(fix, active, foreground, hasFreshFix) {
+        val current = fix
+        if (active && foreground && hasFreshFix && current != null) {
+            val age = (android.os.SystemClock.elapsedRealtimeNanos() - current.elapsedRealtimeNanos) / 1000000L
+            kotlinx.coroutines.delay((30000L - age).coerceAtLeast(0L))
+            hasFreshFix = false
+            message = "Sin señal reciente. Esperando tu ubicación actual…"
         }
     }
-    DriverStreetMap(fix, vehicles, mapHeight)
+    DriverStreetMap(fix, vehicles, mapHeight, foreground, hasFreshFix)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (active && !foreground) "GPS en pausa" else message)
-            if (foreground && fix == null) {
+            if (foreground && !hasFreshFix) {
                 TextButton(onClick = {
                     val settings = if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                         android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
