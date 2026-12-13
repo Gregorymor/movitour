@@ -41,7 +41,7 @@ private data class DriverAccess(@SerialName("id") val driverId: String, val vehi
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) { DriverApp() } }
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) { DriverApp() } }
     }
 }
 
@@ -142,8 +142,8 @@ private fun DriverApp() {
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, containerColor = Color.White, titleContentColor = Color(0xFF112A49), textContentColor = Color(0xFF48566A), icon = { Surface(shape = androidx.compose.foundation.shape.CircleShape, color = Color(0xFFFFF1C0)) { Text("↪", modifier = Modifier.padding(14.dp), color = Color(0xFF112A49), style = MaterialTheme.typography.headlineMedium) } }, title = { Text("¿Cerrar sesión?", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, text = { Text("Estás a punto de salir de tu cuenta de conductor. Podrás volver a ingresar cuando lo necesites.") }, confirmButton = { Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF112A49), contentColor = Color.White), onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { logoutAction?.invoke(); session = null; accountClient = null; goOnline(); fleet = emptyList(); logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { OutlinedButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
             } else {
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF112A49))) {
-                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         com.movitour.driver.ui.MovitourLogo()
 
 
@@ -360,7 +360,7 @@ private fun FinanceDateField(label: String, value: String, modifier: Modifier = 
 @Composable
 private fun DriverReferralsPanel() {
     val navy = Color(0xFF112A49)
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = navy, contentColor = Color.White)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = navy)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             com.movitour.driver.ui.MovitourLogo()
             Text("Mis referidos", style = MaterialTheme.typography.headlineSmall)

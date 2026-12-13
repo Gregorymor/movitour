@@ -45,15 +45,15 @@ enum class DriverDestination(val title: String, val symbol: ImageVector) {
 
 @Composable
 internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false) {
-    Surface(color = Color(0xFF112A49), contentColor = Color.White) {
+    Surface(color = Color.White, contentColor = Color(0xFF112A49)) {
         BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
             val logoWidth = minOf(112.dp, maxWidth * 0.28f)
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     TextButton(onClick = openMenu, contentPadding = PaddingValues(0.dp)) {
-                        Icon(Icons.Outlined.Menu, null, tint = Color(0xFFFFCF27))
+                        Icon(Icons.Outlined.Menu, null, tint = Color(0xFF112A49))
                         Spacer(Modifier.width(4.dp))
-                        Text("Menú", color = Color(0xFFFFCF27), fontWeight = FontWeight.Bold)
+                        Text("Menú", color = Color(0xFF112A49), fontWeight = FontWeight.Bold)
                     }
                 }
                 Box(Modifier.width(logoWidth).padding(horizontal = 3.dp)) {
