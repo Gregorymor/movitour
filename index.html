@@ -1274,7 +1274,7 @@ let y=tipo===1?555+desplazamiento:400+margenBajoFranja;for(const [k,lines] of pr
   campos.append(aviso);dialog.append(campos);
  }
  const leyendaWhatsapp=()=>{
-  if(gestor)return '*Gracias por su confianza.*\n\nSu comodidad y tranquilidad\nson nuestra prioridad.\n\n*Movitour*\n¡Buen viaje!';
+  if(gestor){const nombre=String(conductor.nombre||'').trim(),telefono=String(conductor.telefono||conductor.celular||'').trim();return ['*Conductor:* '+(nombre||'Por confirmar'),'*Teléfono:* '+(telefono||'Por confirmar'),'*Gracias por su confianza.*\n\nSu comodidad y tranquilidad\nson nuestra prioridad.\n\n*Movitour*\n¡Buen viaje!'].join('\n\n');}
   const datos=datosLeyenda.map(d=>d.icono+' *'+d.etiqueta+'*\n'+(d.valor||'Sin registrar'));
   const refs=referenciasConductor.map(([tramo,valor])=>'📍 *Referencia del '+tramo+'*\n'+valor);
   const ruta=['origen','destino'].flatMap(k=>puntosAvisoConductor(x,k).flatMap(p=>[...(k==='destino'&&p.direccion?['🏁 *'+p.titulo+'*\n'+p.direccion.toLocaleUpperCase('es-EC')]:[]),...(p.referencia?['📍 *Referencia del '+p.titulo.toLowerCase()+'*\n'+p.referencia.toLocaleUpperCase('es-EC')]:[])]));
