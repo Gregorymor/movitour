@@ -898,12 +898,12 @@ function crearRutaBorrador() {
       if(siguiente===contexto)return false;
       contexto=siguiente; lados.forEach(k=>puntos[k].clear());return true;
     },
-    guardar(tipo,entrada) {
+    guardar(tipo,entrada,actualizar=false) {
       const direccion=dato(entrada.direccion), referencia=dato(entrada.referencia), gps=dato(entrada.gps);
       if(!direccion||direccion.startsWith('__')||direccion.length>150)throw new Error('Escribe una dirección válida.');
       if(gps&&(!referencia||!enlaceGpsOrigenValido(gps)))throw new Error('Verifica el enlace GPS y escribe la referencia de este punto.');
       const m=lado(tipo), k=clave(direccion);
-      if(!m.has(k))m.set(k,Object.freeze({direccion,referencia,gps}));
+      if(actualizar||!m.has(k))m.set(k,Object.freeze({direccion,referencia,gps}));
       return [...m.values()];
     },
     quitar(tipo,direccion) {const m=lado(tipo); m.delete(clave(direccion)); return [...m.values()];},
@@ -930,7 +930,7 @@ function prepararCarreraConParadas(puntos, totalConductor) {
 
 
 // Adapter: no writes here. On regular ride submit, consume payload() in the same insert.
-function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptarPunto, empezarPunto, alCambiar=()=>{}}) {
+function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptarPunto, empezarPunto, detalleGuardado=(k,p)=>p, alCambiar=()=>{}}) {
   const estado=crearRutaBorrador();
   const controles={};
   const lados=['origen','destino'];
@@ -943,12 +943,12 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
     if(estado.cambiarContexto(c.empresa,c.pasajero)){for(const o of Object.values(controles)){if(o.dialog.open)o.dialog.close();o.estado.textContent='';}}
     for(const [k,o] of Object.entries(controles)){const cantidad=estado.lista(k).length;o.abrir.hidden=!cantidad;o.abrir.textContent='Checklist · '+cantidad+' '+(cantidad===1?'dirección':'direcciones');}
   }
-  function marcar(k,p) {
+  function marcar(k,p,actualizar=false) {
     const c=contexto();
     if(!c.empresa||!c.pasajero||String(c.pasajero).startsWith('__'))throw new Error('Selecciona la empresa y el pasajero primero.');
     const m=estado.lista(k);
     if(m.length>=10&&!m.some(x=>norm(x.direccion)===norm(p.direccion)))throw new Error('Máximo 10 direcciones.');
-    estado.guardar(k,p);
+    estado.guardar(k,p,actualizar);
     alCambiar(estado.paraRegistrar());
     sincronizar();
   }
@@ -973,7 +973,7 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
     function abrir(){render();aviso.textContent='';if(!dialog.open)dialog.showModal();}
     const editar=()=>{dialog.close();empezarPunto?.(k);select.value='__nuevo__';select.dispatchEvent(new Event('change',{bubbles:true}));campo.value='';campo.dispatchEvent(new Event('input',{bubbles:true}));campo.focus();};
     const abrirBtn=boton('Checklist',abrir);abrirBtn.hidden=true;
-    const guardar=boton('✓ Guardar dirección',()=>{try{sincronizar();const punto=leerPunto(k);marcar(k,punto);adoptarPunto?.(k,estado.lista(k).find(x=>norm(x.direccion)===norm(punto.direccion)));status.textContent='Dirección añadida a esta carrera.';abrir();}catch(e){status.textContent=e.message;campo.focus();}});
+    const guardar=boton('✓ Guardar dirección',()=>{try{sincronizar();const punto=leerPunto(k);marcar(k,punto,true);adoptarPunto?.(k,estado.lista(k).find(x=>norm(x.direccion)===norm(punto.direccion)));status.textContent='Dirección añadida a esta carrera.';abrir();}catch(e){status.textContent=e.message;campo.focus();}});
     const actualizarBoton=()=>{guardar.hidden=!select.value;};
     dialog.append(titulo,aviso,lista,boton('＋ Agregar otra dirección',editar),boton('Cerrar',()=>dialog.close()));
     barra.append(guardar,abrirBtn,status);campo.after(barra);form.ownerDocument.body.append(dialog);
@@ -984,13 +984,14 @@ function montarEditorParadas(form,{catalogo, leerPunto, total, contexto, adoptar
   const limpiarDialogos=new MutationObserver(()=>{if(form.isConnected)return;for(const o of Object.values(controles))o.dialog.remove();limpiarDialogos.disconnect();});
   limpiarDialogos.observe(form.ownerDocument.getElementById('records')||form.parentElement,{childList:true,subtree:false});
   sincronizar();
-  return {payload:()=>{sincronizar();const puntos=estado.paraRegistrar();const multiple=lados.some(k=>puntos[k].length>1);
+  return {payload:()=>{sincronizar();const puntos=estado.paraRegistrar();for(const k of lados)puntos[k]=puntos[k].map(p=>detalleGuardado(k,p));const multiple=lados.some(k=>puntos[k].length>1);
     for(const k of lados){
       const actual=leerPunto(k).direccion;
       if(actual&&puntos[k].length&&!puntos[k].some(x=>norm(x.direccion)===norm(actual)))throw new Error('Guarda primero la nueva dirección de '+k+'.');
     }
     if(!multiple)return null;
     for(const k of lados)if(!puntos[k].length){const p=leerPunto(k);if(p?.direccion)puntos[k]=[p];}
+    for(const k of lados)for(const p of puntos[k])if(p.gps&&(!p.referencia||!enlaceGpsOrigenValido(p.gps)))throw Error('Verifica el GPS y la referencia del '+k+': '+p.direccion);
     return prepararCarreraConParadas(puntos,total());
   }};
 }
@@ -1171,8 +1172,29 @@ function editarParadasGuardadas(form, carrera, catalogoDestinos=[]) {
 }
 
 const multiruta=(x,k)=>Array.isArray(x?.ruta_paradas?.[k])?x.ruta_paradas[k]:[];
-const filasParadasConductor=(x,k,tipo,refs)=>{const puntos=multiruta(x,k),titulo=k.toUpperCase();if(!puntos.length)return [[titulo,x[k]],...refs.filter(([campo])=>campo===k).map(([,valor])=>['REFERENCIA DEL '+titulo,valor])];
- return puntos.flatMap((p,i)=>{const etiqueta=titulo+(puntos.length>1?' '+(i+1):''),mostrarRef=tipo===2||(k==='origen'&&enlaceGpsOrigenValido(p.gps));return [[etiqueta,p.direccion],...(p.referencia&&mostrarRef?[['REFERENCIA · '+etiqueta,p.referencia]]:[])];});};
+const puntosAvisoConductor=(x,k)=>{
+ const texto=v=>String(v??'').trim(),titulo=k==='origen'?'Origen':'Destino';
+ const clave=v=>texto(v).normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/\s+/g,' ');
+ const enlace=(gps,direccion)=>{
+  gps=texto(gps);
+  if(enlaceGpsOrigenValido(gps))return gps;
+  const coord=texto(direccion).match(/^(?:MI UBICACI[ÓO]N:\s*)?(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)$/i);
+  if(!coord)return '';
+  const lat=Number(coord[1]),lng=Number(coord[2]);if(Math.abs(lat)>90||Math.abs(lng)>180)return '';
+  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(lat+','+lng);
+ };
+ const lista=multiruta(x,k).filter(p=>texto(p?.direccion));
+ const puntos=lista.length?lista:[{direccion:x[k],gps:x['gps_'+k],referencia:x['referencia_'+k]}];
+ return puntos.map((p,i)=>{
+  const direccion=texto(p.direccion),esMisma=Boolean(direccion)&&clave(direccion)===clave(x[k]);
+  const gps=enlace(p.gps||(esMisma?x['gps_'+k]:''),direccion),referencia=texto(p.referencia)||(esMisma?texto(x['referencia_'+k]):'');
+  return {direccion,referencia,gps,titulo:titulo+(puntos.length>1?' '+(i+1):'')};
+ });
+};
+const filasParadasConductor=(x,k,tipo)=>puntosAvisoConductor(x,k).flatMap(p=>{
+ const titulo=p.titulo.toUpperCase(),mostrar=tipo===2||(tipo===1&&k==='origen'&&p.gps);
+ return [[titulo,p.direccion],...(mostrar&&p.referencia?[['REFERENCIA DEL '+titulo,p.referencia]]:[])];
+});
 function prepararParadasDespacho(form,contexto,catalogosDatos){
  const e=form.elements, field=k=>form.querySelector('#nuevo_'+k), meta=(k,p)=>e[p+'_'+k];
  const leerPunto=k=>({direccion:e[k].value.startsWith('__')?field(k).value.trim():e[k].value,referencia:meta(k,'referencia')?.value.trim()||'',gps:meta(k,'gps')?.value.trim()||''});
@@ -1180,7 +1202,8 @@ function prepararParadasDespacho(form,contexto,catalogosDatos){
  const api=montarEditorParadas(form,{contexto,total:()=>e.valor_conductor.value,leerPunto,
   catalogo:k=>catalogosDatos(k).map(direccion=>({direccion,referencia:'',gps:''})),
   empezarPunto:k=>{for(const prop of ['referencia','gps']){const n=meta(k,prop);if(n)n.value='';}},
-  adoptarPunto:(k,p)=>{if(!p)return;if(!Array.from(e[k].options).some(o=>o.value===p.direccion))e[k].add(new Option(p.direccion,p.direccion));e[k].value=p.direccion;e[k].dispatchEvent(new Event('change',{bubbles:true}));for(const campo of ['referencia','gps']){const n=meta(k,campo);if(n&&n.value!==String(p[campo]||'')){n.value=p[campo]||'';n.dispatchEvent(new Event('change',{bubbles:true}));}}},
+  detalleGuardado:(k,p)=>({...p,...form.mvDatosRuta?.para(k,p.direccion)}),
+  adoptarPunto:(k,p)=>{if(!p)return;p={...p,...form.mvDatosRuta?.para(k,p.direccion)};if(!Array.from(e[k].options).some(o=>o.value===p.direccion))e[k].add(new Option(p.direccion,p.direccion));e[k].value=p.direccion;e[k].dispatchEvent(new Event('change',{bubbles:true}));for(const campo of ['referencia','gps']){const n=meta(k,campo);if(n&&n.value!==String(p[campo]||'')){n.value=p[campo]||'';n.dispatchEvent(new Event('change',{bubbles:true}));}}form.mvDatosRuta?.confirmar(k);},
   alCambiar:p=>{const mas=p.origen.length>1||p.destino.length>1;const llave=mas?JSON.stringify(p):'';form.mvRutaManual=mas;if(llave!==ultima){ultima=llave;if(e.tarifa_id)e.tarifa_id.value='';if(e.valor_conductor)e.valor_conductor.value='';}if(mas)form.querySelector('#tarifaSelectorLabel')?.classList.add('hide');}
  });
  for(const k of ['empresa_id','empleado_id'])e[k].addEventListener('change',()=>{ultima='';form.mvRutaManual=false;});
@@ -1203,7 +1226,7 @@ if (encabezadoSolicitud) encabezadoSolicitud.src = '/solicitud-del-servicio.jpeg
 try {
   await logoTarjeta.decode();
   if (encabezadoSolicitud) await encabezadoSolicitud.decode();
-}catch(e){alert('No se pudieron cargar las imágenes de la tarjeta. Recarga la página e inténtalo nuevamente.');return}const d=new Date(x.fecha_servicio),fmt=o=>Number.isNaN(d.getTime())?'Por confirmar':d.toLocaleString('es-EC',{timeZone:'America/Guayaquil',...o});const pago=({efectivo:'Efectivo',transferencia:'Transferencia',tarjeta_credito:'Tarjeta de crédito',mensual_factura:'Crédito corporativo',otro:'Otro método'})[x.forma_pago]||x.forma_pago||'Por confirmar';const c=document.createElement('canvas');c.width=1000;c.height=1400;const g=c.getContext('2d');const gestor=tipo===3&&String(vehiculo.numero_unidad).trim()==='100';const referenciasConductor=tipo===1||tipo===2?referenciasGpsParaConductor(x,tipo===1).filter(([campo])=>tipo===2||campo==='origen'):[];const rutaConReferencia=campo=>filasParadasConductor(x,campo,tipo,referenciasConductor);const rows=gestor?[['USUARIO / PASAJERO',pasajero.nombre],...(!horaOmitida(d)?[['__MP1_FECHA_HORA__',[fmt({dateStyle:'medium'}),fmt({timeStyle:'short'})]]]:[['FECHA',fmt({dateStyle:'medium'})]]),['ORIGEN',x.origen],['DESTINO',x.destino],['__MP1_GESTOR_ASIGNADO__','CONDUCTOR GESTOR ASIGNADO']]:tipo===3?[['TELÉFONO',conductor.telefono||conductor.celular],['PLACA',[vehiculo.placa,vehiculo.numero_unidad?'('+vehiculo.numero_unidad+')':''].filter(Boolean).join('　　')],['COLOR',String(vehiculo.color||'Por confirmar').toLocaleUpperCase('es-EC')],['VEHÍCULO',[vehiculo.marca,vehiculo.modelo].filter(Boolean).join(' · ')],['USUARIO / PASAJERO',pasajero.nombre],...(!horaOmitida(d)?[['__MP1_FECHA_HORA__',[fmt({dateStyle:'medium'}),fmt({timeStyle:'short'})]]]:[['FECHA',fmt({dateStyle:'medium'})]]),['ORIGEN',x.origen],['DESTINO',x.destino],['CONDUCTOR',conductor.nombre]]:[...(tipo===2?[['PASAJERO',pasajero.nombre],['TELÉFONO',pasajero.telefono||pasajero.celular]]:[]),['FECHA',fmt({dateStyle:'medium'})],...(!horaOmitida(d)?[['HORA',fmt({timeStyle:'short'})]]:[]),...((tipo===1||tipo===2)?[...rutaConReferencia('origen'),...rutaConReferencia('destino')]:[]),['TARIFA',x.valor_conductor==null?'Por confirmar':'USD '+Number(x.valor_conductor).toFixed(2)],['FORMA DE PAGO',pago],...(!x.conductor_id?[['ASIGNACIÓN','Conductor pendiente']]:[])];const driverCard=tipo!==3;const valueSize=driverCard?46:36,labelSize=driverCard?36:30,lineHeight=driverCard?54:44,labelGap=driverCard?52:43;const wrap=v=>{g.font='bold '+valueSize+'px Arial';let lines=[],line='';for(const word of String(v||'Por confirmar').split(/\s+/)){if(line&&g.measureText(line+' '+word).width>750){lines.push(line);line=word}else line+=(line?' ':'')+word}lines.push(line);return lines};const prepared=rows.map(([k,v])=>[k,k==='__MP1_FECHA_HORA__'?[v]:wrap(v)]);const altoEncabezado = encabezadoSolicitud ? Math.round(960 * encabezadoSolicitud.naturalHeight / encabezadoSolicitud.naturalWidth) : 0;
+}catch(e){alert('No se pudieron cargar las imágenes de la tarjeta. Recarga la página e inténtalo nuevamente.');return}const d=new Date(x.fecha_servicio),fmt=o=>Number.isNaN(d.getTime())?'Por confirmar':d.toLocaleString('es-EC',{timeZone:'America/Guayaquil',...o});const pago=({efectivo:'Efectivo',transferencia:'Transferencia',tarjeta_credito:'Tarjeta de crédito',mensual_factura:'Crédito corporativo',otro:'Otro método'})[x.forma_pago]||x.forma_pago||'Por confirmar';const c=document.createElement('canvas');c.width=1000;c.height=1400;const g=c.getContext('2d');const gestor=tipo===3&&String(vehiculo.numero_unidad).trim()==='100';const referenciasConductor=tipo===1||tipo===2?referenciasGpsParaConductor(x,tipo===1).filter(([campo])=>tipo===2||campo==='origen'):[];const rutaConReferencia=campo=>filasParadasConductor(x,campo,tipo);const rows=gestor?[['USUARIO / PASAJERO',pasajero.nombre],...(!horaOmitida(d)?[['__MP1_FECHA_HORA__',[fmt({dateStyle:'medium'}),fmt({timeStyle:'short'})]]]:[['FECHA',fmt({dateStyle:'medium'})]]),['ORIGEN',x.origen],['DESTINO',x.destino],['__MP1_GESTOR_ASIGNADO__','CONDUCTOR GESTOR ASIGNADO']]:tipo===3?[['TELÉFONO',conductor.telefono||conductor.celular],['PLACA',[vehiculo.placa,vehiculo.numero_unidad?'('+vehiculo.numero_unidad+')':''].filter(Boolean).join('　　')],['COLOR',String(vehiculo.color||'Por confirmar').toLocaleUpperCase('es-EC')],['VEHÍCULO',[vehiculo.marca,vehiculo.modelo].filter(Boolean).join(' · ')],['USUARIO / PASAJERO',pasajero.nombre],...(!horaOmitida(d)?[['__MP1_FECHA_HORA__',[fmt({dateStyle:'medium'}),fmt({timeStyle:'short'})]]]:[['FECHA',fmt({dateStyle:'medium'})]]),['ORIGEN',x.origen],['DESTINO',x.destino],['CONDUCTOR',conductor.nombre]]:[...(tipo===2?[['PASAJERO',pasajero.nombre],['TELÉFONO',pasajero.telefono||pasajero.celular]]:[]),['FECHA',fmt({dateStyle:'medium'})],...(!horaOmitida(d)?[['HORA',fmt({timeStyle:'short'})]]:[]),...((tipo===1||tipo===2)?[...rutaConReferencia('origen'),...rutaConReferencia('destino')]:[]),['TARIFA',x.valor_conductor==null?'Por confirmar':'USD '+Number(x.valor_conductor).toFixed(2)],['FORMA DE PAGO',pago],...(!x.conductor_id?[['ASIGNACIÓN','Conductor pendiente']]:[])];const driverCard=tipo!==3;const valueSize=driverCard?46:36,labelSize=driverCard?36:30,lineHeight=driverCard?54:44,labelGap=driverCard?52:43;const wrap=v=>{g.font='bold '+valueSize+'px Arial';let lines=[],line='';for(const word of String(v||'Por confirmar').split(/\s+/)){if(line&&g.measureText(line+' '+word).width>750){lines.push(line);line=word}else line+=(line?' ':'')+word}lines.push(line);return lines};const prepared=rows.map(([k,v])=>[k,k==='__MP1_FECHA_HORA__'?[v]:wrap(v)]);const altoEncabezado = encabezadoSolicitud ? Math.round(960 * encabezadoSolicitud.naturalHeight / encabezadoSolicitud.naturalWidth) : 0;
 const desplazamiento = encabezadoSolicitud ? altoEncabezado - 175 : 0;
 const margenBajoFranja = tipo === 2 || tipo === 3 ? 64 : 0;
 c.height=(tipo===1?500+desplazamiento:370+margenBajoFranja)+prepared.reduce((n,[k,l])=>n+(k==='__MP1_GESTOR_ASIGNADO__'?0:labelGap)+32+l.length*lineHeight,0)+45;g.fillStyle='#ffffff';g.fillRect(0,0,c.width,c.height);const w=880,h=w*logoTarjeta.naturalHeight/logoTarjeta.naturalWidth,hh=Math.min(h,260);g.drawImage(logoTarjeta,(1000-w*hh/h)/2,25,w*hh/h,hh);if(tipo===1){
@@ -1245,8 +1268,9 @@ let y=tipo===1?555+desplazamiento:400+margenBajoFranja;for(const [k,lines] of pr
    presentar();fila.append(label,input,lapiz,cancelar);campos.append(fila);
   };
   montarDato('📞','Teléfono del pasajero',pasajero.telefono||pasajero.celular,'tel',v=>/^\+?[\d\s().-]+$/.test(v)&&/^\d{7,15}$/.test(v.replace(/\D/g,'')));
-  montarDato('📍','GPS de origen',x.gps_origen,'url',enlaceGpsOrigenValido);
-  montarDato('🏁','GPS de destino',x.gps_destino,'url',enlaceGpsOrigenValido);
+  for(const [lado,icono] of [['origen','📍'],['destino','🏁']]){
+   for(const p of puntosAvisoConductor(x,lado))montarDato(icono,'GPS de '+p.titulo.toLowerCase(),p.gps,'url',enlaceGpsOrigenValido);
+  }
   campos.append(aviso);dialog.append(campos);
  }
  const leyendaWhatsapp=()=>{
@@ -2083,7 +2107,7 @@ const recordLine=x=>{
      if(ruta.value!=='__nuevo__'){ruta.value='__nuevo__';ruta.dispatchEvent(new Event('change',{bubbles:true}));}
      nueva.value=direccion.toUpperCase().slice(0,nueva.maxLength>0?nueva.maxLength:150);nueva.dispatchEvent(new Event('input',{bubbles:true}));ref.value=referencia;ref.dispatchEvent(new Event('input',{bubbles:true}));
     }
-    field.value=dato;actualizar();sincronizarReferencia();
+    field.value=dato;form.mvDatosRuta?.confirmar(tipo);actualizar();sincronizarReferencia();
      if(key==='gps'&&refFaltante())ddl.addEventListener('close',()=>{if(form.isConnected&&!form.querySelector('dialog[open]'))botones.querySelector('[data-kind="referencia"]')?.click();},{once:true});
      ddl.close();if(key==='gps')form.dispatchEvent(new Event('mv-ruta-confirmada'));};
    btn.onclick=abrir;x.onclick=()=>ddl.close();guardar.onclick=guardarDato;
@@ -2159,7 +2183,32 @@ const recordLine=x=>{
  $('altaCancelar').onclick=()=>{pass.value=pasajeroPrevio;$('altaPasajero').classList.add('hide');$('altaAbrir').setAttribute('aria-expanded','false');($('altaAbrir').hidden?buscadorPasajero:$('altaAbrir')).focus();};
  for(const id of ['altaNombre','altaApellido','altaTelefono'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('altaGuardar').click();}});
  $('altaGuardar').onclick=async()=>{const nombres=$('altaNombre').value.trim(),apellidos=$('altaApellido').value.trim(),nombre=[nombres,apellidos].join(' '),telefono=$('altaTelefono').value.trim(),empresa=company.value,btn=$('altaGuardar'),estado=$('altaEstado');if(!nombres||!apellidos||!empresa){estado.textContent='Indica nombres, apellidos y empresa.';return}if(!/^9[0-9]{8}$/.test(telefono)){estado.textContent='Ingresa los nueve dígitos del celular, comenzando por 9, sin el cero inicial.';$('altaTelefono').focus();return}if(passengers.some(p=>p.empresa_id===empresa&&p.nombre.trim().toLowerCase()===nombre.toLowerCase())){estado.textContent='Ya existe un pasajero con ese nombre. Revisa la lista.';return}btn.disabled=true;try{const {data,error}=await sb.from('empleados').insert({empresa_id:empresa,nombre,nombres,apellidos,telefono:'+593'+telefono,activo:true}).select('id,empresa_id,nombre,direccion_domicilio,direccion_trabajo,otra_direccion,activo').single();if(error)throw Error(error.message);passengers.push(data);if(!form.isConnected||selectedTable!=='despacho')return;syncFiltroPasajeros();if(company.value!==empresa||pass.value!==altaNueva){msg('Pasajero registrado.');return;}sync();pass.value=data.id;pass.dispatchEvent(new Event('change'));$('altaNombre').value='';$('altaApellido').value='';$('altaTelefono').value='';$('altaAyuda').textContent='Pasajero registrado y seleccionado para esta carrera.';msg('Pasajero registrado.');}catch(e){estado.textContent='No se pudo registrar: '+e.message;}finally{btn.disabled=false;}};sync();filtrarPasajeros();const driverField=form.elements.conductor_id,vehicleField=form.elements.vehiculo_id;driverField.onchange=()=>{const x=vehicleRows.find(v=>v.conductor_id===driverField.value);vehicleField.value=x?.id||'';if(driverField.value&&!x)msg('El conductor no tiene vehículo vinculado.');};
- const metaRutaActual={};const cargarMetaRuta=campo=>{const selector=form.elements[campo],val=selector.value,dir=selector.selectedOptions[0]?.dataset.mvDireccionBase||(val.startsWith('__')?$('nuevo_'+campo).value:val);const externo=(pago.value==='efectivo'||(directoVip()&&pago.value==='transferencia'))&&pasajeroDeEmpresa()?.empresa_id!==vipEmpresa?.id;const lista=campo==='origen'?savedAddresses:savedDestinations;const matches=externo?[]:lista.filter(x=>x.empleado_id===pass.value&&normalizarRuta(x.direccion)===normalizarRuta(dir));const row=matches.length===1?matches[0]:null;const clave=pass.value+'|'+normalizarRuta(dir);if(metaRutaActual[campo]===clave)return;metaRutaActual[campo]=clave;form.elements['referencia_'+campo].value=row?.referencia||'';form.elements['gps_'+campo].value=row?.gps||'';};
+ const metaRutaActual={},detalleRutaBorrador=new Map();
+ const direccionMetaRuta=campo=>{const s=form.elements[campo],v=s.value;return s.selectedOptions[0]?.dataset.mvDireccionBase||(v.startsWith('__')?$('nuevo_'+campo).value:v);};
+ const claveMetaRuta=(campo,dir)=>JSON.stringify([contextoTarifa(),pass.value,campo,normalizarRuta(dir)]);
+ const paraMetaRuta=(campo,dir)=>dir?detalleRutaBorrador.get(claveMetaRuta(campo,dir)):undefined;
+ const camposMetaRuta=k=>({gps:form.elements['gps_'+k],referencia:form.elements['referencia_'+k]});
+ const escribirMetaRuta=(k,datos)=>{for(const [prop,el] of Object.entries(camposMetaRuta(k))){const valor=datos?.[prop]||'';if(el.value!==valor){el.value=valor;el.dispatchEvent(new Event('change',{bubbles:true}));}}};
+ form.mvDatosRuta={
+  para:paraMetaRuta,
+  confirmar(campo){
+   const dir=direccionMetaRuta(campo);if(!normalizarRuta(dir)||!contextoTarifa()||!pass.value||pass.value===altaNueva)return;
+   const clave=claveMetaRuta(campo,dir),e=camposMetaRuta(campo);
+   detalleRutaBorrador.set(clave,{referencia:e.referencia.value.trim(),gps:e.gps.value.trim()});
+   metaRutaActual[campo]=clave;
+  },
+  restaurar(campo){const dato=paraMetaRuta(campo,direccionMetaRuta(campo));if(dato)escribirMetaRuta(campo,dato);}
+ };
+ const cargarMetaRuta=campo=>{
+  const dir=direccionMetaRuta(campo),clave=claveMetaRuta(campo,dir);
+  if(metaRutaActual[campo]===clave)return;
+  metaRutaActual[campo]=clave;
+  const local=paraMetaRuta(campo,dir);if(local){escribirMetaRuta(campo,local);return;}
+  const externo=(pago.value==='efectivo'||(directoVip()&&pago.value==='transferencia'))&&pasajeroDeEmpresa()?.empresa_id!==vipEmpresa?.id;
+  const lista=campo==='origen'?savedAddresses:savedDestinations;
+  const matches=!dir||externo?[]:lista.filter(x=>x.empleado_id===pass.value&&normalizarRuta(x.direccion)===normalizarRuta(dir));
+  escribirMetaRuta(campo,matches.length===1?matches[0]:null);
+ };
  for(const campo of ['origen','destino']){form.elements[campo].addEventListener('change',()=>cargarMetaRuta(campo));$('nuevo_'+campo).addEventListener('change',()=>cargarMetaRuta(campo));}
  if(typeof HTMLDialogElement!=='undefined'&&typeof HTMLDialogElement.prototype.showModal==='function')form.mvEditorParadas=prepararParadasDespacho(form,()=>({empresa:contextoTarifa(),pasajero:pass.value}),k=>catalogoRutas[k]);
  const precioConductor=form.elements.valor_conductor;
@@ -2250,7 +2299,7 @@ const recordLine=x=>{
  renderGroup();
  }
  if(table==='despacho'){const formulario=$('entry'),estado=$('estadoCarrera');formulario.addEventListener('invalid',e=>{const campo=e.target;estado.textContent='Falta completar un campo obligatorio: '+(campo.closest('label')?.childNodes[0]?.textContent?.trim()||campo.name||'revisa el formulario')+'.';estado.style.color='#ad2424';},true);formulario.querySelector('#registrarCarrera').addEventListener('click',()=>{const faltante=[...formulario.elements].find(x=>x.willValidate&&!x.checkValidity());if(faltante){estado.textContent='Revisa el campo obligatorio: '+(faltante.closest('label')?.childNodes[0]?.textContent?.trim()||faltante.name||'sin completar')+'.';estado.style.color='#ad2424';faltante.scrollIntoView({behavior:'smooth',block:'center'});}else{estado.textContent='Procesando registro de carrera…';estado.style.color='#154c73';}})}
- $('entry').onsubmit=async e=>{e.preventDefault();if(table==='despacho'){for(const tipo of ['origen','destino']){const gps=e.target.elements['gps_'+tipo],ref=e.target.elements['referencia_'+tipo];if(gps?.value&&ref&&enlaceGpsOrigenValido(gps.value.trim())&&!ref.value.trim()){
+ $('entry').onsubmit=async e=>{e.preventDefault();if(table==='despacho'){for(const tipo of ['origen','destino']){e.target.mvDatosRuta?.restaurar(tipo);const gps=e.target.elements['gps_'+tipo],ref=e.target.elements['referencia_'+tipo];if(gps?.value&&ref&&enlaceGpsOrigenValido(gps.value.trim())&&!ref.value.trim()){
    avisoDespacho(mensajeReferenciaGps(tipo),true);const b=e.target.querySelector('.mv-dest-detail-pair[data-route-kind="'+tipo+'"] [data-kind="referencia"]');if(b){b.scrollIntoView({block:'center'});b.click();}else ref.focus();return;
   }}}if(e.target.mvGuardarContacto&&!(await e.target.mvGuardarContacto())){msg('No se pudo guardar el contacto.',true);return;}const f=new FormData(e.target),obj={};for(const [k,v] of f.entries())if(String(v).trim()&&!['fecha_carrera','hora_carrera'].includes(k))obj[k]=k.startsWith('valor_')?Number(v):String(v).trim();if(table==='despacho'){
  if(obj.gps_destino&&!enlaceGpsOrigenValido(obj.gps_destino)){avisoDespacho('Pega un enlace GPS válido del destino.',true);$('entry').elements.gps_destino.focus();return;}
