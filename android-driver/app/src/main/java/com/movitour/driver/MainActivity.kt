@@ -93,7 +93,7 @@ private fun DriverApp() {
     }) { openMenu ->
     Scaffold(topBar = {
         if (session != null) {
-            DriverTopBar(openMenu)
+            DriverTopBar(openMenu, destination == DriverDestination.Passenger)
         }
     }) { padding ->
         val fixedInbox = session != null && destination == DriverDestination.Online
@@ -128,6 +128,7 @@ private fun DriverApp() {
                     }
                 }
                 when (destination) {
+                    DriverDestination.Passenger -> PassengerScreen(accountClient, goOnline)
                     DriverDestination.Profile -> accountClient?.let { DriverProfileScreen(it, current.second, goOnline) }
                     DriverDestination.Referrals -> DriverReferralsPanel()
                     DriverDestination.Account -> accountClient?.let { FinanceScreen(it) }

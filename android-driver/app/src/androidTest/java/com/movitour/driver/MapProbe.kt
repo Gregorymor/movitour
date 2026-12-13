@@ -40,7 +40,7 @@ class MapProbe : Instrumentation() {
                         key(page) {
                             val pageModifier = if (page == DriverDestination.Online) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
                             Column(pageModifier.padding(10.dp)) {
-                                if (page == DriverDestination.Profile) {
+                                if (page == DriverDestination.Passenger) PassengerScreen(null) { page = DriverDestination.Online } else if (page == DriverDestination.Profile) {
                                     DriverProfileCard(Json.parseToJsonElement("""{"nombre":"Conductor de prueba","categoria":"socio_conductor","licencia_vence":"2028-01-15","vehiculos_asignados":[{"placa":"ABC-0123","unidad":105}]}""").jsonObject)
                                     var packet by remember { mutableStateOf(DriverDocumentPacket()) }
                                     DriverDocumentsForm(packet, false, onRetry = {}, onPick = { slot ->

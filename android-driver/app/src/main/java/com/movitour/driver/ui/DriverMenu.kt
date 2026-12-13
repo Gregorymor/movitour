@@ -38,12 +38,13 @@ enum class DriverDestination(val title: String, val symbol: ImageVector) {
     Profile("Mi perfil", Icons.Outlined.Badge),
     Account("Mi cuenta", Icons.Outlined.Person),
     Referrals("Mis referidos", Icons.Outlined.GroupAdd),
+    Passenger("Modo pasajero", Icons.Outlined.Person),
     Alerts("Notificaciones", Icons.Outlined.Notifications),
     Logout("Cerrar sesión", Icons.Outlined.Logout)
 }
 
 @Composable
-internal fun DriverTopBar(openMenu: () -> Unit) {
+internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false) {
     Surface(color = Color(0xFF112A49), contentColor = Color.White) {
         BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
             val logoWidth = minOf(112.dp, maxWidth * 0.28f)
@@ -59,7 +60,7 @@ internal fun DriverTopBar(openMenu: () -> Unit) {
                     MovitourLogo()
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Text("Conductor", style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    Text(if (passenger) "Pasajero" else "Conductor", style = MaterialTheme.typography.titleMedium, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -80,7 +81,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
     var name by remember(client, driverId) { mutableStateOf("Conductor") }
     var rating by remember(client, driverId) { mutableStateOf<String?>(null) }
     var photo by remember(client, driverId) { mutableStateOf<ImageBitmap?>(null) }
-    var request by remember { mutableStateOf<String?>(null) }
+
     var social by remember(client) { mutableStateOf<JsonObject?>(null) }
     LaunchedEffect(client, driverId, drawer.isOpen) {
         if (client == null || !drawer.isOpen) return@LaunchedEffect
@@ -114,21 +115,6 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
         catch (_: android.content.ActivityNotFoundException) {
             android.widget.Toast.makeText(context, "Sin aplicación compatible. Contacta a cmovitour@gmail.com", android.widget.Toast.LENGTH_LONG).show()
         }
-    }
-    request?.let { service ->
-        var detail by remember(service) { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { request = null }, title = { Text(service) }, text = {
-            Column {
-                Text("Consulta por correo a Movitour. Podrás revisar el mensaje antes de enviarlo. La reserva requiere confirmación.")
-                OutlinedTextField(value = detail, onValueChange = { detail = it.take(500) },
-                    label = { Text("Origen, destino y fecha") }, maxLines = 4)
-            }
-        }, confirmButton = {
-            TextButton(onClick = {
-                launchIntent(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:cmovitour@gmail.com?subject=" +
-                    Uri.encode("Consulta · " + service) + "&body=" + Uri.encode(detail))))
-            }) { Text("Preparar correo") }
-        }, dismissButton = { TextButton(onClick = { request = null }) { Text("Volver") } })
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = drawer.isOpen,
         scrimColor = navy.copy(alpha = 0.5f), drawerContent = {
@@ -185,9 +171,9 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Cerrar sesión", Icons.Outlined.Logout, DriverDestination.Logout)
             }
             HorizontalDivider()
-            Button(onClick = { request = "Modo pasajero" }, modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp).heightIn(min = 50.dp),
+            Button(onClick = { go(DriverDestination.Passenger) }, modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp).heightIn(min = 50.dp),
                 shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = navy)) {
-                Text("Modo pasajero · Consultar", fontWeight = FontWeight.Bold)
+                Text("Modo pasajero", fontWeight = FontWeight.Bold)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             for (network in listOf("Facebook","Instagram")) {
