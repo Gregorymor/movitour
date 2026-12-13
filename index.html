@@ -2321,7 +2321,37 @@ const recordLine=x=>{
  if(!obj.tarifa_id&&!obj.ruta_paradas){const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();const matches=availableTariffs.filter(t=>t.empresa_id===obj.empresa_id&&t.empleado_id===obj.empleado_id&&norm(t.origen)===norm(obj.origen)&&norm(t.destino)===norm(obj.destino));if(matches.length){msg('Ya existe una tarifa para esta ruta. Selecciona la tarifa guardada antes de registrar.',true);return;}
  obj.valor_cliente=null;
  }
- if(!Number.isFinite(obj.valor_conductor)||obj.valor_conductor<=0){avisoDespacho('Ingresa un precio conductor válido.',true);return;} const fecha=String(f.get('fecha_carrera')||''),hora=String(f.get('hora_carrera')||'');const d=new Date(fecha+'T'+(hora?hora+':00':'12:00:59.917')+'-05:00');if(!fecha||Number.isNaN(d.getTime())){msg('Selecciona una fecha válida.',true);return}obj.fecha_servicio=d.toISOString()}const resultado=await sb.from(dbTable).insert(obj);const {error}=resultado;if(error){
+ if(!Number.isFinite(obj.valor_conductor)||obj.valor_conductor<=0){avisoDespacho('Ingresa un precio conductor válido.',true);return;} const fecha=String(f.get('fecha_carrera')||''),hora=String(f.get('hora_carrera')||'');const d=new Date(fecha+'T'+(hora?hora+':00':'12:00:59.917')+'-05:00');if(!fecha||Number.isNaN(d.getTime())){msg('Selecciona una fecha válida.',true);return}obj.fecha_servicio=d.toISOString();
+ const botonRegistro=e.target.querySelector('#registrarCarrera');
+ if(e.target.mvVerificandoDuplicado)return;
+ e.target.mvVerificandoDuplicado=true;if(botonRegistro)botonRegistro.disabled=true;
+ const desbloquearRegistro=()=>{e.target.mvVerificandoDuplicado=false;if(botonRegistro)botonRegistro.disabled=false;};
+ try{
+  const normalizar=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleUpperCase('es-EC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const inicio=hora?new Date(Math.floor(d.getTime()/60000)*60000):d;
+  let consulta=sb.from('operaciones').select('numero_servicio,origen,destino,fecha_servicio,estado').eq('empresa_id',obj.empresa_id);
+  consulta=hora?consulta.gte('fecha_servicio',inicio.toISOString()).lt('fecha_servicio',new Date(inicio.getTime()+60000).toISOString()):consulta.eq('fecha_servicio',obj.fecha_servicio);
+  const {data:existentes,error:errDuplicado}=await consulta;
+  if(errDuplicado){avisoDespacho('No se pudo verificar si la carrera ya existe. Intenta nuevamente.',true);desbloquearRegistro();return;}
+  const duplicadas=(existentes||[]).filter(v=>!['anulada','anulado','cancelada','cancelado'].includes(String(v.estado||'').toLowerCase())&&normalizar(v.origen)===normalizar(obj.origen)&&normalizar(v.destino)===normalizar(obj.destino)&&horaOmitida(new Date(v.fecha_servicio))===!hora);
+  if(duplicadas.length){
+   avisoDespacho('ALERTA: Ya existe una carrera con la misma empresa, origen, destino, fecha y hora.',true);
+   const continuar=await new Promise(resolve=>{
+    const dialog=document.createElement('dialog');dialog.style.cssText='width:min(92vw,480px);box-sizing:border-box;border:2px solid #b42318;border-radius:12px;padding:18px;color:#861d1d;background:#fff5f5';
+    const titulo=document.createElement('h2');titulo.textContent='⚠️ CARRERA DUPLICADA';titulo.style.color='#b42318';
+    const texto=document.createElement('p');texto.textContent='Ya existe una carrera con la misma empresa, origen, destino, fecha y hora.';
+    const detalle=document.createElement('p');detalle.textContent='Servicio(s): '+duplicadas.map(v=>v.numero_servicio||'Sin número').join(', ');
+    const pregunta=document.createElement('strong');pregunta.textContent='¿Desea registrarla de todas maneras?';
+    const acciones=document.createElement('div');acciones.style.cssText='display:flex;flex-wrap:wrap;gap:10px;margin-top:16px';
+    const cancelar=document.createElement('button');cancelar.type='button';cancelar.textContent='No, cancelar';cancelar.style.cssText='background:#fff;color:#861d1d;border:1px solid #b42318';cancelar.onclick=()=>dialog.close('no');
+    const aceptar=document.createElement('button');aceptar.type='button';aceptar.textContent='Sí, registrar igualmente';aceptar.style.cssText='background:#b42318;color:white';aceptar.onclick=()=>dialog.close('si');
+    acciones.append(cancelar,aceptar);dialog.append(titulo,texto,detalle,pregunta,acciones);dialog.addEventListener('close',()=>{const ok=dialog.returnValue==='si';dialog.remove();resolve(ok);},{once:true});document.body.append(dialog);dialog.showModal();cancelar.focus();
+   });
+   if(!continuar){avisoDespacho('Registro cancelado. La carrera existente se conserva.',true);desbloquearRegistro();return;}
+  }
+ }catch(err){avisoDespacho('No se pudo completar el control de duplicidad.',true);desbloquearRegistro();return;}
+ }
+ let resultado;try{resultado=await sb.from(dbTable).insert(obj);}finally{if(table==='despacho'){e.target.mvVerificandoDuplicado=false;const b=e.target.querySelector('#registrarCarrera');if(b)b.disabled=false;}}const {error}=resultado;if(error){
   if(dbTable==='operaciones'&&sesionRechazada(resultado)){avisoDespacho(avisoSesion,true);return;}
   const m=dbTable==='operaciones'&&error.code==='P0001'?error.message:'No se pudo guardar: '+error.message;if(table==='despacho')avisoDespacho(m,true);else msg(m,true);return}if(table==='despacho'&&obj.empleado_id&&!(esPagoParticularVip(obj.forma_pago)&&obj.empresa_id===vipEmpresa?.id&&passengers.find(p=>p.id===obj.empleado_id)?.empresa_id!==vipEmpresa.id)){const tipo=String(f.get('origen')||'');if(['__registrar_direccion_domicilio','__registrar_direccion_trabajo'].includes(tipo)){const campo=tipo.replace('__registrar_','');const {error:de}=await sb.from('empleados').update({[campo]:obj.origen}).eq('id',obj.empleado_id).eq('empresa_id',obj.empresa_id).is(campo,null).select('id').maybeSingle();if(de){msg('Carrera registrada, pero no se pudo guardar la dirección del pasajero: '+de.message,true);await loadComplex();return}}const nuevos=['origen','destino'].flatMap(campo=>(obj.ruta_paradas?.[campo]||[{direccion:obj[campo],referencia:obj['referencia_'+campo],gps:obj['gps_'+campo]}]).map(p=>[campo,p]));for(const [campo,p] of nuevos){if(!p.direccion)continue;const tabla=campo==='origen'?'direcciones_pasajeros':'destinos_pasajeros',registro={empleado_id:obj.empleado_id,direccion:p.direccion};if(!obj.ruta_paradas&&e.target.elements[campo].selectedOptions[0]?.dataset.mvDireccionBase)continue;if(p.referencia)registro.referencia=p.referencia;if(p.gps)registro.gps=p.gps;const {error:he}=await sb.from(tabla).upsert(registro,{onConflict:'empleado_id,direccion'});if(he){msg('Carrera registrada, pero no se pudo actualizar el historial de direcciones: '+he.message,true);await loadComplex();return}}}msg('Registro guardado en Supabase.');await loadComplex()};
  }catch(e){if(selectedTable!==table)return;msg('No se pudo cargar: '+e.message,true);$('records').innerHTML='<h2>No se pudo cargar el módulo</h2><p>'+esc(e.message)+'</p><button type="button" id="retryLoad">Reintentar</button>';$('retryLoad').onclick=load}
