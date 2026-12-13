@@ -64,7 +64,12 @@ private fun DriverApp() {
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var reconnecting by remember { mutableStateOf(false) }
+    DisposableEffect(accountClient) {
+        val owned = accountClient
+        onDispose { owned?.auth?.stopAutoRefreshForCurrentSession() }
+    }
     LaunchedEffect(accountClient) {
+        reconnecting = false
         val activeClient = accountClient ?: return@LaunchedEffect
         activeClient.auth.sessionStatus.collect { status ->
             if (accountClient !== activeClient) return@collect
@@ -103,7 +108,21 @@ private fun DriverApp() {
             if (current != null) {
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("Reconectando con Movitour. No es necesario cerrar sesión.", color = Color(0xFF52677E))
+                    Text("Intentando recuperar la sesión. Verifica tu conexión a Internet.", color = Color(0xFF52677E))
+                    OutlinedButton(onClick = {
+                        val previous = accountClient
+                        previous?.auth?.stopAutoRefreshForCurrentSession()
+                        session = null
+                        accountClient = null
+                        logoutAction = null
+                        confirmLogout = false
+                        fleet = emptyList()
+                        secret = ""
+                        reconnecting = false
+                        error = "Ingresa tu contraseña para iniciar una nueva sesión."
+                        goOnline()
+                        scope.launch { previous?.close() }
+                    }) { Text("Volver a iniciar sesión") }
                 }
                 when (destination) {
                     DriverDestination.Referrals -> DriverReferralsPanel()
@@ -151,6 +170,8 @@ private fun DriverApp() {
                                     autoLoadFromStorage = false
                                     autoSaveToStorage = false
                                     alwaysAutoRefresh = true
+                                    // Keep the SDK retry job alive across background/foreground transitions.
+                                    enableLifecycleCallbacks = false
                                 }
                                 install(Postgrest)
                             }

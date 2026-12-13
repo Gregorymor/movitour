@@ -260,7 +260,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.2", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
     }
 }
 
@@ -374,6 +374,15 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>) {
     DriverStreetMap(fix,vehicles)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (active && !foreground) "GPS en pausa" else message)
+            if (active && foreground && fix == null) {
+                TextButton(onClick = {
+                    val settings = if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+                    else android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    try { context.startActivity(settings) }
+                    catch (_: android.content.ActivityNotFoundException) { message = "Abre Ajustes y revisa la ubicación y los permisos." }
+                }) { Text("Revisar ajustes de ubicación") }
+            }
             Button(onClick = {
                 if (active) { active = false; fix = null; message = "GPS desactivado" }
                 else if (permitted()) active = true

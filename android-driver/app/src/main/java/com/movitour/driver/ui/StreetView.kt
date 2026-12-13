@@ -50,7 +50,7 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                org.osmdroid.config.Configuration.getInstance().userAgentValue = "MovitourConductores/0.2 (https://viper.moviturs.com)"
+                org.osmdroid.config.Configuration.getInstance().userAgentValue = "MovitourConductores/0.3 (https://viper.moviturs.com)"
                 MapView(ctx).apply {
                     setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)

@@ -70,8 +70,8 @@ jobs:
       - name: Preparar prueba de actualización
         run: |
           sudo chown "$(whoami)" /dev/kvm
-          curl -fsSL --retry 3 https://viper.moviturs.com/movitour-alfa-01.apk -o old.apk
-          echo "08a43de601e4f8bd6a149425b64133142c8c4e1193fae4e3ea822dc2077a30c4  old.apk" | sha256sum -c -
+          curl -fsSL --retry 3 https://viper.moviturs.com/movitour-alfa-02.apk -o old.apk
+          echo "2acb28c68c58c6409ff5d7e10b4c6c1582e276e374f57119e323fe429bd8263b  old.apk" | sha256sum -c -
       - name: Probar mapa, GPS y navegación
         uses: reactivecircus/android-emulator-runner@v2
         with:
