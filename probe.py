@@ -104,12 +104,13 @@ find('En Línea')
 find('Programadas',True)
 find('Volver')
 tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-labels=('En Línea','Programadas','Volver')
+labels=('Programadas','Volver')
+assert not any(n.get('text')=='En Línea' for n in tree.iter('node')), 'Programadas no debe mostrar En Línea'
 row={n.get('text'):tuple(map(int,re.findall(r'\d+',n.get('bounds')))) for n in tree.iter('node') if n.get('text') in labels}
 assert set(row)==set(labels),row
 assert len({(row[label][1],row[label][3]) for label in labels})==1,row
-assert row[labels[0]][2] <= row[labels[1]][0] and row[labels[1]][2] <= row[labels[2]][0],row
-print('OK misma fila En Línea, Programadas y Volver',flush=True)
+assert row[labels[0]][2] <= row[labels[1]][0],row
+print('OK Programadas solo muestra Programadas y Volver en una fila',flush=True)
 shot('navegacion-conductor')
 find('Volver',True)
 find('Programadas',True)

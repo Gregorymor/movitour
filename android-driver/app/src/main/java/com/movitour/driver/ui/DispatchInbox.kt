@@ -154,7 +154,9 @@ fun DispatchInbox(
         if (fixedGpsPage) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                RideNavButton("En Línea", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
+                if (!showScheduled) {
+                    RideNavButton("En Línea", active = true, modifier = Modifier.weight(1f)) { showScheduled = false }
+                }
                 RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1f)) { showScheduled = true }
                 if (showScheduled) {
                     RideNavButton("Volver", modifier = Modifier.weight(1f), onClick = returnToRides)
@@ -284,7 +286,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.9", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.10", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }
