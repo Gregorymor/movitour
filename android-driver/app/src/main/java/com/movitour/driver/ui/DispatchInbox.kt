@@ -273,7 +273,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.1", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }
@@ -326,7 +326,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
     var fix by remember { mutableStateOf<android.location.Location?>(null) }
-    var message by remember { mutableStateOf("GPS desactivado") }
+    var message by remember { mutableStateOf("Buscando señal GPS…") }
     fun permitted() = context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED || context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
         active = permitted()
@@ -339,7 +339,13 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) }
     DisposableEffect(owner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ -> foreground = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            foreground = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                active = permitted()
+                if (!active) message = "Permiso de ubicación no concedido"
+            }
+        }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
@@ -389,7 +395,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
     DriverStreetMap(fix, vehicles, mapHeight)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (active && !foreground) "GPS en pausa" else message)
-            if (active && foreground && fix == null) {
+            if (foreground && fix == null) {
                 TextButton(onClick = {
                     val settings = if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                         android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
@@ -398,11 +404,6 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
                     catch (_: android.content.ActivityNotFoundException) { message = "Abre Ajustes y revisa la ubicación y los permisos." }
                 }) { Text("Revisar ajustes de ubicación") }
             }
-            Button(onClick = {
-                if (active) { active = false; fix = null; message = "GPS desactivado" }
-                else if (permitted()) active = true
-                else launcher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-            }, modifier = Modifier.fillMaxWidth()) { Text(if (active) "Desactivar GPS" else "Activar GPS") }
             Text("Ubicación local, únicamente con esta pantalla abierta. El mapa consulta la zona visible en OpenStreetMap.", style = MaterialTheme.typography.bodySmall)
     }
 }

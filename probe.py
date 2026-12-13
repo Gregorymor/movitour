@@ -55,11 +55,15 @@ def fixed_bounds():
  assert 0 < tab[3] <= top < bottom <= caption[1],(tab,top,bottom,caption)
  return top,bottom
 map_bounds=fixed_bounds()
-button=find('Desactivar GPS')
+caption=find('Ubicación GPS')
+current_tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+labels={n.get('text','') for n in current_tree.iter('node')}
+assert 'Desactivar GPS' not in labels and 'Activar GPS' not in labels
+print('OK GPS automático sin botón de activación',flush=True)
 size=adb('shell','wm','size').decode()
 w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
-if button[3] + 25 < h-60:
- adb('shell','input','swipe',str(w//2),str(h-60),str(button[3]+25),'450')
+if caption[3] + 25 < h-60:
+ adb('shell','input','swipe',str(w//2),str(h-60),str(caption[3]+25),'450')
  assert fixed_bounds()==map_bounds
 find('Menú',True)
 find('Mis carreras')
