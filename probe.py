@@ -60,6 +60,10 @@ current_tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
 labels={n.get('text','') for n in current_tree.iter('node')}
 assert 'Desactivar GPS' not in labels and 'Activar GPS' not in labels
 print('OK GPS automático sin botón de activación',flush=True)
+descriptions={n.get('content-desc','') for n in current_tree.iter('node')}
+assert {'Centrar en mi ubicación','Acercar mapa','Alejar mapa'} <= descriptions,descriptions
+assert 'Ubicación' not in labels
+print('OK controles de mapa compactos, sin rótulo Ubicación',flush=True)
 size=adb('shell','wm','size').decode()
 w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
 if caption[3] + 25 < h-60:
