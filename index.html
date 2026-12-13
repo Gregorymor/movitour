@@ -45,6 +45,8 @@
 #items .driver-card-name{display:block;color:#112a49;line-height:1.2;font-weight:800;font-size:1.08rem;margin:0 0 5px}#items .driver-card-tags{display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap;margin-bottom:5px}#items .driver-card-category{font-size:.84rem;color:#344354;font-weight:650}#items .driver-card-detail{display:block;font-size:.88rem;line-height:1.35;color:#344354}
 
 .driver-admin-shortcuts{max-width:100%;margin:12px 0;padding:12px;border:1px solid #d8e3ef;border-radius:10px;background:#edf4fa}.driver-admin-shortcuts select{width:100%;min-width:0;color:#112a49;background:#fff;font-weight:750;margin-top:5px}
+
+.mv-cotizador-ubicacion-marco{position:relative;isolation:isolate}.mv-cotizador-mi-ubicacion{position:absolute;z-index:1000;top:10px;left:51px;min-height:44px;background:#fff;color:#123f75;border:1px solid #7ca3cf;border-radius:.58rem;box-shadow:0 2px 6px #132c4d36;margin:0;padding:.45rem .68rem;font-size:.87rem;cursor:pointer}.mv-cotizador-mi-ubicacion span{font-size:1.15em;color:#1468d4;font-weight:800}.mv-cotizador-mi-ubicacion:focus-visible{outline:3px solid #1d64ae;outline-offset:2px}.mv-cotizador-mi-ubicacion:disabled{opacity:.75;cursor:wait}.mv-cotizador-ubicacion-marco>[data-map][hidden]+.mv-cotizador-mi-ubicacion{position:relative;top:auto;left:auto;margin:.4rem 0}
 </style><script>
 (function(){
  const soft=['#EAF2FC','#E8F5ED','#FFF3DE','#F1EAF9','#E6F4F5','#FCEDE8'], dark=['#245780','#23614B','#805012','#694986','#1B646C','#944232'];
@@ -1578,10 +1580,51 @@ const recordLine=x=>{
  script.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(cfg.webKey)+'&loading=async&callback='+cb+'&v=weekly&language=es&region=EC';
  script.onerror=fallo;document.head.append(script);});
  })().finally(()=>{googleMapsLoading=null;});return googleMapsLoading;};
+
+ const lienzoUbicacion=mapaPanel.querySelector('[data-map]');
+ const marcoUbicacion=document.createElement('div');marcoUbicacion.className='mv-cotizador-ubicacion-marco';
+ const botonUbicacion=document.createElement('button');botonUbicacion.type='button';botonUbicacion.className='mv-cotizador-mi-ubicacion';
+ botonUbicacion.setAttribute('aria-label','Centrar el mapa en mi ubicación');
+ botonUbicacion.innerHTML='<span aria-hidden="true">◎</span> Mi ubicación';
+ lienzoUbicacion.before(marcoUbicacion);marcoUbicacion.append(lienzoUbicacion,botonUbicacion);
+ let miUbicacion=null,marcaUbicacion=null;
+ function pintarMiUbicacion(centrar=false){
+  if(!miUbicacion)return false;
+  const {lat,lng,precision}=miUbicacion,zoom=precision>180?14:16;
+  if(marcaUbicacion?.setMap)marcaUbicacion.setMap(null);else marcaUbicacion?.remove?.();
+  marcaUbicacion=null;
+  
+  if(!mapInstance)return false;
+  marcaUbicacion=new google.maps.Marker({map:mapInstance,position:{lat,lng},title:'Mi ubicación',clickable:false,zIndex:99999,icon:{path:google.maps.SymbolPath.CIRCLE,scale:9,fillColor:'#1468d4',fillOpacity:1,strokeColor:'#fff',strokeWeight:3}});
+  if(centrar){mapInstance.panTo({lat,lng});mapInstance.setZoom(zoom);}
+  return true;
+ }
+ function avisoMiUbicacion(visible){
+  return visible?(miUbicacion.precision>180?'Ubicación aproximada marcada con un punto azul.':'Tu ubicación está marcada con un punto azul.'):'Ubicación obtenida, pero el mapa todavía no está listo.';
+ }
+ botonUbicacion.onclick=()=>{
+  if(botonUbicacion.disabled)return;
+  if(!navigator.geolocation?.getCurrentPosition){mapStatus.textContent='Este navegador no permite consultar la ubicación.';return;}
+  botonUbicacion.disabled=true;mapStatus.textContent='Buscando tu ubicación…';
+  function errorUbicacion(err){
+   botonUbicacion.disabled=false;
+   if(!mapaPanel.isConnected||!mapaPanel.open)return;
+   mapStatus.textContent=err?.code===1?'Permite la ubicación para este sitio y vuelve a tocar Mi ubicación.':err?.code===3?'La ubicación tardó demasiado. Vuelve a intentarlo.':'No pude obtener tu ubicación. Comprueba que la ubicación del dispositivo esté activada.';
+  }
+  try{navigator.geolocation.getCurrentPosition(({coords})=>{
+   botonUbicacion.disabled=false;
+   if(!mapaPanel.isConnected||!mapaPanel.open)return;
+   const {latitude:lat,longitude:lng,accuracy}=coords;
+   if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){errorUbicacion();return;}
+   miUbicacion={lat,lng,precision:Number.isFinite(accuracy)?accuracy:0};
+   try{mapStatus.textContent=avisoMiUbicacion(pintarMiUbicacion(true));}
+   catch{mapStatus.textContent='No pude dibujar el punto en el mapa. Vuelve a intentarlo.';}
+  },errorUbicacion,{enableHighAccuracy:true,timeout:12000,maximumAge:20000});}catch(e){errorUbicacion(e);}
+ };
  let mapLoading;const initMovitourMap=()=>{if(mapReady)return Promise.resolve();if(mapLoading)return mapLoading;mapLoading=(async()=>{mapBusy=true;try{mapStatus.textContent='Cargando Google Maps…';await cargarGoogleMaps();
  const {Map}=await google.maps.importLibrary('maps');const {PlaceAutocompleteElement}=await google.maps.importLibrary('places');const lienzoMapa=mapaPanel.querySelector('[data-map]');lienzoMapa.hidden=false;mapInstance=new Map(lienzoMapa,{center:{lat:-2.17,lng:-79.92},zoom:12,mapTypeControl:false,streetViewControl:false});
  for(const k of ['origen','destino']){const wrap=document.createElement('div'),label=document.createElement('label'),picker=new PlaceAutocompleteElement({includedRegionCodes:['ec']});label.textContent=k==='origen'?'Buscar origen':'Buscar destino';picker.setAttribute('aria-label',label.textContent);picker.style.width='100%';const choose=document.createElement('button');choose.type='button';choose.className='secondary';choose.textContent='Marcar '+k+' en mapa';choose.onclick=()=>{activePoint=k;mapStatus.textContent='Pulsa el punto de '+k+' en el mapa';};picker.addEventListener('gmp-select',async ev=>{try{const place=ev.placePrediction.toPlace();await place.fetchFields({fields:['formattedAddress','location']});if(place.location)setPoint(k,place.location.lat(),place.location.lng(),place.formattedAddress||'Ubicación seleccionada');}catch{mapStatus.textContent='No se pudo obtener la ubicación.';}});wrap.append(label,picker,choose);mapaPanel.querySelector('[data-lugares]').append(wrap);}
- mapInstance.addListener('click',ev=>{if(ev.latLng){const lat=ev.latLng.lat(),lng=ev.latLng.lng();setPoint(activePoint,lat,lng,lat.toFixed(6)+', '+lng.toFixed(6));}});mapReady=true;mapStatus.textContent='Busca las dos direcciones o marca puntos en el mapa.';}catch(err){mapaPanel.querySelector('[data-map]').hidden=true;mapStatus.textContent=err.message;throw err;}finally{mapBusy=false;}})().finally(()=>{mapLoading=null;});return mapLoading;};mapaPanel.addEventListener('toggle',()=>{if(mapaPanel.open)initMovitourMap().catch(()=>{});});
+ mapInstance.addListener('click',ev=>{if(ev.latLng){const lat=ev.latLng.lat(),lng=ev.latLng.lng();setPoint(activePoint,lat,lng,lat.toFixed(6)+', '+lng.toFixed(6));}});mapReady=true;mapStatus.textContent=miUbicacion?avisoMiUbicacion(pintarMiUbicacion(true)):'Busca las dos direcciones o marca puntos en el mapa.';}catch(err){mapaPanel.querySelector('[data-map]').hidden=true;mapStatus.textContent=err.message;throw err;}finally{mapBusy=false;}})().finally(()=>{mapLoading=null;});return mapLoading;};mapaPanel.addEventListener('toggle',()=>{if(mapaPanel.open)initMovitourMap().catch(()=>{});});
  const routeValue=k=>mapPoints[k]?mapPoints[k].lat+','+mapPoints[k].lng:(form.elements[k].value.startsWith('__')?($('nuevo_'+k)?.value||''):form.elements[k].value);
  const calcularRutaMapa=async (desdeCot=false)=>{const b=mapaPanel.querySelector('[data-compute]');b.disabled=true;try{const cotForm=$('cotizadorEncomiendas')?.querySelector('form');const val=(k,n)=>desdeCot&&cotForm?(mapPoints[k]?.label===cotForm.elements[n].value?routeValue(k):cotForm.elements[n].value.trim()):routeValue(k);const origin=val('origen','desde'),destination=val('destino','hasta');if(!origin||!destination)throw Error('Selecciona origen y destino.');mapStatus.textContent='Consultando ruta…';const r=await callMaps({action:'route',origin,destination});const km=r.distanceMeters/1000;mapStatus.textContent=km.toFixed(2)+' km · '+Math.ceil(r.durationSeconds/60)+' min estimados';const cot=$('cotizadorEncomiendas')?.querySelector('form');if(cot){if(!desdeCot){cot.elements.desde.value=mapPoints.origen?.label||origin;cot.elements.hasta.value=mapPoints.destino?.label||destination;if(!cot.elements.empresa.value)cot.elements.empresa.value=company.value;}cot.elements.km.value=km.toFixed(2);}}catch(err){mapStatus.textContent=err.message;}finally{b.disabled=false;}};mapaPanel.querySelector('[data-compute]').onclick=()=>calcularRutaMapa(Boolean(cotizador?.open));
 
