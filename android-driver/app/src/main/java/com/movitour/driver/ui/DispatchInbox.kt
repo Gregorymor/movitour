@@ -48,6 +48,7 @@ fun DispatchInbox(
     advanceAssignment: suspend (String, String) -> String = { id, action -> repository.advanceRide(id, action) },
     sharedOffers: Boolean = false,
     onToggleSharedOffers: (() -> Unit)? = null,
+    checkoutSupported: Boolean? = true,
     arriveAssignment: suspend (String) -> DriverCheckout = { repository.arriveAtDestination(it) },
     closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) }
 ) {
@@ -294,12 +295,17 @@ fun DispatchInbox(
     var progressRide by remember { mutableStateOf<AssignedRide?>(null) }
     progressRide?.let { ride ->
         val boarding = ride.status == RideStatus.ACCEPTED
-        val action = "abordar"
-        val expected = "en_curso"
-        val next = RideStatus.BOARDED
+        val legacyClose = !boarding && checkoutSupported == false && ride.checkout == null
+        val action = if (boarding) "abordar" else "terminar"
+        val expected = if (boarding) "en_curso" else "finalizada"
+        val next = if (boarding) RideStatus.BOARDED else RideStatus.COMPLETED
         AlertDialog(onDismissRequest = { progressRide = null },
             title = { Text(if (boarding) "Confirmar abordaje" else "Confirmar fin de la carrera") },
-            text = { Text(ride.number + " · " + if (boarding) "Confirma solo si el pasajero ya está en el vehículo." else "Confirma solo si el pasajero ya llegó a su destino.") },
+            text = { Text(ride.number + " · " + when {
+                boarding -> "Confirma solo si el pasajero ya está en el vehículo."
+                legacyClose -> "Esta central aún usa el cierre anterior. Aquí se registra la finalización, no el pago ni la calificación."
+                else -> "Confirma solo si el pasajero ya llegó a su destino."
+            }) },
             dismissButton = { TextButton(onClick = { progressRide = null }) { Text("Cancelar") } },
             confirmButton = { Button(enabled = acceptingRideId == null && error == null && rides.any { it.id == ride.id && it.status == ride.status }, onClick = {
                 progressRide = null
@@ -309,7 +315,11 @@ fun DispatchInbox(
                 acceptanceError = null
                 scope.launch {
                     try {
-                        if (!boarding) {
+                        if (!boarding && !legacyClose) {
+                            if (checkoutSupported != true) {
+                                acceptanceError = "No se pudo verificar el nuevo cierre. Revisa la conexión antes de volver a intentar."
+                                return@launch
+                            }
                             val summary = arriveAssignment(ride.id)
                             rides = rides.map { if (it.id == ride.id) it.copy(checkout = summary) else it }
                             acceptanceMessage = ride.number + ": Llegada registrada"
@@ -319,7 +329,7 @@ fun DispatchInbox(
                             expected -> {
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = next) else it }
                                 if (waitingRide == ride.id) updatePickupWait(null)
-                                acceptanceMessage = ride.number + ": Abordado"
+                                acceptanceMessage = ride.number + if (boarding) ": Abordado" else ": Terminada"
                                 historyRefresh++
                             }
                             "avisos_pendientes" -> acceptanceError = "Central debe confirmar los avisos al conductor y al cliente antes de terminar la carrera."

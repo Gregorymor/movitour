@@ -57,6 +57,8 @@ private fun DriverApp() {
     val offeredRideIds = remember(session) { mutableSetOf<String>() }
     val deadlines = remember(session) { mutableMapOf<String,Long>() }
     var sharedOffers by remember(session) { mutableStateOf(false) }
+    var sharedOffersSupported by remember(session) { mutableStateOf(false) }
+    var checkoutSupported by remember(session) { mutableStateOf<Boolean?>(null) }
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
     var destination by remember { mutableStateOf(DriverDestination.Online) }
     var fleet by remember { mutableStateOf(emptyList<Vehicle>()) }
@@ -68,6 +70,15 @@ private fun DriverApp() {
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var reconnecting by remember { mutableStateOf(false) }
+    LaunchedEffect(session, reconnecting) {
+        val active = session ?: return@LaunchedEffect
+        if (reconnecting) return@LaunchedEffect
+        while (true) {
+            sharedOffersSupported = active.first.supportsDispatchStep("viper_ofertas_disponibles") == true
+            checkoutSupported = active.first.supportsDispatchStep("viper_cierres_pendientes")
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
     DisposableEffect(accountClient) {
         val owned = accountClient
         onDispose { owned?.auth?.stopAutoRefreshForCurrentSession() }
@@ -143,7 +154,8 @@ private fun DriverApp() {
                             modifier = if (fixedInbox) Modifier.weight(1f) else Modifier,
                             onReturnToOnline = if (destination == DriverDestination.Online) null else goOnline,
                             page = destination, vehicles = fleet, offeredRideIds = offeredRideIds, deadlines = deadlines,
-                            sharedOffers = sharedOffers, onToggleSharedOffers = {
+                            checkoutSupported = checkoutSupported,
+                            sharedOffers = sharedOffers, onToggleSharedOffers = if (!sharedOffersSupported) null else { {
                                 scope.launch {
                                     try {
                                         val next = !sharedOffers
@@ -152,7 +164,7 @@ private fun DriverApp() {
                                     } catch (cancelled: CancellationException) { throw cancelled }
                                       catch (_: Exception) { error = "No se pudo cambiar la disponibilidad para ofertas." }
                                 }
-                            })
+                            } })
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

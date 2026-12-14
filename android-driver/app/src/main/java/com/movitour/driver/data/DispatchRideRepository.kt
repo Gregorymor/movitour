@@ -4,6 +4,7 @@ import com.movitour.driver.ui.AssignedRide
 import com.movitour.driver.ui.RideStatus
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.json.*
@@ -49,6 +50,14 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     var sharedOffersEnabled = false
         private set
     private var shareHeartbeatAt = 0L
+
+    // A missing endpoint is different from a timeout, expired session, or denied access.
+    suspend fun supportsDispatchStep(rpc: String): Boolean? = try {
+        client.postgrest.rpc(rpc)
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+      catch (e: PostgrestRestException) { if (e.code == "PGRST202") false else null }
+      catch (_: Exception) { null }
 
     suspend fun sharedOffersOnline(on: Boolean, force: Boolean = false): Boolean {
         if (!on) sharedOffersEnabled = false
