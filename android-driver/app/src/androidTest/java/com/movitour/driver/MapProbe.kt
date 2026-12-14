@@ -104,7 +104,7 @@ class MapProbe : Instrumentation() {
                                         packet = packet.copy(files = packet.files + slot.key)
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
-                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
+                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),showDispatchGpsSharing=true,onToggleSharedOffers={},
                                     readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting) else it } + earlier },
                                     confirmAssignment = { id,minutes -> check(minutes==10); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
                                     waitAssignment = { id -> check(testOffers && id == accepted && progress == RideStatus.ACCEPTED); waiting = true; true },

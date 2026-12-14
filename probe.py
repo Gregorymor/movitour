@@ -157,6 +157,25 @@ def test_offer_and_checkout():
  # The notification shade belongs to Android, not to the app; close it before the next suite.
  adb('shell','cmd','statusbar','collapse')
 
+def test_compact_controls():
+ # Exercise the production GPS sharing widget on a short phone viewport.
+ adb('shell','am','force-stop',app)
+ adb('shell','wm','size','720x1280')
+ adb('shell','wm','density','320')
+ adb('shell','settings','put','system','font_scale','1.20')
+ try:
+  adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
+  find('Compartir GPS con Despacho')
+  for label in ['Aceptar','Rechazar','Disponibles']:
+   bounds=find(label)
+   assert bounds[1]<bounds[3] and bounds[3]<=1280,(label,bounds)
+  shot('controles-compactos')
+ finally:
+  adb('shell','am','force-stop',app)
+  adb('shell','wm','size','reset')
+  adb('shell','wm','density','reset')
+  adb('shell','settings','put','system','font_scale','1.0')
+
 def test_map_and_navigation():
  adb('shell','cmd','statusbar','collapse')
  adb('shell','am','force-stop',app)
@@ -300,7 +319,7 @@ def test_map_and_navigation():
  assert_no_driver_crash()
 
 errors=[]
-for name,test in [("Aviso, aceptación y cierre",test_offer_and_checkout),("Mapa, GPS y navegación",test_map_and_navigation)]:
+for name,test in [("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
  try:
   test()
   print("PASS",name,flush=True)

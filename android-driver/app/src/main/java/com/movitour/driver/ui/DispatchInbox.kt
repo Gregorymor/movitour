@@ -120,7 +120,7 @@ fun DispatchInbox(
             } finally {
                 loading = false
             }
-            kotlinx.coroutines.delay(10000)
+            kotlinx.coroutines.delay(if(error==null && page in listOf(DriverDestination.Online,DriverDestination.Alerts)) 3000L else 10000L)
         }
     }
 
@@ -390,11 +390,14 @@ fun DispatchInbox(
         }
     }
     val fixedGpsPage = page == DriverDestination.Online
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-    val compactMap = minOf(144.dp,maxHeight*0.21f)
-    val mapHeight = if (maxHeight == Dp.Infinity) 400.dp else
-        minOf(maxHeight * 0.57f + 84.dp, 524.dp, maxHeight - (if (featuredRide == null) 206.dp else 250.dp)).coerceAtLeast(88.dp)
-    Column(modifier = if (fixedGpsPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = if (fixedGpsPage) modifier.fillMaxSize() else modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
+        val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
+        BoxWithConstraints(bodySpace) {
+        val compactMap = if(maxHeight == Dp.Infinity) 144.dp else minOf(144.dp,maxHeight*0.21f)
+        val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
+            minOf(524.dp, maxHeight*0.80f, (maxHeight - (if(showDispatchGpsSharing) 142.dp else 94.dp)).coerceAtLeast(56.dp))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         if (canReturn && (page == DriverDestination.History || page == DriverDestination.Alerts)) {
             Button(
                 onClick = returnToRides,
@@ -519,6 +522,8 @@ fun DispatchInbox(
         }
         if (!fixedGpsPage) Text("Sesión iniciada · Alfa " + com.movitour.driver.BuildConfig.VERSION_NAME, modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
+        }
+        }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED
             val waiting = boarding && featuredRide.waitingForPassenger
@@ -578,7 +583,6 @@ fun DispatchInbox(
             RideNavButton("Rechazar", Modifier.weight(1f), enabled = ready) { picker = "Rechazar" }
             RideNavButton("Disponibles", Modifier.weight(1.15f), enabled = acceptingRideId == null) { picker = "Disponibles" }
         }
-    }
     }
 }
 

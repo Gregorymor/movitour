@@ -93,9 +93,9 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>
                         deadlines[id]=SystemClock.elapsedRealtime()+60000L
                     }
                 } catch(e:CancellationException) {throw e}
-                  catch(_:Exception) { delay(3000) }
+                  catch(_:Exception) { delay(4000) }
             }
-            delay(5000)
+            delay(3000)
         }
     }
 }

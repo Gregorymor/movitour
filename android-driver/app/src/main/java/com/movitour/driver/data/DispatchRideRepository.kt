@@ -52,6 +52,9 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     var sharedOffersEnabled = false
         private set
     private var shareHeartbeatAt = 0L
+    private var passengerLabels = emptyMap<String, String>()
+    private var passengerLabelFetchedFor = emptySet<String>()
+    private var passengerLabelsAt = -60_000L
 
     // A missing endpoint is different from a timeout, expired session, or denied access.
     suspend fun supportsDispatchStep(rpc: String): Boolean? = try {
@@ -70,14 +73,6 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         if (sharedOffersEnabled) shareHeartbeatAt = now
         return result
     }
-
-    suspend fun publishDispatchGps(lat: Double, lng: Double, precisionMeters: Int): Boolean =
-        client.postgrest.rpc("viper_publicar_gps_unidad", buildJsonObject {
-            put("p_lat", lat); put("p_lng", lng); put("p_precision", precisionMeters)
-        }).decodeAs<Boolean>()
-
-    suspend fun clearDispatchGps(): Boolean =
-        client.postgrest.rpc("viper_dejar_gps_unidad").decodeAs<Boolean>()
 
     private suspend fun sharedOffers(): List<SharedOffer> {
         if (!sharedOffersEnabled) return emptyList()
@@ -139,12 +134,16 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         } else emptyMap()
         // Use only the already authorized driver portal, matching immutable service numbers.
         if (assigned.isEmpty()) return proposals
-        val passengers = try {
-            portalHistory().filter { it.number != "—" }.associate { it.number to it.passenger }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) { emptyMap<String, String>() }
-        return assigned.map { ride -> ride.copy(passenger = passengers[ride.number] ?: "No disponible", checkout = checkouts[ride.id], waitingForPassenger = ride.id in waitingIds) } + proposals
+        val activeNumbers=assigned.filter { it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED }.map { it.number }.toSet()
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(activeNumbers.isNotEmpty() && (now-passengerLabelsAt>=60_000L || !passengerLabelFetchedFor.containsAll(activeNumbers))) {
+            passengerLabelsAt=now
+            passengerLabelFetchedFor=activeNumbers
+            try { passengerLabels=portalHistory().filter { it.number != "—" }.associate { it.number to it.passenger } }
+            catch(e:kotlinx.coroutines.CancellationException) { throw e }
+            catch(_:Exception) {}
+        }
+        return assigned.map { ride -> ride.copy(passenger = passengerLabels[ride.number] ?: "No disponible", checkout = checkouts[ride.id], waitingForPassenger = ride.id in waitingIds) } + proposals
     }
 
     suspend fun portalHistory(from: java.time.LocalDate? = null, to: java.time.LocalDate? = null): List<PortalRide> {

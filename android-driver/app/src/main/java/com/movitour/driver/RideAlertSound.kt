@@ -9,9 +9,8 @@ import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
-import android.provider.Settings
 
-internal const val RIDE_ALERT_CHANNEL = "dispatch_ride_alert_v2"
+internal const val RIDE_ALERT_CHANNEL = "dispatch_ride_alert_v3"
 private val rideAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_NOTIFICATION)
     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -19,17 +18,13 @@ private val rideAttributes = AudioAttributes.Builder()
 
 internal fun rideAlertChannel(context: Context, manager: NotificationManager): NotificationChannel {
     manager.getNotificationChannel(RIDE_ALERT_CHANNEL)?.let { return it }
-    val old = manager.getNotificationChannel("dispatch")
+    val old = manager.getNotificationChannel("dispatch_ride_alert_v2") ?: manager.getNotificationChannel("dispatch")
     val sound = Uri.Builder().scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
         .authority(context.packageName).appendPath("raw").appendPath("aviso_carrera").build()
     val previous = old?.sound
-    val defaultSound = Settings.System.DEFAULT_NOTIFICATION_URI
     val channel = NotificationChannel(RIDE_ALERT_CHANNEL, "Ofertas de carrera", old?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
         description = "Timbre para las nuevas carreras enviadas por Central"
-        setSound(when {
-            old == null || previous == defaultSound -> sound
-            else -> previous
-        }, rideAttributes)
+        setSound(if (old != null && previous == null) null else sound, rideAttributes)
         enableVibration(old?.shouldVibrate() ?: true)
         if (old?.shouldVibrate() == true) old.vibrationPattern?.let { vibrationPattern = it }
     }
