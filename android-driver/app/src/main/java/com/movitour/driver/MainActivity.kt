@@ -94,7 +94,11 @@ private fun DriverApp() {
     }) { openMenu ->
     Scaffold(topBar = {
         if (session != null) {
-            DriverTopBar(openMenu, destination == DriverDestination.Passenger || destination == DriverDestination.PassengerChat)
+            val passengerMode = destination == DriverDestination.Passenger || destination == DriverDestination.PassengerChat
+            val insideChat = destination == DriverDestination.Chat || destination == DriverDestination.PassengerChat
+            DriverTopBar(openMenu, passengerMode, openChat = if (insideChat) null else {
+                { destination = if (passengerMode) DriverDestination.PassengerChat else DriverDestination.Chat }
+            })
         }
     }) { padding ->
         val fixedInbox = session != null && destination in listOf(DriverDestination.Online, DriverDestination.Chat, DriverDestination.PassengerChat)

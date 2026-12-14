@@ -21,6 +21,7 @@ internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> U
     var error by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
+    var envio by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -30,18 +31,20 @@ internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> U
     val navy = Color(0xFF112A49)
     fun back() {
         if (sending) return
-        if (key == null) exit() else { room = null; rows = emptyList(); text = ""; error = false }
+        if (key == null) exit() else { room = null; rows = emptyList(); text = ""; envio = null; error = false }
     }
     androidx.activity.compose.BackHandler { back() }
-    suspend fun rpc(body: String? = null): JsonArray {
+    suspend fun rpc(body: String? = null, token: String? = null): JsonArray {
         if (client == null) return JsonArray(emptyList())
         return client.postgrest.rpc("mv_chat", buildJsonObject {
             put("modo", if (passenger) "pasajero" else "conductor")
             key?.let { put("sala", it) }
             body?.let { put("texto", it) }
+            token?.let { put("envio", it) }
         }).decodeAs<JsonArray>()
     }
-    LaunchedEffect(key, retry) {
+    LaunchedEffect(client, key, retry, sending) {
+        if (sending) return@LaunchedEffect
         while (isActive) {
             if (lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !sending) {
                 try {
@@ -57,13 +60,13 @@ internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> U
     Column(Modifier.fillMaxSize().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { back() }, enabled = !sending) { Text(if (key == null) "← Volver" else "← Conversaciones") }
         Text(room?.label("titulo") ?: "Chat", style = MaterialTheme.typography.headlineSmall)
-        Text(if (key == null) "Elige una conversación" else if (key.startsWith("d:")) "Solo conductor y Despacho" else "Visible para cliente, conductor asignado y Despacho", style = MaterialTheme.typography.bodySmall)
+        Text(if (key == null) "Elige una conversación" else if (key.startsWith("d:")) "Solo conductor y Central" else if (key.startsWith("c:")) "Solo cliente y Central" else "Visible para cliente, conductor asignado y Central", style = MaterialTheme.typography.bodySmall)
         if (error) TextButton(onClick = { retry++ }) { Text("No se pudo actualizar · Reintentar") }
         if (rows.isEmpty() && !error) Text(if (key == null) "Sin conversaciones disponibles" else "Todavía no hay mensajes")
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, reverseLayout = key != null, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rows) { row ->
                 if (key == null) {
-                    OutlinedButton(onClick = { room = row; rows = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { room = row; rows = emptyList(); envio = null }, modifier = Modifier.fillMaxWidth()) {
                         Text(row.label("titulo").orEmpty() + (row.label("pendientes")?.takeUnless { it=="0" }?.let { " · $it sin leer" } ?: ""))
                     }
                 } else {
@@ -78,14 +81,17 @@ internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> U
                 }
             }
         }
-        if (key != null) Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            OutlinedTextField(value = text, onValueChange = { text = it.take(1000) }, modifier = Modifier.weight(1f), label = { Text("Mensaje") }, enabled = !sending, maxLines = 3)
+        if (key != null && room?.label("abierta") == "false") Text("Carrera terminada · Solo lectura")
+        if (key != null && room?.label("abierta") != "false") Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            OutlinedTextField(value = text, onValueChange = { text = it.take(1000); envio = null }, modifier = Modifier.weight(1f), label = { Text("Mensaje") }, enabled = !sending, maxLines = 3)
             Button(enabled = !sending && text.isNotBlank() && client != null, onClick = {
+                val token = envio ?: java.util.UUID.randomUUID().toString()
+                envio = token
                 sending = true
                 scope.launch {
                     try {
-                        rows = rpc(text.trim()).map { it.jsonObject }
-                        text = ""; error = false; retry++
+                        rows = rpc(text.trim(), token).map { it.jsonObject }
+                        text = ""; envio = null; error = false; retry++
                         list.scrollToItem(0)
                     } catch (e: CancellationException) { throw e }
                       catch (_: Exception) { android.widget.Toast.makeText(context, "Envío sin confirmar. Revisa el chat antes de repetir.", android.widget.Toast.LENGTH_LONG).show() }

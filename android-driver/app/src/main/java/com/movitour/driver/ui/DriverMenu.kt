@@ -46,7 +46,7 @@ enum class DriverDestination(val title: String, val symbol: ImageVector) {
 }
 
 @Composable
-internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false) {
+internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false, openChat: (() -> Unit)? = null) {
     Surface(color = Color.White, contentColor = Color(0xFF112A49)) {
         BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
             val side = 90.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -63,8 +63,14 @@ internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false) {
                     MovitourLogo()
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Text(if (passenger) "Pasajero" else "Conductor", style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
+                    if (openChat != null) {
+                        TextButton(onClick = openChat, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            Text("Chat", maxLines = 1, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Text(if (passenger) "Pasajero" else "Conductor", style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
