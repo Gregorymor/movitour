@@ -74,6 +74,14 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         return result
     }
 
+    suspend fun publishDispatchGps(lat: Double, lng: Double, precisionMeters: Int): Boolean =
+        client.postgrest.rpc("viper_publicar_gps_unidad", buildJsonObject {
+            put("p_lat", lat); put("p_lng", lng); put("p_precision", precisionMeters)
+        }).decodeAs<Boolean>()
+
+    suspend fun clearDispatchGps(): Boolean =
+        client.postgrest.rpc("viper_dejar_gps_unidad").decodeAs<Boolean>()
+
     private suspend fun sharedOffers(): List<SharedOffer> {
         if (!sharedOffersEnabled) return emptyList()
         return client.postgrest.rpc("viper_ofertas_disponibles").decodeList<SharedOffer>()
