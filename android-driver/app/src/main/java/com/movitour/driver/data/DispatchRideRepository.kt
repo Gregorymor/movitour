@@ -22,6 +22,7 @@ import kotlinx.serialization.Serializable
 private data class OperationRow(
     val id: String,
     val origen: String,
+    @SerialName("gps_origen") val gpsOrigen: String? = null,
     val destino: String,
     @SerialName("fecha_servicio") val fechaServicio: String,
     @SerialName("valor_conductor") val valorConductor: Double? = null,
@@ -88,7 +89,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
-        val assigned = client.from("operaciones").select(Columns.list("id", "origen", "destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio")) {
+        val assigned = client.from("operaciones").select(Columns.list("id", "origen", "gps_origen", "destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio")) {
             filter { eq("conductor_id", driverId) }
             order("fecha_servicio", Order.ASCENDING)
         }.decodeList<OperationRow>().mapNotNull { row ->
@@ -103,6 +104,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             AssignedRide(
                 id = row.id,
                 origin = row.origen,
+                originGps = row.gpsOrigen,
                 destination = row.destino,
                 requestedTime = row.fechaServicio,
                 driverFare = row.valorConductor?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",

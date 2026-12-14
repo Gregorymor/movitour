@@ -90,6 +90,7 @@ fun DispatchInbox(
     var offerSoundInForeground by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val pickupPrefs = remember(context) { context.getSharedPreferences("ride_pickup_wait", android.content.Context.MODE_PRIVATE) }
+    var driverOfferFix by remember(authenticatedDriverId) { mutableStateOf<android.location.Location?>(null) }
     var waitingRide by remember(authenticatedDriverId) { mutableStateOf(pickupPrefs.getString(authenticatedDriverId, null)) }
     fun updatePickupWait(id: String?) {
         waitingRide = id
@@ -204,7 +205,7 @@ fun DispatchInbox(
                 if (error != null) Text("No se pudo consultar la lista. Vuelve a intentarlo.")
                 else if (pendingRides.isEmpty()) Text(if (loading) "Consultando…" else "No tienes asignaciones pendientes.")
                 else pendingRides.forEach { ride ->
-                    RideOfferDetails(ride, navy)
+                    RideOfferDetails(ride, navy, driverOfferFix)
                     Row {
                         if (action != "Rechazar") Button(onClick = { choose(ride, true) }, colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text("Aceptar carrera") }
                         if (action != "Aceptar") TextButton(onClick = { choose(ride, false) }) { Text("Rechazar") }
@@ -242,7 +243,7 @@ fun DispatchInbox(
                                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
                         }
                     }
-                    RideOfferDetails(ride, navy)
+                    RideOfferDetails(ride, navy, driverOfferFix)
                     if (accept) {
                         Text("Minutos para llegar al origen", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -438,7 +439,7 @@ fun DispatchInbox(
             RideNavButton("Activas (${activeRides.size})", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
-        if (fixedGpsPage) IntegratedDriverGps(vehicles, if (showScheduled || refs) compactMap else mapHeight)
+        if (fixedGpsPage) IntegratedDriverGps(vehicles, if (showScheduled || refs) compactMap else mapHeight) { driverOfferFix = it }
         }
         val panelScroll=rememberScrollState()
         LaunchedEffect(refs,showScheduled) { panelScroll.scrollTo(0) }
@@ -516,7 +517,7 @@ fun DispatchInbox(
             }
         }
         }
-        if (!fixedGpsPage) Text("Sesión iniciada · Alfa 0.3.25", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        if (!fixedGpsPage) Text("Sesión iniciada · Alfa " + com.movitour.driver.BuildConfig.VERSION_NAME, modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED
@@ -664,7 +665,7 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
 }
 
 @Composable
-internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
+internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, onFreshFix: (android.location.Location?) -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
@@ -741,6 +742,9 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
             message = "Sin señal reciente. Esperando tu ubicación actual…"
         }
     }
+    val notifyFix by rememberUpdatedState(onFreshFix)
+    LaunchedEffect(fix, foreground, hasFreshFix) { notifyFix(fix.takeIf { foreground && hasFreshFix }) }
+    DisposableEffect(Unit) { onDispose { notifyFix(null) } }
     val height = mapHeight
     DriverGoogleMap(fix, vehicles, height, foreground, hasFreshFix)
     if (!hasFreshFix) Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
@@ -782,13 +786,18 @@ internal fun IntegratedRideNavigation(ride: AssignedRide) {
 /** Embedded map is opt-in; location is sent to the map provider only after consent. */
 
 @Composable
-private fun RideOfferDetails(ride: AssignedRide, navy: Color) {
+private fun RideOfferDetails(ride: AssignedRide, navy: Color, driverFix: android.location.Location?) {
     Surface(color = Color(0xFFEEF4FB), contentColor = navy, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(ride.number, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(ecuadorRideDate(ride.requestedTime), style = MaterialTheme.typography.bodySmall)
             Column {
-                Text(if (ride.broadcast) "Ruta disponible al aceptar" else "Origen", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                if (ride.broadcast) {
+                    Text("Ruta disponible al aceptar", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Origen", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(pickupDistanceLabel(ride, driverFix) ?: "Distancia no disponible", style = MaterialTheme.typography.labelSmall)
+                }
                 if (!ride.broadcast) Text(ride.origin, style = MaterialTheme.typography.bodyMedium)
             }
             if (!ride.broadcast) Column {

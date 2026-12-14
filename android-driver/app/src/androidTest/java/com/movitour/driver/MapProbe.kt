@@ -37,7 +37,18 @@ class MapProbe : Instrumentation() {
             notifyRide(targetContext,12345,60)
         }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
-            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "8.00", RideStatus.PENDING, id)
+            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "8.00", RideStatus.PENDING, id, originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")
+        }
+        if (testOffers) {
+            val gps = android.location.Location("prueba").apply {
+                latitude = -2.187; longitude = -79.886; accuracy = 8f
+                elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+            }
+            check(com.movitour.driver.ui.pickupDistanceLabel(fixture.first(), gps)?.endsWith("km en línea recta") == true)
+            check(com.movitour.driver.ui.pickupDistanceLabel(fixture.first().copy(broadcast = true), gps) == null)
+            check(com.movitour.driver.ui.pickupCoordinates("https://maps.app.goo.gl/no-resolver") == null)
+            check(com.movitour.driver.ui.pickupCoordinates("https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886") == (-2.178 to -79.886))
+            android.util.Log.i("MapProbe","pickup distance checks passed")
         }
         var accepted: String? = null
         var progress = RideStatus.ACCEPTED
