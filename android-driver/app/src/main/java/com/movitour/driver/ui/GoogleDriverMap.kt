@@ -62,6 +62,11 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
     LaunchedEffect(holder,fix,vehicle,hasFreshFix) { holder?.update(fix,vehicle,hasFreshFix) }
     Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.medium).clipToBounds()) {
         AndroidView(factory={view},modifier=Modifier.matchParentSize())
+        Surface(modifier=Modifier.align(Alignment.TopStart).padding(8.dp).semantics { contentDescription = "Norte arriba" },
+            shape=CircleShape,color=Color.White,shadowElevation=2.dp) {
+            Text("↑ N",modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp),
+                color=Color(0xFF112A49),style=MaterialTheme.typography.labelSmall)
+        }
         if(!loaded && (timeout || !configured)) Button(modifier=Modifier.align(Alignment.Center),onClick={
             val url=if(fix==null) "https://www.google.com/maps" else "https://www.google.com/maps/@?api=1&map_action=map&center="+fix.latitude+","+fix.longitude+"&zoom=18"
             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url))) }

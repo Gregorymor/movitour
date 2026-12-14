@@ -24,6 +24,21 @@ class MapProbe : Instrumentation() {
     private var testOffers = false
     override fun onCreate(arguments: Bundle?) { testOffers = arguments?.getString("offers") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
+        val north = android.location.Location("gps").apply {
+            latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
+        }
+        val south = android.location.Location(north).apply { latitude=-2.17835;elapsedRealtimeNanos=5_000_000_000L }
+        check(estimatedDriverHeading(south,north)?.let { it in 179f..181f } == true)
+        val tiny = android.location.Location(south).apply { latitude=north.latitude-0.00002 }
+        check(estimatedDriverHeading(tiny,north)==null)
+        val course = android.location.Location(south).apply { speed=10f;bearing=180f;bearingAccuracyDegrees=5f }
+        check(estimatedDriverHeading(course,null)==180f)
+        course.speed=0f
+        check(estimatedDriverHeading(course,north)==null)
+        course.speed=10f;course.bearingAccuracyDegrees=95f
+        check(estimatedDriverHeading(course,null)==null)
+        android.util.Log.i("MapProbe","heading checks passed: south, stationary, noisy GPS")
+
         val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val client = createSupabaseClient("https://example.invalid","test") {

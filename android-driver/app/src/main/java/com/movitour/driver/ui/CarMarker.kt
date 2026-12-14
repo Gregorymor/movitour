@@ -60,7 +60,7 @@ fun carMarker(resources: Resources, vehicleColor: String?): BitmapDrawable {
 
 const val CAR_ANCHOR_Y = 0.5f
 
-fun carMarker(resources: Resources, vehicleColor: String?, plate: String): BitmapDrawable {
+fun carMarker(resources: Resources, vehicleColor: String?, plate: String, heading: Float = 0f): BitmapDrawable {
     val car = carMarker(resources, vehicleColor).bitmap
     val dp = car.width / 56f
     val label = plate.trim().uppercase(Locale.ROOT).ifEmpty { "Sin placa" }
@@ -72,7 +72,10 @@ fun carMarker(resources: Resources, vehicleColor: String?, plate: String): Bitma
     val width = maxOf(car.width, (paint.measureText(label) + 10 * dp).roundToInt())
     val result = Bitmap.createBitmap(width, car.height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(result)
+    canvas.save()
+    canvas.rotate(heading, width/2f, car.height/2f)
     canvas.drawBitmap(car, (width-car.width)/2f, 0f, null)
+    canvas.restore()
     paint.color = Color.parseColor("#10243B")
     canvas.drawRoundRect(0f, 22*dp, width.toFloat(), 38*dp, 3*dp, 3*dp, paint)
     paint.color = Color.parseColor("#FFCE20")
