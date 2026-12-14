@@ -83,7 +83,7 @@ class MapProbe : Instrumentation() {
             }
             return null
         }
-        repeat(180) {
+        repeat(600) {
             Thread.sleep(1000)
             runOnMainSync {
                 val map = locate(activity.window.decorView) ?: return@runOnMainSync

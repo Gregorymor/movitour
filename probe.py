@@ -184,3 +184,19 @@ find('TEST-002')
 assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I'), 'Dismissed offers must not write'
 find('Cerrar',True)
 print('OK el rechazo y el vencimiento conservan ambas carreras disponibles',flush=True)
+
+# After either missed offer, accepting from Disponibles calls the service once.
+find('Disponibles',True)
+find('Aceptar',True)
+find('Minutos para llegar al origen')
+find('10',True)
+# In the dialog, only the exact acceptance action should now be tapped.
+adb('shell','uiautomator','dump','/sdcard/ui.xml')
+tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+nodes=[n for n in tree.iter('node') if n.get('text')=='Aceptar']
+assert len(nodes)==1, [n.get('text') for n in tree.iter('node') if n.get('text')]
+a,b,c,d=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
+adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+find('Carrera aceptada · 10 min')
+assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
+assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')
