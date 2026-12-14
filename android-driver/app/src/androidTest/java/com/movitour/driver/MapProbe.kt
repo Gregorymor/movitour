@@ -52,6 +52,7 @@ class MapProbe : Instrumentation() {
         }
         var accepted: String? = null
         var progress = RideStatus.ACCEPTED
+        var waiting = false
         var checkout: com.movitour.driver.data.DriverCheckout? = null
         val earlier = AssignedRide("OLD", "Punto anterior ficticio", "Llegada anterior", java.time.Instant.now().minusSeconds(259200).toString(), "6.00", RideStatus.ACCEPTED, "TEST-ANTERIOR")
         runOnMainSync {
@@ -85,12 +86,13 @@ class MapProbe : Instrumentation() {
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
-                                    readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout) else it } + earlier },
+                                    readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting) else it } + earlier },
                                     confirmAssignment = { id,minutes -> check(minutes==10); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
+                                    waitAssignment = { id -> check(testOffers && id == accepted && progress == RideStatus.ACCEPTED); waiting = true; true },
                                     advanceAssignment = { id, action ->
                                         check(testOffers && id == accepted)
                                         when (action) {
-                                            "abordar" -> { check(progress == RideStatus.ACCEPTED); progress = RideStatus.BOARDED; "en_curso" }
+                                            "abordar" -> { check(progress == RideStatus.ACCEPTED); waiting = false; progress = RideStatus.BOARDED; "en_curso" }
                                             "terminar" -> { check(progress == RideStatus.BOARDED); progress = RideStatus.COMPLETED; "finalizada" }
                                             else -> error("Acción no prevista")
                                         }

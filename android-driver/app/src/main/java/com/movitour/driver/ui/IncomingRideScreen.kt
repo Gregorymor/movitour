@@ -19,7 +19,8 @@ data class AssignedRide(
     val broadcast: Boolean = false,
     val noticeSeconds: Int? = null,
     val checkout: com.movitour.driver.data.DriverCheckout? = null,
-    val originGps: String? = null
+    val originGps: String? = null,
+    val waitingForPassenger: Boolean = false
 )
 
 enum class RideStatus { PENDING, ACCEPTED, BOARDED, COMPLETED, REJECTED }

@@ -46,6 +46,7 @@ fun DispatchInbox(
     readAssignments: suspend () -> List<AssignedRide> = { repository.assignedRides(authenticatedDriverId) },
     confirmAssignment: suspend (String,Int) -> Unit = { id,m -> repository.acceptRide(id,m) },
     advanceAssignment: suspend (String, String) -> String = { id, action -> repository.advanceRide(id, action) },
+    waitAssignment: suspend (String) -> Boolean = { id -> repository.markWaiting(id) },
     sharedOffers: Boolean = false,
     onToggleSharedOffers: (() -> Unit)? = null,
     checkoutSupported: Boolean? = true,
@@ -89,13 +90,6 @@ fun DispatchInbox(
     var secondsLeft by remember { mutableIntStateOf(OFFER_WINDOW_SECONDS) }
     var offerSoundInForeground by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val pickupPrefs = remember(context) { context.getSharedPreferences("ride_pickup_wait", android.content.Context.MODE_PRIVATE) }
-    var driverOfferFix by remember(authenticatedDriverId) { mutableStateOf<android.location.Location?>(null) }
-    var waitingRide by remember(authenticatedDriverId) { mutableStateOf(pickupPrefs.getString(authenticatedDriverId, null)) }
-    fun updatePickupWait(id: String?) {
-        waitingRide = id
-        pickupPrefs.edit().putString(authenticatedDriverId, id).apply()
-    }
     val owner = remember(context) {
         generateSequence(context) { ctx -> (ctx as? android.content.ContextWrapper)?.baseContext?.takeUnless { it === ctx } }
             .filterIsInstance<LifecycleOwner>().firstOrNull()
@@ -328,8 +322,7 @@ fun DispatchInbox(
                         }
                         when (advanceAssignment(ride.id, action)) {
                             expected -> {
-                                rides = rides.map { if (it.id == ride.id) it.copy(status = next) else it }
-                                if (waitingRide == ride.id) updatePickupWait(null)
+                                rides = rides.map { if (it.id == ride.id) it.copy(status = next, waitingForPassenger = false) else it }
                                 acceptanceMessage = ride.number + if (boarding) ": Abordado" else ": Terminada"
                                 historyRefresh++
                             }
@@ -523,7 +516,7 @@ fun DispatchInbox(
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED
-            val waiting = boarding && waitingRide == featuredRide.id
+            val waiting = boarding && featuredRide.waitingForPassenger
             val actionEnabled = acceptingRideId == null && error == null
             val phase = if (featuredRide.checkout != null) "En destino" else if (waiting) "En espera" else if (boarding) "En camino" else "A bordo"
             TextButton(onClick={details=true},modifier=Modifier.fillMaxWidth()) {
@@ -538,7 +531,23 @@ fun DispatchInbox(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (boarding) {
                     RideNavButton(if (waiting) "✓ En espera" else "En espera", Modifier.weight(1f),
-                        active = waiting, enabled = actionEnabled && !waiting) { updatePickupWait(featuredRide.id) }
+                        active = waiting, enabled = actionEnabled && !waiting) {
+                        if (acceptingRideId == null) {
+                            val id = featuredRide.id
+                            acceptingRideId = id
+                            acceptanceError = null
+                            scope.launch {
+                                try {
+                                    if (waitAssignment(id)) rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
+                                    else acceptanceError = "Central no confirmó el estado En espera."
+                                } catch (e: CancellationException) { throw e }
+                                  catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                                      acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar En espera. Revisa la conexión."
+                                  } catch (_: Exception) { acceptanceError = "No se pudo sincronizar En espera. Revisa la conexión." }
+                                finally { acceptingRideId = null; refresh++ }
+                            }
+                        }
+                    }
                 }
                 val nextLabel = when {
                     boarding -> "A bordo"

@@ -36,6 +36,7 @@ data class DriverCheckout(
     @SerialName("directo") val direct: Boolean,
     @SerialName("monto") val amount: Double? = null
 )
+@Serializable private data class DriverStage(val id: String, val etapa: String)
 @Serializable private data class PendingCheckout(val id: String, val cobro: DriverCheckout)
 @Serializable private data class SharedOffer(
     val id: String,
@@ -118,6 +119,12 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 offer.driverFare?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
                 RideStatus.PENDING, offer.numero ?: "Oferta de Central", broadcast = true, noticeSeconds = offer.noticeSeconds)
         }
+        val waitingIds = try {
+            assigned.filter { it.status == RideStatus.ACCEPTED }.map { it.id }.chunked(70).flatMap { ids ->
+                client.postgrest.rpc("viper_etapas_carreras", buildJsonObject { put("p_ids", JsonArray(ids.map { JsonPrimitive(it) })) })
+                    .decodeList<DriverStage>()
+            }.filter { it.etapa == "en_espera" }.map { it.id }.toSet()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptySet() }
         val checkouts = if (assigned.any { it.status == RideStatus.BOARDED }) {
             try { client.postgrest.rpc("viper_cierres_pendientes").decodeList<PendingCheckout>().associate { it.id to it.cobro } }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
@@ -129,7 +136,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) { emptyMap<String, String>() }
-        return assigned.map { ride -> ride.copy(passenger = passengers[ride.number] ?: "No disponible", checkout = checkouts[ride.id]) } + proposals
+        return assigned.map { ride -> ride.copy(passenger = passengers[ride.number] ?: "No disponible", checkout = checkouts[ride.id], waitingForPassenger = ride.id in waitingIds) } + proposals
     }
 
     suspend fun portalHistory(from: java.time.LocalDate? = null, to: java.time.LocalDate? = null): List<PortalRide> {
@@ -147,8 +154,19 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     }
 
 
+    private suspend fun registerStage(rideId: String, stage: String): String =
+        client.postgrest.rpc("viper_registrar_etapa_conductor", buildJsonObject {
+            put("p_viaje", rideId); put("p_etapa", stage)
+        }).decodeAs<String>()
+
+    suspend fun markWaiting(rideId: String): Boolean = registerStage(rideId, "en_espera") == "en_espera"
+
     suspend fun advanceRide(rideId: String, action: String): String {
         require(action == "abordar" || action == "terminar")
+        if (action == "abordar") {
+            try { return registerStage(rideId, "a_bordo") }
+            catch (e: PostgrestRestException) { if (e.code != "PGRST202") throw e }
+        }
         return client.postgrest.rpc("mv_avanzar_carrera_conductor", buildJsonObject {
             put("p_operacion_id", rideId)
             put("p_accion", action)
