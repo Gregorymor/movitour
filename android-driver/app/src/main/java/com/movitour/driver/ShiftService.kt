@@ -31,10 +31,10 @@ class ShiftService : Service() {
 
 fun notifyRide(ctx: Context, id: Int, seconds: Int) {
     val nm = ctx.getSystemService(NotificationManager::class.java)
-    nm.createNotificationChannel(NotificationChannel("dispatch","Nuevas carreras",NotificationManager.IMPORTANCE_HIGH))
-    nm.notify(id, Notification.Builder(ctx,"dispatch").setSmallIcon(android.R.drawable.ic_dialog_info)
+    rideAlertChannel(ctx, nm)
+    nm.notify(id, Notification.Builder(ctx,RIDE_ALERT_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle("Nueva carrera de Movitour").setContentText("Toca para responder o consultar Disponibles")
-        .setTimeoutAfter(seconds*1000L).setContentIntent(ctx.openApp()).setAutoCancel(true)
+        .setTimeoutAfter(seconds*1000L).setContentIntent(ctx.openApp()).setAutoCancel(true).setOnlyAlertOnce(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE).build())
 }
 
