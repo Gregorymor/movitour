@@ -21,7 +21,8 @@ import kotlinx.serialization.json.*
 
 // Instrumentation only. No credentials or live dispatch data.
 class MapProbe : Instrumentation() {
-    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+    private var testOffers = false
+    override fun onCreate(arguments: Bundle?) { testOffers = arguments?.getString("offers") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
@@ -30,6 +31,10 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client)
+        val fixture = listOf("TEST-001", "TEST-002").map { id ->
+            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "8.00", RideStatus.PENDING, id)
+        }
+        var accepted: String? = null
         runOnMainSync {
             activity.setContent {
                 MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
@@ -61,6 +66,8 @@ class MapProbe : Instrumentation() {
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
+                                    readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = RideStatus.ACCEPTED) else it } },
+                                    confirmAssignment = { id -> check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
                                     onReferrals={page=DriverDestination.Referrals}, onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
                             }
                         }

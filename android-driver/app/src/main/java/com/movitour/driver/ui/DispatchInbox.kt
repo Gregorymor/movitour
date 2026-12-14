@@ -18,6 +18,11 @@ import androidx.compose.ui.unit.sp
 import com.movitour.driver.data.DispatchRideRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import android.os.SystemClock
 
 /**
  * Wires the incoming ride screen to the real dispatch read repository.
@@ -31,7 +36,10 @@ fun DispatchInbox(
     onReturnToOnline: (() -> Unit)? = null,
     page: DriverDestination = DriverDestination.Online,
     vehicles: List<Vehicle> = emptyList(),
-    onReferrals: () -> Unit = {}
+    onReferrals: () -> Unit = {},
+    offeredRideIds: MutableSet<String>? = null,
+    readAssignments: suspend () -> List<AssignedRide> = { repository.assignedRides(authenticatedDriverId) },
+    confirmAssignment: suspend (String) -> Unit = { repository.acceptRide(it) }
 ) {
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
@@ -65,30 +73,29 @@ fun DispatchInbox(
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(repository, authenticatedDriverId, refresh) {
+    val offeredIds = offeredRideIds ?: remember(repository, authenticatedDriverId) { mutableSetOf<String>() }
+    var offer by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, Long>?>(null) }
+    var secondsLeft by remember { mutableIntStateOf(30) }
+    val context = LocalContext.current
+    val owner = remember(context) {
+        generateSequence(context) { ctx -> (ctx as? android.content.ContextWrapper)?.baseContext?.takeUnless { it === ctx } }
+            .filterIsInstance<LifecycleOwner>().firstOrNull()
+    }
+    var foreground by remember(owner) { mutableStateOf(owner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) }
+    DisposableEffect(owner) {
+        val listener = LifecycleEventObserver { source, _ ->
+            foreground = source.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!foreground) offer = null
+        }
+        owner?.lifecycle?.addObserver(listener)
+        onDispose { owner?.lifecycle?.removeObserver(listener) }
+    }
+    LaunchedEffect(repository, authenticatedDriverId, refresh, foreground) {
+        if (!foreground) return@LaunchedEffect
         loading = true
-        var knownPending: Set<String>? = null
         while (true) {
             try {
-                val latest = repository.assignedRides(authenticatedDriverId)
-                val pending = latest.filter { it.status == RideStatus.PENDING }.map { it.id }.toSet()
-                if (knownPending != null && (pending - knownPending).isNotEmpty()) {
-                    acceptanceMessage = "Nueva carrera asignada."
-                    try {
-                        val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 80)
-                        try {
-                            tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 500)
-                            kotlinx.coroutines.delay(550)
-                        } finally {
-                            tone.release()
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        // Keep the visual alert even if audio is unavailable.
-                    }
-                }
-                knownPending = pending
+                val latest = readAssignments()
                 if (acceptingRideId == null) rides = latest
                 error = null
             } catch (cancelled: CancellationException) {
@@ -125,7 +132,32 @@ fun DispatchInbox(
     val pendingRides = rides.filter { it.status == RideStatus.PENDING }
     var picker by remember { mutableStateOf<String?>(null) }
     var decision by remember { mutableStateOf<Pair<AssignedRide,Boolean>?>(null) }
+    var eta by remember { mutableStateOf<Int?>(null) }
+    var confirmedEta by remember { mutableStateOf(mapOf<String, Int>()) }
+    LaunchedEffect(foreground, page, showScheduled, pendingRides.map { it.id }, loading, error, picker, decision, acceptingRideId, offer) {
+        if (!foreground || page != DriverDestination.Online || showScheduled || loading || error != null ||
+            picker != null || decision != null || acceptingRideId != null || offer != null) return@LaunchedEffect
+        val ride = pendingRides.firstOrNull { it.id !in offeredIds && !isScheduledRide(it, java.time.Instant.now()) } ?: return@LaunchedEffect
+        offeredIds.add(ride.id)
+        eta = null
+        secondsLeft = 30
+        offer = ride.id to (SystemClock.elapsedRealtime() + 30_000L)
+    }
+    LaunchedEffect(offer) {
+        val active = offer ?: return@LaunchedEffect
+        val tone = runCatching { android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull()
+        try {
+            runCatching { tone?.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 500) }
+            while (offer == active) {
+                val remaining = active.second - SystemClock.elapsedRealtime()
+                if (remaining <= 0L) { offer = null; break }
+                secondsLeft = ((remaining + 999L) / 1000L).toInt()
+                kotlinx.coroutines.delay(minOf(remaining, 200L))
+            }
+        } finally { tone?.release() }
+    }
     fun choose(ride: AssignedRide, accept: Boolean) {
+        eta = null
         picker = null
         decision = ride to accept
     }
@@ -146,29 +178,62 @@ fun DispatchInbox(
             }
         }, confirmButton = { TextButton(onClick = { picker = null }) { Text("Cerrar") } })
     }
-    decision?.let { (ride, accept) ->
-        val valid = pendingRides.contains(ride) && error == null && !loading && acceptingRideId == null
-        AlertDialog(onDismissRequest = { decision = null }, title = { Text((if (accept) "Aceptar " else "Rechazar ") + ride.number) },
-            text = { Text(if (!valid) "Verifica la disponibilidad de la carrera." else
-                ride.origin + " → " + ride.destination + "\n" + ecuadorRideDate(ride.requestedTime) + " · " + ride.driverFare +
-                if (accept) "" else "\nLa carrera volverá a Despacho para reasignación.") },
-            dismissButton = { TextButton(onClick = { decision = null }) { Text("Volver") } },
-            confirmButton = { Button(enabled = valid, onClick = {
-                decision = null
-                acceptingRideId = ride.id
-                acceptanceError = null
-                acceptanceMessage = null
-                scope.launch {
-                    try {
-                        if (accept) repository.acceptRide(ride.id) else repository.rejectRide(ride.id)
-                        rides = if (accept) rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED) else it }
-                            else rides.filterNot { it.id == ride.id }
-                        acceptanceMessage = if (accept) "Carrera aceptada." else "Carrera devuelta a Despacho."
-                    } catch (e: CancellationException) { throw e }
-                      catch (_: Exception) { acceptanceError = "Acción sin confirmar. Revisa el estado antes de repetir." }
-                    finally { acceptingRideId = null; refresh++ }
+    val offeredRide = offer?.let { active -> pendingRides.firstOrNull { it.id == active.first } }
+    val current = decision ?: offeredRide?.let { it to true }
+    current?.let { (ride, accept) ->
+        val active = offer?.takeIf { it.first == ride.id }
+        val valid = pendingRides.any { it.id == ride.id } && error == null && !loading && acceptingRideId == null
+        fun closePrompt() {
+            if (active != null) offer = null
+            decision = null
+        }
+        AlertDialog(
+            onDismissRequest = { closePrompt() },
+            title = { Text((if (active != null) "Nueva carrera " else if (accept) "Aceptar " else "Rechazar ") + ride.number) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (active != null) Text("Responde en ${secondsLeft} s")
+                    Text(ride.origin + " → " + ride.destination + "\n" + ecuadorRideDate(ride.requestedTime) + " · " + ride.driverFare)
+                    if (accept) {
+                        Text("Minutos para llegar al origen")
+                        (5..60 step 5).chunked(4).forEach { group ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                group.forEach { minutes ->
+                                    FilterChip(selected = eta == minutes, onClick = { eta = minutes }, label = { Text("$minutes") })
+                                }
+                            }
+                        }
+                    } else Text("La carrera seguirá en Disponibles.")
+                    if (!valid) Text("Verifica la disponibilidad de la carrera.")
                 }
-            }) { Text("Confirmar") } })
+            },
+            dismissButton = { TextButton(onClick = { closePrompt() }) { Text(if (active != null) "Rechazar" else "Volver") } },
+            confirmButton = {
+                Button(enabled = valid && (!accept || eta != null), onClick = {
+                    if (active != null && SystemClock.elapsedRealtime() >= active.second) { closePrompt(); return@Button }
+                    val minutes = eta
+                    closePrompt()
+                    if (!accept) {
+                        acceptanceMessage = "La carrera sigue en Disponibles."
+                        return@Button
+                    }
+                    if (minutes == null || acceptingRideId != null) return@Button
+                    acceptingRideId = ride.id
+                    acceptanceError = null
+                    acceptanceMessage = null
+                    scope.launch {
+                        try {
+                            confirmAssignment(ride.id)
+                            confirmedEta = confirmedEta + (ride.id to minutes)
+                            rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED) else it }
+                            acceptanceMessage = "Carrera aceptada · ${minutes} min para llegar al origen."
+                        } catch (e: CancellationException) { throw e }
+                          catch (_: Exception) { acceptanceError = "No se pudo confirmar la aceptación. Revisa el estado antes de repetir." }
+                        finally { acceptingRideId = null; refresh++ }
+                    }
+                }) { Text(if (accept) "Aceptar" else "Confirmar rechazo") }
+            }
+        )
     }
     val fixedGpsPage = page == DriverDestination.Online
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -249,6 +314,7 @@ fun DispatchInbox(
                         RideStatus.REJECTED -> "Cancelada"
                     }
                     Text("Estado: $status")
+                    if (ride.status == RideStatus.ACCEPTED) confirmedEta[ride.id]?.let { Text("Llegada al origen: $it min") }
                     if (ride.status == RideStatus.PENDING && (!fixedGpsPage || showScheduled)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             RideNavButton("Aceptar", Modifier.weight(1f), active = true) { choose(ride, true) }
@@ -291,7 +357,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.16", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.17", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
         if (fixedGpsPage && !showScheduled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
