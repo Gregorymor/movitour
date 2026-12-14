@@ -38,6 +38,10 @@ class MapProbe : Instrumentation() {
         course.speed=10f;course.bearingAccuracyDegrees=95f
         check(estimatedDriverHeading(course,null)==null)
         android.util.Log.i("MapProbe","heading checks passed: south, stationary, noisy GPS")
+        check(isUsableDispatchFix(south,6_000_000_000L))
+        check(!isUsableDispatchFix(south,30_000_000_000L))
+        check(!isUsableDispatchFix(android.location.Location(south).apply { accuracy=100f },6_000_000_000L))
+        android.util.Log.i("MapProbe","dispatch GPS checks passed: recent, stale, low accuracy")
 
         val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity

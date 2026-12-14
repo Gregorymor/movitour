@@ -155,6 +155,7 @@ private fun DriverApp() {
                             onReturnToOnline = if (destination == DriverDestination.Online) null else goOnline,
                             page = destination, vehicles = fleet, offeredRideIds = offeredRideIds, deadlines = deadlines,
                             checkoutSupported = checkoutSupported,
+                            showDispatchGpsSharing = destination == DriverDestination.Online,
                             sharedOffers = sharedOffers, onToggleSharedOffers = if (!sharedOffersSupported) null else { {
                                 scope.launch {
                                     try {

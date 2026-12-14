@@ -50,6 +50,7 @@ fun DispatchInbox(
     sharedOffers: Boolean = false,
     onToggleSharedOffers: (() -> Unit)? = null,
     checkoutSupported: Boolean? = true,
+    showDispatchGpsSharing: Boolean = false,
     arriveAssignment: suspend (String) -> DriverCheckout = { repository.arriveAtDestination(it) },
     closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) }
 ) {
@@ -435,7 +436,10 @@ fun DispatchInbox(
             RideNavButton("Activas (${activeRides.size})", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
-        if (fixedGpsPage) IntegratedDriverGps(vehicles, if (showScheduled || refs) compactMap else mapHeight) { driverOfferFix = it }
+        if (fixedGpsPage) {
+            IntegratedDriverGps(vehicles, if (showScheduled || refs) compactMap else mapHeight) { driverOfferFix = it }
+            if (showDispatchGpsSharing) DispatchGpsSharing(repository, driverOfferFix, foreground)
+        }
         }
         val panelScroll=rememberScrollState()
         LaunchedEffect(refs,showScheduled) { panelScroll.scrollTo(0) }
