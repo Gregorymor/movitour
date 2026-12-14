@@ -13,7 +13,8 @@ android {
         testInstrumentationRunner = "com.movitour.driver.MapProbe"
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
-        versionName = "0.3.21"
+        versionName = "0.3.22"
+        manifestPlaceholders["mapsAndroidKey"] = System.getenv("GOOGLE_MAPS_ANDROID_KEY").orEmpty().ifBlank { "unconfigured" }
         val key = providers.gradleProperty("movitourPublishableKey").orElse("").get()
         require(key.isEmpty() || key.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) {
             "Configura únicamente una clave publicable de Supabase."
@@ -31,7 +32,7 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.compose.material3:material3")
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation("com.google.android.gms:play-services-maps:19.2.0")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation(platform("io.github.jan-tennert.supabase:bom:3.1.4"))

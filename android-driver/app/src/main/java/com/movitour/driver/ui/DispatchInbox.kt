@@ -288,6 +288,7 @@ fun DispatchInbox(
     }
     val fixedGpsPage = page == DriverDestination.Online
     BoxWithConstraints(modifier.fillMaxWidth()) {
+    val compactMap = minOf(144.dp,maxHeight*0.21f)
     val mapHeight = if (maxHeight == Dp.Infinity) 400.dp else
         minOf(maxHeight * 0.57f + 84.dp, 524.dp, maxHeight - (if (featuredRide == null) 206.dp else 250.dp)).coerceAtLeast(88.dp)
     Column(modifier = if (fixedGpsPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -332,7 +333,7 @@ fun DispatchInbox(
             RideNavButton("Activas (${activeRides.size})", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
-        if (fixedGpsPage) IntegratedDriverGps(vehicles, if (showScheduled || refs) minOf(144.dp,maxHeight*0.21f) else mapHeight)
+        if (fixedGpsPage) IntegratedDriverGps(vehicles, if (showScheduled || refs) compactMap else mapHeight)
         }
         val panelScroll=rememberScrollState()
         LaunchedEffect(refs,showScheduled) { panelScroll.scrollTo(0) }
@@ -410,7 +411,7 @@ fun DispatchInbox(
             }
         }
         }
-        if (!fixedGpsPage) Text("Sesión iniciada · Alfa 0.3.21", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        if (!fixedGpsPage) Text("Sesión iniciada · Alfa 0.3.22", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED
@@ -588,7 +589,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
                     if (manager.isProviderEnabled(provider)) {
                         manager.requestLocationUpdates(provider, 4000L, 0f, listener, android.os.Looper.getMainLooper())
                         val recent = manager.getLastKnownLocation(provider)
-                        if (recent != null && recent.hasAccuracy() && recent.accuracy <= 50f && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0L..15000000000L &&
+                        if (recent != null && recent.hasAccuracy() && recent.accuracy <= 50f && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0L..900000000000L &&
                             (fix == null || recent.elapsedRealtimeNanos > (fix?.elapsedRealtimeNanos ?: 0L))) {
                             fix = recent
                             message = "Posición reciente · Actualizando GPS"
@@ -610,10 +611,10 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
             message = "Sin señal reciente. Esperando tu ubicación actual…"
         }
     }
-    val height = if (hasFreshFix) mapHeight else (mapHeight - 64.dp).coerceAtLeast(88.dp)
-    DriverStreetMap(fix, vehicles, height, foreground, hasFreshFix)
-    if (!hasFreshFix) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if (active && !foreground) "GPS en pausa" else message)
+    val height = mapHeight
+    DriverGoogleMap(fix, vehicles, height, foreground, hasFreshFix)
+    if (!hasFreshFix) Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+            Text(if (active && !foreground) "GPS en pausa" else message,Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,maxLines=2)
             if (foreground && !hasFreshFix) {
                 TextButton(onClick = {
                     val settings = if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -621,7 +622,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
                     else android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
                     try { context.startActivity(settings) }
                     catch (_: android.content.ActivityNotFoundException) { message = "Abre Ajustes y revisa la ubicación y los permisos." }
-                }) { Text("Revisar ajustes de ubicación") }
+                }) { Text("Ajustes GPS") }
             }
     }
 }

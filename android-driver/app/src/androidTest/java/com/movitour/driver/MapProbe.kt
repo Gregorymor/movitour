@@ -91,8 +91,8 @@ class MapProbe : Instrumentation() {
             }
         }
         }
-        fun locate(view: android.view.View): org.osmdroid.views.MapView? {
-            if (view is org.osmdroid.views.MapView) return view
+        fun locate(view: android.view.View): com.google.android.gms.maps.MapView? {
+            if (view is com.google.android.gms.maps.MapView) return view
             if (view is android.view.ViewGroup) for (i in 0 until view.childCount) {
                 locate(view.getChildAt(i))?.let { return it }
             }
@@ -102,12 +102,13 @@ class MapProbe : Instrumentation() {
             Thread.sleep(1000)
             runOnMainSync {
                 val map = locate(activity.window.decorView) ?: return@runOnMainSync
-                val pin = map.overlays.filterIsInstance<org.osmdroid.views.overlay.Marker>().firstOrNull() ?: return@runOnMainSync
-                val center = map.mapCenter
+                val camera = map.tag as? DriverCamera ?: return@runOnMainSync
+                val pin = camera.marker ?: return@runOnMainSync
+                val center = camera.map.cameraPosition.target
                 val screen = IntArray(2)
                 map.getLocationOnScreen(screen)
                 android.util.Log.i("MapProbe", "mapBounds ${screen[1]} ${screen[1] + map.height}")
-                android.util.Log.i("MapProbe", "coords ${center.latitude} ${center.longitude} ${pin.position.latitude} ${pin.position.longitude} ${map.zoomLevelDouble}")
+                android.util.Log.i("MapProbe", "coords ${center.latitude} ${center.longitude} ${pin.position.latitude} ${pin.position.longitude} ${camera.map.cameraPosition.zoom}")
             }
         }
         finish(0, Bundle())

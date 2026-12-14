@@ -1,26 +1,39 @@
 package com.movitour.driver.ui
 
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
+import android.location.Location
+import com.google.android.gms.maps.*
+import com.google.android.gms.maps.model.*
 
-/** Una instancia por MapView. Llamar desde el hilo principal. */
-class DriverCamera(private val map: MapView) {
-    private var latest: GeoPoint? = null
-
-    private var follow = true
-    fun pauseFollow() { follow = false }
-
-    fun onGpsFix(latitude: Double, longitude: Double) {
-        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return
-        val first = latest == null
-        latest = GeoPoint(latitude, longitude)
-        if (first) recenter() else if (follow) map.controller.setCenter(latest!!)
+class DriverCamera(val map:GoogleMap, private val view:MapView) {
+    var marker:Marker?=null
+    private var lastVehicle:Vehicle?=null
+    private var follow=true
+    init {
+        map.uiSettings.isMapToolbarEnabled=false
+        map.uiSettings.isZoomControlsEnabled=false
+        map.setOnCameraMoveStartedListener { if(it==GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) follow=false }
+        map.setOnMarkerClickListener { true }
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(-2.19,-79.89),12f))
     }
-
+    fun update(fix: Location?,vehicle: Vehicle, fresh:Boolean) {
+        if(fix==null) { marker?.remove(); marker=null;return }
+        val p=LatLng(fix.latitude,fix.longitude)
+        val first=marker==null
+        if(first || lastVehicle!=vehicle) {
+            val icon=BitmapDescriptorFactory.fromBitmap(carMarker(view.resources,vehicle.color,vehicle.placa.orEmpty()).bitmap)
+            if(first) marker=map.addMarker(MarkerOptions().position(p).anchor(0.5f,CAR_ANCHOR_Y).icon(icon))
+            else marker?.setIcon(icon)
+            lastVehicle=vehicle
+        }
+        marker?.alpha=if(fresh) 1f else 0.6f
+        if(first) recenter()
+        else if(marker?.position!=p) {
+            marker?.position=p
+            if(follow) map.moveCamera(CameraUpdateFactory.newLatLng(p))
+        }
+    }
     fun recenter() {
-        val point = latest ?: return
-        follow = true
-        map.controller.setZoom(18.0)
-        map.controller.setCenter(point)
+        follow=true
+        marker?.let { map.moveCamera(CameraUpdateFactory.newLatLngZoom(it.position,18f)) }
     }
 }

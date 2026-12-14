@@ -1,0 +1,96 @@
+package com.movitour.driver.ui
+
+import android.location.Location
+import com.google.android.gms.maps.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Vehicle(val placa: String? = null, val color: String? = null)
+
+@Composable
+fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, foreground: Boolean, hasFreshFix: Boolean) {
+    var index by remember(vehicles) { mutableIntStateOf(0) }
+    val vehicle = vehicles.getOrNull(index) ?: Vehicle()
+    var holder by remember { mutableStateOf<DriverCamera?>(null) }
+    if (vehicles.size > 1) {
+        TextButton(onClick = { index = (index + 1) % vehicles.size }) {
+            Text("Vehículo: " + vehicle.placa + " · Cambiar")
+        }
+    }
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val view=remember(context) { MapView(context,GoogleMapOptions().liteMode(false)).apply { onCreate(null);onStart() } }
+    val configured=remember(context) {
+        context.packageManager.getApplicationInfo(context.packageName,android.content.pm.PackageManager.GET_META_DATA).metaData.getString("com.google.android.geo.API_KEY")!="unconfigured"
+    }
+    var loaded by remember { mutableStateOf(false) }
+    var timeout by remember { mutableStateOf(false) }
+    LaunchedEffect(view) { kotlinx.coroutines.delay(15000);timeout=true }
+    DisposableEffect(view) {
+        var alive=true
+        view.getMapAsync { map ->
+            if(alive) {
+                holder=DriverCamera(map,view)
+                view.tag=holder
+                map.setOnMapLoadedCallback { if(alive) loaded=true }
+            }
+        }
+        onDispose { alive=false; view.onStop();view.onDestroy() }
+    }
+    DisposableEffect(foreground,view) {
+        if(foreground) view.onResume()
+        onDispose { if(foreground) view.onPause() }
+    }
+    LaunchedEffect(holder,fix,vehicle,hasFreshFix) { holder?.update(fix,vehicle,hasFreshFix) }
+    Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.medium).clipToBounds()) {
+        AndroidView(factory={view},modifier=Modifier.matchParentSize())
+        if(!loaded && (timeout || !configured)) Button(modifier=Modifier.align(Alignment.Center),onClick={
+            val url=if(fix==null) "https://www.google.com/maps" else "https://www.google.com/maps/@?api=1&map_action=map&center="+fix.latitude+","+fix.longitude+"&zoom=18"
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url))) }
+        }) { Text("Abrir Google Maps") }
+        Column(Modifier.align(Alignment.TopEnd).padding(4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            DriverMapControl(null,"Centrar en mi ubicación") { holder?.recenter() }
+            DriverMapControl(Icons.Outlined.Add,"Acercar mapa") { holder?.map?.animateCamera(CameraUpdateFactory.zoomIn()) }
+            DriverMapControl(Icons.Outlined.Remove,"Alejar mapa") { holder?.map?.animateCamera(CameraUpdateFactory.zoomOut()) }
+        }
+    }
+    if(fix!=null)     Text((if (hasFreshFix) "Ubicación GPS · " else "Ubicación GPS · Última conocida · ") + (vehicle.placa ?: "Sin placa") + " · ±" + fix.accuracy.toInt() + " m",
+        style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun DriverMapControl(icon: ImageVector?, description: String, action: () -> Unit) {
+    IconButton(onClick = action, modifier = Modifier.size(48.dp).semantics {
+        contentDescription = description
+    }) {
+        Surface(shape = CircleShape, color = Color.White, shadowElevation = 2.dp,
+            modifier = Modifier.size(32.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                if (icon == null) {
+                    Box(Modifier.size(9.dp).background(Color(0xFF1664C0), CircleShape))
+                } else {
+                    Icon(icon, contentDescription = null, tint = Color(0xFF112A49),
+                        modifier = Modifier.size(17.dp))
+                }
+            }
+        }
+    }
+}
