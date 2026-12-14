@@ -213,8 +213,12 @@ fun DispatchInbox(
             }
         }, confirmButton = { TextButton(onClick = { picker = null }) { Text("Cerrar") } })
     }
-    val offeredRide = offer?.let { active -> pendingRides.firstOrNull { it.id == active.first } }
-    LaunchedEffect(offer, offeredRide?.id) { if (offer != null && offeredRide == null) offer = null }
+    val offerSnapshot = offer
+    val offeredRide = offerSnapshot?.let { active -> pendingRides.firstOrNull { it.id == active.first } }
+    LaunchedEffect(offerSnapshot, offeredRide?.id) {
+        // A previous dialog's cleanup must not clear the next offer queued by another effect.
+        if (offerSnapshot != null && offeredRide == null && offer == offerSnapshot) offer = null
+    }
     val current = decision ?: offeredRide?.let { it to true }
     current?.let { (ride, accept) ->
         val active = offer?.takeIf { it.first == ride.id }
