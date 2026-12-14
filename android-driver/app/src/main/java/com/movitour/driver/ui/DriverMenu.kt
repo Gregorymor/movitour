@@ -176,24 +176,67 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = navy)) {
                 Text("Modo pasajero", fontWeight = FontWeight.Bold)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            for (network in listOf("Facebook","Instagram")) {
-                val handle = social?.label(network.lowercase())?.takeIf { it.matches(Regex("[A-Za-z0-9._]{1,60}")) && it != "." && it != ".." }
-                if (handle != null) TextButton(onClick = {
-                    launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://www." + network.lowercase() + ".com/" + handle + "/")))
-                }) { Text(network, color = navy) }
-            }
-            TextButton(onClick = {
-                launchIntent(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "Movitour · Transporte ejecutivo y turismo https://viper.moviturs.com/contacto-movitour.html"), "Compartir Movitour"))
-            }) {
-                Icon(Icons.Outlined.Share, "Compartir Movitour", tint = navy)
-                if (social?.label("facebook") == null && social?.label("instagram") == null) Text("  Compartir en redes", color = navy)
-            }
+            val networks = listOf("Instagram", "LinkedIn", "YouTube") +
+                if (social?.label("facebook") != null) listOf("Facebook") else emptyList()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (network in networks) {
+                    val handle = social?.label(network.lowercase())?.takeIf {
+                        it.matches(Regex("[A-Za-z0-9._-]{1,100}")) && it != "." && it != ".."
+                    }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
+                        if (handle == null) {
+                            android.widget.Toast.makeText(context, "$network · Enlace pendiente", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            val base = when (network) {
+                                "YouTube" -> "https://www.youtube.com/@"
+                                "LinkedIn" -> "https://www.linkedin.com/company/"
+                                else -> "https://www." + network.lowercase() + ".com/"
+                            }
+                            launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse(base + handle)))
+                        }
+                    }.heightIn(min = 52.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        SocialMark(network)
+                        Text(network, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = navy)
+                    }
+                }
+                IconButton(onClick = {
+                    launchIntent(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "Movitour · Transporte ejecutivo y turismo https://viper.moviturs.com/contacto-movitour.html"), "Compartir Movitour"))
+                }) { Icon(Icons.Outlined.Share, "Compartir Movitour", tint = navy) }
             }
         }
     }) {
         content { scope.launch { drawer.open() } }
         androidx.activity.compose.BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+    }
+}
+
+
+@Composable
+private fun SocialMark(network: String) {
+    val box = Modifier.size(26.dp)
+    when (network) {
+        "Instagram" -> Box(box.clip(RoundedCornerShape(7.dp)).background(
+            androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF6734C5), Color(0xFFD61D73), Color(0xFFFF971B)))
+        ), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(18.dp)) {
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(1.7.dp.toPx())
+                val radius = 5.dp.toPx()
+                drawRoundRect(Color.White, cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius), style = stroke)
+                drawCircle(Color.White, 4.dp.toPx(), style = stroke)
+                drawCircle(Color.White, 1.15.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width * .78f, size.height * .22f))
+            }
+        }
+        "YouTube" -> Box(box, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(26.dp, 19.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFE60000)),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.PlayArrow, null, tint = Color.White, modifier = Modifier.size(17.dp))
+            }
+        }
+        else -> Box(box.clip(RoundedCornerShape(4.dp)).background(Color(0xFF0A66C2)), contentAlignment = Alignment.Center) {
+            Text(if (network == "LinkedIn") "in" else "f", fontWeight = FontWeight.Black,
+                fontSize = 18.sp, lineHeight = 21.sp, color = Color.White)
+        }
     }
 }

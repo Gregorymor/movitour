@@ -77,6 +77,10 @@ if caption[3] + 25 < h-60:
 find('Menú',True)
 find('Mis carreras')
 shot('menu')
+passenger=find('Modo pasajero')
+social=[find(x) for x in ['Instagram','LinkedIn','YouTube']]
+assert min(t[1] for t in social)>passenger[3] and social[0][2]<social[1][0] and social[1][2]<social[2][0],social
+assert len({t[1] for t in social})==1,social
 find('Modo pasajero')
 find('Modo pasajero',True)
 find('Solicitar a despacho')
