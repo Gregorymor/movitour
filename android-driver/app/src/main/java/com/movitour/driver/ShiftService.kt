@@ -39,7 +39,7 @@ fun notifyRide(ctx: Context, id: Int, seconds: Int) {
 }
 
 @Composable
-fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>, deadlines: MutableMap<String,Long>) {
+fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>, deadlines: MutableMap<String,Long>, sharedOffers: Boolean = false) {
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(NotificationManager::class.java)
     val intent = remember(ctx) { Intent(ctx,ShiftService::class.java) }
@@ -62,6 +62,21 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(repo) { onDispose { deadlines.keys.forEach { nm.cancel(it.hashCode()) } } }
+    LaunchedEffect(repo, sharedOffers, enabled) {
+        if (!sharedOffers) {
+            if (repo.sharedOffersEnabled) try { repo.sharedOffersOnline(false) }
+            catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            val receiving = enabled || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            try {
+                if (receiving) repo.sharedOffersOnline(true)
+                else if (repo.sharedOffersEnabled) repo.sharedOffersOnline(false)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            delay(5000)
+        }
+    }
     LaunchedEffect(repo,enabled) {
         if (!enabled) return@LaunchedEffect
         while(isActive) {

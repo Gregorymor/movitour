@@ -247,7 +247,21 @@ shot('carrera-abordado')
 find('Terminar carrera',True)
 find('Confirmar fin de la carrera')
 tap_exact('Confirmar')
+find('TEST-001 · En destino')
+find('Cobrar y cerrar',True)
+find('$5.50')
+find('Confirma que recibiste el pago')
+# Checkbox and its label are separate semantics nodes in this Compose row.
+adb('shell','uiautomator','dump','/sdcard/ui.xml')
+page=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+checks=[n for n in page.iter('node') if n.get('checkable')=='true' and n.get('class')=='android.widget.CheckBox']
+assert len(checks)==1,[(n.get('class'), n.get('text')) for n in page.iter('node')]
+a,b,c,d=map(int,re.findall(r'\d+',checks[0].get('bounds')))
+adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+tap_exact('4')
+tap_exact('Cobrar y cerrar')
 find('TEST-001: Terminada')
+assert adb('logcat','-d','-s','MapProbe:I').count(b'mock closed TEST-001')==1
 assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
 print('OK progreso del conductor y pantalla En Línea sin registros anteriores',flush=True)
 adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
