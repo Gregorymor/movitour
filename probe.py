@@ -4,10 +4,15 @@ def adb(*args):
 def shot(name):
  open(name+'.png','wb').write(adb('exec-out','screencap','-p'))
 def find(label,tap=False):
- for i in range(4):
+ for i in range(6):
   time.sleep(1)
   adb('shell','uiautomator','dump','/sdcard/ui.xml')
   tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+  if any("Pixel Launcher isn't responding" in n.get('text','') for n in tree.iter('node')):
+   wait=next(n for n in tree.iter('node') if n.get('text')=='Wait')
+   a,b,c,d=map(int,re.findall(r'\d+',wait.get('bounds')))
+   adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+   continue
   for n in tree.iter('node'):
    if n.get('text','').startswith(label):
     if tap:
@@ -19,6 +24,7 @@ def find(label,tap=False):
  shot('error')
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
 app='com.movitour.driver'
+time.sleep(12)
 adb('install','old.apk')
 adb('install','-r','android-driver/app/build/outputs/apk/debug/app-debug.apk')
 adb('install','-t','android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk')
