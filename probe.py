@@ -29,6 +29,12 @@ def find(label,tap=False):
  shot('error')
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
 app='com.movitour.driver'
+def assert_no_driver_crash():
+ # Android system processes share this buffer. Clear it at test start and
+ # fail on this app/test process; also print the buffer on any test failure.
+ crash=adb('logcat','-b','crash','-d').decode(errors='replace')
+ if re.search(r'Process:\s+com\.movitour\.driver(?:\.test|:[^,\s]+)?(?:,|\s)',crash):
+  raise AssertionError(crash)
 time.sleep(12)
 adb('install','old.apk')
 adb('install','-r','android-driver/app/build/outputs/apk/debug/app-debug.apk')
@@ -94,7 +100,7 @@ def test_offer_and_checkout():
  find('TEST-001 · En camino')
  # The mock confirms ETA is exactly 10; the transient success caption can be missed.
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
- assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')
+ assert_no_driver_crash()
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
  find('En espera',True)
  find('TEST-001 · En espera')
@@ -291,7 +297,7 @@ def test_map_and_navigation():
  verify_point(-2.179,-79.886,'mapa-recuperado')
  find('Ubicación GPS · ABC-0123')
  assert b'GPS conectado' not in adb('exec-out','cat','/sdcard/ui.xml')
- assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')
+ assert_no_driver_crash()
 
 errors=[]
 for name,test in [("Aviso, aceptación y cierre",test_offer_and_checkout),("Mapa, GPS y navegación",test_map_and_navigation)]:
@@ -301,6 +307,7 @@ for name,test in [("Aviso, aceptación y cierre",test_offer_and_checkout),("Mapa
  except Exception as exc:
   import traceback
   traceback.print_exc()
+  print(adb('logcat','-b','crash','-d').decode(errors='replace'),flush=True)
   errors.append(name)
   print("FAIL",name,str(exc),flush=True)
  finally:
