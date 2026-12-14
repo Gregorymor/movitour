@@ -40,7 +40,9 @@ class MapProbe : Instrumentation() {
                         key(page) {
                             val pageModifier = if (page == DriverDestination.Online) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
                             Column(pageModifier.padding(10.dp)) {
-                                if (page == DriverDestination.History) {
+                                if (page == DriverDestination.Referrals) {
+                                    OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("Volver de referidos") }
+                                } else if (page == DriverDestination.History) {
                                     for (number in listOf("TRI-001-2026","VEN-002-2026")) {
                                         val sample = AssignedRide("test", "Parque Centenario", "Malecón 2000", "", "8.00", RideStatus.ACCEPTED, number)
                                         Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(number))) {
@@ -51,7 +53,7 @@ class MapProbe : Instrumentation() {
                                             }
                                         }
                                     }
-                                } else if (page == DriverDestination.Passenger) PassengerScreen(null) { page = DriverDestination.Online } else if (page == DriverDestination.Profile) {
+                                } else if (page == DriverDestination.Passenger) PassengerScreen(null, { page = DriverDestination.Online }) else if (page == DriverDestination.Profile) {
                                     DriverProfileCard(Json.parseToJsonElement("""{"nombre":"Conductor de prueba","categoria":"socio_conductor","licencia_vence":"2028-01-15","vehiculos_asignados":[{"placa":"ABC-0123","unidad":105}]}""").jsonObject)
                                     var packet by remember { mutableStateOf(DriverDocumentPacket()) }
                                     DriverDocumentsForm(packet, false, onRetry = {}, onPick = { slot ->
@@ -59,7 +61,7 @@ class MapProbe : Instrumentation() {
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
-                                    onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
+                                    onReferrals={page=DriverDestination.Referrals}, onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
                             }
                         }
                     }

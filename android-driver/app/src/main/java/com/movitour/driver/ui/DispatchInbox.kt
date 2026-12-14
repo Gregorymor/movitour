@@ -30,7 +30,8 @@ fun DispatchInbox(
     modifier: Modifier = Modifier,
     onReturnToOnline: (() -> Unit)? = null,
     page: DriverDestination = DriverDestination.Online,
-    vehicles: List<Vehicle> = emptyList()
+    vehicles: List<Vehicle> = emptyList(),
+    onReferrals: () -> Unit = {}
 ) {
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
@@ -121,10 +122,58 @@ fun DispatchInbox(
     }.sortedByDescending { it.date }
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
+    val pendingRides = rides.filter { it.status == RideStatus.PENDING }
+    var picker by remember { mutableStateOf<String?>(null) }
+    var decision by remember { mutableStateOf<Pair<AssignedRide,Boolean>?>(null) }
+    fun choose(ride: AssignedRide, accept: Boolean) {
+        picker = null
+        decision = ride to accept
+    }
+    picker?.let { action ->
+        AlertDialog(onDismissRequest = { picker = null }, title = { Text(action) }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (error != null) Text("No se pudo consultar la lista. Vuelve a intentarlo.")
+                else if (pendingRides.isEmpty()) Text(if (loading) "Consultando…" else "No tienes asignaciones pendientes.")
+                else pendingRides.forEach { ride ->
+                    Text(ride.number + " · " + ride.driverFare, fontWeight = FontWeight.Bold)
+                    Text(ecuadorRideDate(ride.requestedTime) + "\n" + ride.origin + " → " + ride.destination)
+                    Row {
+                        if (action != "Rechazar") TextButton(onClick = { choose(ride, true) }) { Text("Aceptar") }
+                        if (action != "Aceptar") TextButton(onClick = { choose(ride, false) }) { Text("Rechazar") }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { picker = null }) { Text("Cerrar") } })
+    }
+    decision?.let { (ride, accept) ->
+        val valid = pendingRides.contains(ride) && error == null && !loading && acceptingRideId == null
+        AlertDialog(onDismissRequest = { decision = null }, title = { Text((if (accept) "Aceptar " else "Rechazar ") + ride.number) },
+            text = { Text(if (!valid) "Verifica la disponibilidad de la carrera." else
+                ride.origin + " → " + ride.destination + "\n" + ecuadorRideDate(ride.requestedTime) + " · " + ride.driverFare +
+                if (accept) "" else "\nLa carrera volverá a Despacho para reasignación.") },
+            dismissButton = { TextButton(onClick = { decision = null }) { Text("Volver") } },
+            confirmButton = { Button(enabled = valid, onClick = {
+                decision = null
+                acceptingRideId = ride.id
+                acceptanceError = null
+                acceptanceMessage = null
+                scope.launch {
+                    try {
+                        if (accept) repository.acceptRide(ride.id) else repository.rejectRide(ride.id)
+                        rides = if (accept) rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED) else it }
+                            else rides.filterNot { it.id == ride.id }
+                        acceptanceMessage = if (accept) "Carrera aceptada." else "Carrera devuelta a Despacho."
+                    } catch (e: CancellationException) { throw e }
+                      catch (_: Exception) { acceptanceError = "Acción sin confirmar. Revisa el estado antes de repetir." }
+                    finally { acceptingRideId = null; refresh++ }
+                }
+            }) { Text("Confirmar") } })
+    }
     val fixedGpsPage = page == DriverDestination.Online
     BoxWithConstraints(modifier.fillMaxWidth()) {
     val mapHeight = if (maxHeight == Dp.Infinity) 400.dp else
-        minOf(maxHeight * 0.57f + 84.dp, 524.dp, maxHeight - 152.dp).coerceAtLeast(88.dp)
+        minOf(maxHeight * 0.57f + 84.dp, 524.dp, maxHeight - 206.dp).coerceAtLeast(88.dp)
     Column(modifier = if (fixedGpsPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (canReturn && (page == DriverDestination.History || page == DriverDestination.Alerts)) {
             Button(
@@ -162,6 +211,7 @@ fun DispatchInbox(
                     RideNavButton("En Línea", active = true, modifier = Modifier.weight(1f)) { showScheduled = false }
                 }
                 RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1f)) { showScheduled = true }
+                if (!showScheduled) RideNavButton("Referidos", modifier = Modifier.weight(1f), onClick = onReferrals)
                 if (showScheduled) {
                     RideNavButton("Volver", modifier = Modifier.weight(1f), onClick = returnToRides)
                 }
@@ -199,34 +249,10 @@ fun DispatchInbox(
                         RideStatus.REJECTED -> "Cancelada"
                     }
                     Text("Estado: $status")
-                    if (ride.status == RideStatus.PENDING) {
-                        Button(
-                            enabled = !loading && acceptingRideId == null,
-                            onClick = {
-                                if (acceptingRideId == null) {
-                                    acceptingRideId = ride.id
-                                    acceptanceError = null
-                                    acceptanceMessage = null
-                                    scope.launch {
-                                        try {
-                                            repository.acceptRide(ride.id)
-                                            rides = rides.map {
-                                                if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED)
-                                                else it
-                                            }
-                                            acceptanceMessage = "Carrera aceptada."
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (e: Exception) {
-                                            acceptanceError = "No se pudo confirmar la aceptación. Actualiza el listado para verificar el estado."
-                                        } finally {
-                                            acceptingRideId = null
-                                        }
-                                    }
-                                }
-                            }
-                        ) {
-                            Text(if (acceptingRideId == ride.id) "Confirmando…" else "Aceptar carrera")
+                    if (ride.status == RideStatus.PENDING && (!fixedGpsPage || showScheduled)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RideNavButton("Aceptar", Modifier.weight(1f), active = true) { choose(ride, true) }
+                            RideNavButton("Rechazar", Modifier.weight(1f)) { choose(ride, false) }
                         }
                     }
                 }
@@ -265,7 +291,13 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.15", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.16", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        }
+        if (fixedGpsPage && !showScheduled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
+            RideNavButton("Aceptar", Modifier.weight(1f), active = true, enabled = ready) { picker = "Aceptar" }
+            RideNavButton("Rechazar", Modifier.weight(1f), enabled = ready) { picker = "Rechazar" }
+            RideNavButton("Disponibles", Modifier.weight(1.15f), enabled = acceptingRideId == null) { picker = "Disponibles" }
         }
     }
     }

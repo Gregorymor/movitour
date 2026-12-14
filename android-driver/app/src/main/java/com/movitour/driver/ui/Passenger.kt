@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 @Composable
-internal fun PassengerScreen(client: SupabaseClient?, back: () -> Unit) {
+internal fun PassengerScreen(client: SupabaseClient?, back: () -> Unit, chat: () -> Unit = {}) {
     var origin by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -47,6 +47,7 @@ internal fun PassengerScreen(client: SupabaseClient?, back: () -> Unit) {
     LaunchedEffect(client) { send("ver") }
     OutlinedButton(onClick = back) { Text("← Volver al modo conductor") }
     Text("Modo pasajero", style = MaterialTheme.typography.headlineSmall)
+    OutlinedButton(onClick = chat) { Text("Chat con Despacho y conductor") }
     Text("Solicita una carrera en la ciudad. Despacho recibirá tu teléfono y recorrido para confirmar disponibilidad y precio.")
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.error)

@@ -39,6 +39,8 @@ enum class DriverDestination(val title: String, val symbol: ImageVector) {
     Account("Mi cuenta", Icons.Outlined.Person),
     Referrals("Mis referidos", Icons.Outlined.GroupAdd),
     Passenger("Modo pasajero", Icons.Outlined.Person),
+    Chat("Chat", Icons.Outlined.Chat),
+    PassengerChat("Chat de pasajero", Icons.Outlined.Chat),
     Alerts("Notificaciones", Icons.Outlined.Notifications),
     Logout("Cerrar sesión", Icons.Outlined.Logout)
 }
@@ -154,6 +156,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Mis carreras", Icons.Outlined.Assignment, DriverDestination.Assigned)
                 entry("Mi perfil", Icons.Outlined.Badge, DriverDestination.Profile)
                 entry("Cartera · Mi cuenta", Icons.Outlined.AccountBalanceWallet, DriverDestination.Account)
+                entry("Chat", Icons.Outlined.Chat, DriverDestination.Chat)
                 entry("Notificaciones", Icons.Outlined.Notifications, DriverDestination.Alerts)
                 entry("Historial", Icons.Outlined.History, DriverDestination.History)
                 entry("Inicio", Icons.Outlined.Home, DriverDestination.Home)

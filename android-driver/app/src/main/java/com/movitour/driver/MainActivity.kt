@@ -93,10 +93,10 @@ private fun DriverApp() {
     }) { openMenu ->
     Scaffold(topBar = {
         if (session != null) {
-            DriverTopBar(openMenu, destination == DriverDestination.Passenger)
+            DriverTopBar(openMenu, destination == DriverDestination.Passenger || destination == DriverDestination.PassengerChat)
         }
     }) { padding ->
-        val fixedInbox = session != null && destination == DriverDestination.Online
+        val fixedInbox = session != null && destination in listOf(DriverDestination.Online, DriverDestination.Chat, DriverDestination.PassengerChat)
         val scrollModifier = if (fixedInbox) Modifier.fillMaxHeight() else Modifier.verticalScroll(pageScroll)
         Column(
             Modifier.padding(padding).fillMaxWidth().padding(if (session == null) 20.dp else 10.dp).then(scrollModifier),
@@ -128,7 +128,9 @@ private fun DriverApp() {
                     }
                 }
                 when (destination) {
-                    DriverDestination.Passenger -> PassengerScreen(accountClient, goOnline)
+                    DriverDestination.Passenger -> PassengerScreen(accountClient, goOnline) { destination = DriverDestination.PassengerChat }
+                    DriverDestination.Chat -> TripChat(accountClient, false, goOnline)
+                    DriverDestination.PassengerChat -> TripChat(accountClient, true) { destination = DriverDestination.Passenger }
                     DriverDestination.Profile -> accountClient?.let { DriverProfileScreen(it, current.second, goOnline) }
                     DriverDestination.Referrals -> DriverReferralsPanel()
                     DriverDestination.Account -> accountClient?.let { FinanceScreen(it) }
@@ -136,7 +138,7 @@ private fun DriverApp() {
                         DispatchInbox(current.first, current.second,
                             modifier = if (fixedInbox) Modifier.weight(1f) else Modifier,
                             onReturnToOnline = if (destination == DriverDestination.Online) null else goOnline,
-                            page = destination, vehicles = fleet)
+                            page = destination, vehicles = fleet, onReferrals = { destination = DriverDestination.Referrals })
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

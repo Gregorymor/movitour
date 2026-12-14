@@ -74,6 +74,12 @@ print('OK mapa ampliado conserva su marco',flush=True)
 if caption[3] + 25 < h-60:
  adb('shell','input','swipe',str(w//2),str(h-60),str(caption[3]+25),'450')
  assert fixed_bounds()==map_bounds
+bottom=[find(x) for x in ['Aceptar','Rechazar','Disponibles']]
+assert max(t[1] for t in bottom)-min(t[1] for t in bottom)<10
+find('Disponibles',True)
+find('Cerrar', True)
+find('Referidos', True)
+find('Volver de referidos',True)
 find('Menú',True)
 find('Mis carreras')
 shot('menu')
