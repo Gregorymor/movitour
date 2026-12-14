@@ -107,7 +107,9 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     suspend fun assignedPassenger(rideId: String): AssignedPassenger? =
         client.postgrest.rpc("viper_pasajero_carrera_activa", buildJsonObject {
             put("p_viaje", rideId)
-        }).decodeAs<AssignedPassenger?>()
+        }).decodeAs<JsonElement>().let { response ->
+            if (response == JsonNull) null else Json.decodeFromJsonElement<AssignedPassenger>(response)
+        }
 
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
