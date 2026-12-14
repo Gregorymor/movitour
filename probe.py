@@ -79,12 +79,15 @@ assert max(t[1] for t in bottom)-min(t[1] for t in bottom)<10
 find('Disponibles',True)
 find('Cerrar', True)
 find('Referidos', True)
-find('Volver de referidos',True)
+find('Mis referidos')
+find('Ubicación GPS')
+shot('referidos-inline')
+find('En Línea',True)
 find('Menú',True)
 find('Mis carreras')
 shot('menu')
 passenger=find('Modo pasajero')
-social=[find(x) for x in ['Instagram','LinkedIn','YouTube']]
+social=[find(x) for x in ['Instagram','LinkedIn','YouTube','TikTok']]
 assert min(t[1] for t in social)>passenger[3] and social[0][2]<social[1][0] and social[1][2]<social[2][0],social
 assert len({t[1] for t in social})==1,social
 find('Modo pasajero')
@@ -135,17 +138,11 @@ assert abs((l+r)-w)<=4 and menu[2]<l<r<title[0],(menu,(l,t,r,b),title,w)
 print('OK logo oficial centrado en encabezado',flush=True)
 find('En Línea')
 find('Programadas',True)
-find('Volver')
-tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-labels=('Programadas','Volver')
-assert not any(n.get('text')=='En Línea' for n in tree.iter('node')), 'Programadas no debe mostrar En Línea'
-row={n.get('text'):tuple(map(int,re.findall(r'\d+',n.get('bounds')))) for n in tree.iter('node') if n.get('text') in labels}
-assert set(row)==set(labels),row
-assert len({(row[label][1],row[label][3]) for label in labels})==1,row
-assert row[labels[0]][2] <= row[labels[1]][0],row
-print('OK Programadas solo muestra Programadas y Volver en una fila',flush=True)
-shot('navegacion-conductor')
-find('Volver',True)
+find('Ubicación GPS')
+tabs=[find(x) for x in ['En Línea','Programadas','Referidos']]
+assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12
+shot('programadas-inline')
+find('En Línea',True)
 find('Programadas',True)
 adb('shell','input','keyevent','KEYCODE_BACK')
 adb('logcat','-c')
@@ -236,3 +233,11 @@ tap_exact('Confirmar')
 find('TEST-001: Terminada')
 assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
 print('OK progreso del conductor y pantalla En Línea sin registros anteriores',flush=True)
+adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
+adb('shell','input','keyevent','KEYCODE_HOME')
+adb('shell','run-as',app,'touch','files/test-alert')
+time.sleep(3)
+assert b'Nueva carrera de Movitour' in adb('shell','dumpsys','notification','--noredact')
+adb('shell','cmd','statusbar','expand-notifications')
+time.sleep(2)
+shot('aviso-segundo-plano')

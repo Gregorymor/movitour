@@ -31,6 +31,11 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client)
+        if(testOffers) Thread {
+            while (!java.io.File(targetContext.filesDir,"test-alert").exists()) Thread.sleep(500)
+            java.io.File(targetContext.filesDir,"test-alert").delete()
+            notifyRide(targetContext,12345,60)
+        }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
             AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "8.00", RideStatus.PENDING, id)
         }
@@ -69,7 +74,7 @@ class MapProbe : Instrumentation() {
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
                                     readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress) else it } + earlier },
-                                    confirmAssignment = { id -> check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
+                                    confirmAssignment = { id,minutes -> check(minutes==10); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
                                     advanceAssignment = { id, action ->
                                         check(testOffers && id == accepted)
                                         when (action) {
@@ -78,7 +83,7 @@ class MapProbe : Instrumentation() {
                                             else -> error("Acción no prevista")
                                         }
                                     },
-                                    onReferrals={page=DriverDestination.Referrals}, onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
+                                    onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
                             }
                         }
                     }

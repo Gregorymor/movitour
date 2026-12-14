@@ -55,6 +55,7 @@ private fun DriverApp() {
     var error by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<Pair<DispatchRideRepository, String>?>(null) }
     val offeredRideIds = remember(session) { mutableSetOf<String>() }
+    val deadlines = remember(session) { mutableMapOf<String,Long>() }
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
     var destination by remember { mutableStateOf(DriverDestination.Online) }
     var fleet by remember { mutableStateOf(emptyList<Vehicle>()) }
@@ -105,6 +106,7 @@ private fun DriverApp() {
         ) {
             val current = session
             if (current != null) {
+                ShiftAlerts(current.first,current.second,offeredRideIds,deadlines)
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Intentando recuperar la sesión. Verifica tu conexión a Internet.", color = Color(0xFF52677E))
@@ -139,7 +141,7 @@ private fun DriverApp() {
                         DispatchInbox(current.first, current.second,
                             modifier = if (fixedInbox) Modifier.weight(1f) else Modifier,
                             onReturnToOnline = if (destination == DriverDestination.Online) null else goOnline,
-                            page = destination, vehicles = fleet, offeredRideIds = offeredRideIds, onReferrals = { destination = DriverDestination.Referrals })
+                            page = destination, vehicles = fleet, offeredRideIds = offeredRideIds, deadlines = deadlines)
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

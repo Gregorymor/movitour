@@ -69,7 +69,7 @@ fun DriverStreetMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
         AndroidView(
             modifier = Modifier.matchParentSize().clipToBounds(),
             factory = { ctx ->
-                org.osmdroid.config.Configuration.getInstance().userAgentValue = "MovitourConductores/0.3.18 (https://viper.moviturs.com)"
+                org.osmdroid.config.Configuration.getInstance().userAgentValue = "MovitourConductores/0.3.20 (https://viper.moviturs.com)"
                 MapView(ctx).apply {
                     clipChildren = true
                     clipToPadding = true

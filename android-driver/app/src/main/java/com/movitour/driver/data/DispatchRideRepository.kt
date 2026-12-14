@@ -82,9 +82,6 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         }
     }
 
-    suspend fun rejectRide(rideId: String) {
-        client.postgrest.rpc("mv_rechazar_asignacion", buildJsonObject { put("viaje", rideId) })
-    }
 
     suspend fun advanceRide(rideId: String, action: String): String {
         require(action == "abordar" || action == "terminar")
@@ -94,8 +91,24 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         }).decodeAs<String>()
     }
 
-    suspend fun acceptRide(rideId: String) {
-        acceptance.accept(rideId).getOrThrow()
+    suspend fun acceptRide(rideId: String, minutes:Int) {
+        check(client.postgrest.rpc("mv_aceptar_eta",buildJsonObject { put("viaje",rideId); put("minutos",minutes) }).decodeAs<Boolean>())
+    }
+    suspend fun pendingIds(driver:String) = client.from("operaciones").select(Columns.list("id")) {
+        filter { eq("conductor_id",driver); eq("estado","asignada") }
+    }.decodeAs<JsonArray>().map { it.jsonObject.getValue("id").jsonPrimitive.content }.toSet()
+    suspend fun referrals():List<String> {
+        val user=checkNotNull(client.auth.currentUserOrNull()).id
+        return client.from("referidos").select(Columns.list("nombre","tipo","estado")) {
+            filter { eq("usuario_id",user) }
+            order("creado_en",Order.DESCENDING)
+            limit(50)
+        }.decodeAs<JsonArray>().map { row -> listOf("nombre","tipo","estado").joinToString(" · ") { row.jsonObject.getValue(it).jsonPrimitive.content } }
+    }
+    suspend fun links()=client.postgrest.rpc("movitour_mis_enlaces_referentes").decodeAs<JsonArray>().map {
+        it.jsonObject.getValue("codigo").jsonPrimitive.content to it.jsonObject.getValue("token").jsonPrimitive.content
+    }
+    suspend fun refer(name:String, type:String, contact:String) {
+        client.from("referidos").insert(buildJsonObject { put("nombre",name); put("tipo",type); put("contacto",contact) })
     }
 }
-

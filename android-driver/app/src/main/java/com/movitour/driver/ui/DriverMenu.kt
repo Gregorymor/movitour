@@ -179,7 +179,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = navy)) {
                 Text("Modo pasajero", fontWeight = FontWeight.Bold)
             }
-            val networks = listOf("Instagram", "LinkedIn", "YouTube") +
+            val networks = listOf("Instagram", "LinkedIn", "YouTube", "TikTok") +
                 if (social?.label("facebook") != null) listOf("Facebook") else emptyList()
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (network in networks) {
@@ -191,6 +191,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                             android.widget.Toast.makeText(context, "$network · Enlace pendiente", android.widget.Toast.LENGTH_SHORT).show()
                         } else {
                             val base = when (network) {
+                                "TikTok" -> "https://www.tiktok.com/@"
                                 "YouTube" -> "https://www.youtube.com/@"
                                 "LinkedIn" -> "https://www.linkedin.com/company/"
                                 else -> "https://www." + network.lowercase() + ".com/"
@@ -220,6 +221,17 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
 private fun SocialMark(network: String) {
     val box = Modifier.size(26.dp)
     when (network) {
+        "TikTok" -> Box(box.clip(RoundedCornerShape(7.dp)).background(Color.Black),contentAlignment=Alignment.Center) {
+            Canvas(Modifier.size(20.dp)) {
+                for ((dx,c) in listOf(-1f to Color(0xFF25F4EE),1f to Color(0xFFFE2C55),0f to Color.White)) {
+                    val u=size.width/24f
+                    fun pt(x:Float,y:Float)=androidx.compose.ui.geometry.Offset((x+dx)*u,(y+dx)*u)
+                    drawCircle(c,4*u,pt(8f,17f),style=androidx.compose.ui.graphics.drawscope.Stroke(3.5f*u))
+                    drawLine(c,pt(12f,17f),pt(12f,2f),3.5f*u)
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo((12+dx)*u,(2+dx)*u);quadraticBezierTo((13+dx)*u,(8+dx)*u,(20+dx)*u,(8+dx)*u) },c,style=androidx.compose.ui.graphics.drawscope.Stroke(3.5f*u))
+                }
+            }
+        }
         "Instagram" -> Box(box.clip(RoundedCornerShape(7.dp)).background(
             androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF6734C5), Color(0xFFD61D73), Color(0xFFFF971B)))
         ), contentAlignment = Alignment.Center) {
