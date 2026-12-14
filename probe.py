@@ -177,7 +177,22 @@ find('Responde en')
 shot('aviso-carrera')
 find('Rechazar',True)
 find('Nueva carrera TEST-002')
-time.sleep(31)
+find('Responde en')
+offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+minutes={n.get('text'):tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
+         for n in offer_screen.iter('node') if re.fullmatch(r'\d+',n.get('text',''))}
+assert set(minutes)=={'5','10','15','20'},minutes
+assert len({(b[1],b[3]) for b in minutes.values()})==1,minutes
+first_countdown=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
+assert 41 <= first_countdown <= 60,first_countdown
+time.sleep(32)
+find('Nueva carrera TEST-002')
+find('Responde en')
+offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+remaining=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
+assert 1 <= remaining < first_countdown,remaining
+shot('aviso-una-fila')
+time.sleep(remaining + 2)
 find('Disponibles',True)
 find('TEST-001')
 find('TEST-002')

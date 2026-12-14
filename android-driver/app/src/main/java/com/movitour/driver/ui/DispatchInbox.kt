@@ -24,6 +24,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import android.os.SystemClock
 
+private const val OFFER_WINDOW_SECONDS = 60
+
 /**
  * Wires the incoming ride screen to the real dispatch read repository.
  * Requires the authenticated driver's ID resolved server-side and RLS in Supabase.
@@ -75,7 +77,7 @@ fun DispatchInbox(
 
     val offeredIds = offeredRideIds ?: remember(repository, authenticatedDriverId) { mutableSetOf<String>() }
     var offer by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, Long>?>(null) }
-    var secondsLeft by remember { mutableIntStateOf(30) }
+    var secondsLeft by remember { mutableIntStateOf(OFFER_WINDOW_SECONDS) }
     val context = LocalContext.current
     val owner = remember(context) {
         generateSequence(context) { ctx -> (ctx as? android.content.ContextWrapper)?.baseContext?.takeUnless { it === ctx } }
@@ -140,8 +142,8 @@ fun DispatchInbox(
         val ride = pendingRides.firstOrNull { it.id !in offeredIds && !isScheduledRide(it, java.time.Instant.now()) } ?: return@LaunchedEffect
         offeredIds.add(ride.id)
         eta = null
-        secondsLeft = 30
-        offer = ride.id to (SystemClock.elapsedRealtime() + 30_000L)
+        secondsLeft = OFFER_WINDOW_SECONDS
+        offer = ride.id to (SystemClock.elapsedRealtime() + OFFER_WINDOW_SECONDS * 1_000L)
     }
     LaunchedEffect(offer) {
         val active = offer ?: return@LaunchedEffect
@@ -196,11 +198,9 @@ fun DispatchInbox(
                     Text(ride.origin + " → " + ride.destination + "\n" + ecuadorRideDate(ride.requestedTime) + " · " + ride.driverFare)
                     if (accept) {
                         Text("Minutos para llegar al origen")
-                        (5..60 step 5).chunked(4).forEach { group ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                group.forEach { minutes ->
-                                    FilterChip(selected = eta == minutes, onClick = { eta = minutes }, label = { Text("$minutes") })
-                                }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(5, 10, 15, 20).forEach { minutes ->
+                                FilterChip(selected = eta == minutes, onClick = { eta = minutes }, label = { Text("$minutes") })
                             }
                         }
                     } else Text("La carrera seguirá en Disponibles.")
@@ -357,7 +357,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.17", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.18", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
         if (fixedGpsPage && !showScheduled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
