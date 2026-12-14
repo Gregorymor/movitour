@@ -90,6 +90,7 @@ fun DispatchInbox(
     var secondsLeft by remember { mutableIntStateOf(OFFER_WINDOW_SECONDS) }
     var offerSoundInForeground by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var driverOfferFix by remember(authenticatedDriverId) { mutableStateOf<android.location.Location?>(null) }
     val owner = remember(context) {
         generateSequence(context) { ctx -> (ctx as? android.content.ContextWrapper)?.baseContext?.takeUnless { it === ctx } }
             .filterIsInstance<LifecycleOwner>().firstOrNull()
