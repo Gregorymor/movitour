@@ -304,7 +304,7 @@ fun DispatchInbox(
             title = { Text(if (boarding) "Confirmar abordaje" else "Confirmar fin de la carrera") },
             text = { Text(ride.number + " · " + when {
                 boarding -> "Confirma solo si el pasajero ya está en el vehículo."
-                legacyClose -> "Esta central aún usa el cierre anterior. Aquí se registra la finalización, no el pago ni la calificación."
+                legacyClose -> "Tu tarifa: ${ride.driverFare}\n\nEsta central aún usa el cierre anterior. Aquí se registra la finalización, no el pago ni la calificación."
                 else -> "Confirma solo si el pasajero ya llegó a su destino."
             }) },
             dismissButton = { TextButton(onClick = { progressRide = null }) { Text("Cancelar") } },
@@ -348,21 +348,23 @@ fun DispatchInbox(
         if (checkout != null) {
             var rating by remember(ride.id) { mutableIntStateOf(0) }
             var received by remember(ride.id) { mutableStateOf(false) }
-            val amountReady = !checkout.direct || (checkout.amount?.let { it > 0 } == true)
+            val amountReady = !checkout.direct || (checkout.amount?.let { it.isFinite() && it > 0 && it <= 100_000 } == true)
             AlertDialog(onDismissRequest = { checkoutRide = null }, containerColor = Color.White,
                 titleContentColor = navy, textContentColor = navy,
                 title = { Text(if (checkout.direct) "Cobrar y cerrar" else "Cerrar carrera", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(ride.number, fontWeight = FontWeight.SemiBold)
+                        Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         if (checkout.direct) {
-                            Text(checkout.amount?.let { java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US).format(it) } ?: "Valor pendiente",
+                            Text("Por cobrar al pasajero", style = MaterialTheme.typography.labelLarge)
+                            Text(if (amountReady) java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US).format(checkout.amount!!) else "Importe sin confirmar",
                                 style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             Text(if (checkout.paymentMethod == "transferencia") "Transferencia" else "Efectivo")
                             if (amountReady) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = received, onCheckedChange = { received = it })
                                 Text("Confirma que recibiste el pago")
-                            }
+                            } else Text("Central debe confirmar el importe. No uses tu tarifa como valor de cobro.")
                         } else Text("No cobres al pasajero. Conserva la forma de pago registrada.")
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

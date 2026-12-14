@@ -117,6 +117,8 @@ def test_offer_and_checkout():
  tap_exact('Confirmar')
  find('TEST-001 · En destino')
  find('Cobrar y cerrar',True)
+ find('Tu tarifa: 8.00')
+ find('Por cobrar al pasajero')
  find('$5.50')
  find('Confirma que recibiste el pago')
  # Checkbox and its label are separate semantics nodes in this Compose row.
