@@ -52,7 +52,8 @@ fun DispatchInbox(
     checkoutSupported: Boolean? = true,
     showDispatchGpsSharing: Boolean = false,
     arriveAssignment: suspend (String) -> DriverCheckout = { repository.arriveAtDestination(it) },
-    closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) }
+    closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) },
+    readPassenger: suspend (String) -> com.movitour.driver.data.AssignedPassenger? = repository::assignedPassenger
 ) {
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
@@ -128,7 +129,7 @@ fun DispatchInbox(
     var now by remember { mutableStateOf(java.time.Instant.now()) }
     LaunchedEffect(Unit) { while (true) { now = java.time.Instant.now(); kotlinx.coroutines.delay(1000) } }
     var refs by remember { mutableStateOf(false) }
-    var details by remember { mutableStateOf(false) }
+    var detailsForId by remember(repository, authenticatedDriverId) { mutableStateOf<String?>(null) }
     var showScheduled by remember { mutableStateOf(false) }
     val returnToRides: () -> Unit = {
         refs = false
@@ -162,8 +163,8 @@ fun DispatchInbox(
     var decision by remember { mutableStateOf<Pair<AssignedRide,Boolean>?>(null) }
     var eta by remember { mutableStateOf<Int?>(null) }
     var confirmedEta by remember { mutableStateOf(mapOf<String, Int>()) }
-    LaunchedEffect(foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, decision, acceptingRideId, offer) {
-        if (!foreground || page != DriverDestination.Online || loading || error != null ||
+    LaunchedEffect(foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, decision, acceptingRideId, offer, detailsForId) {
+        if (!foreground || page != DriverDestination.Online || loading || error != null || detailsForId != null ||
             picker != null || decision != null || acceptingRideId != null || offer != null) return@LaunchedEffect
         val ride = pendingRides.firstOrNull { it.id !in offeredIds && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && rideLocalDay(it.requestedTime) == today } ?: return@LaunchedEffect
         offeredIds.add(ride.id)
@@ -279,6 +280,7 @@ fun DispatchInbox(
                             focusedRideId = ride.id
                             confirmedEta = confirmedEta + (ride.id to minutes)
                             rides = if (ride.broadcast) rides.filterNot { it.id == ride.id } else rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED) else it }
+                            detailsForId = ride.id
                             acceptanceMessage = "Carrera aceptada · ${minutes} min para llegar al origen."
                         } catch (e: CancellationException) { throw e }
                           catch (e: RideNoLongerAvailable) { rides = rides.filterNot { it.id == ride.id }; acceptanceError = e.message }
@@ -288,6 +290,10 @@ fun DispatchInbox(
                 }) { Text(if (accept) "Aceptar carrera" else "Confirmar rechazo") }
             }
         )
+    }
+    detailsForId?.let { id ->
+        val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
+        AssignedPassengerDialog(confirmedRide, readPassenger, onDismiss = { detailsForId = null })
     }
     var progressRide by remember { mutableStateOf<AssignedRide?>(null) }
     progressRide?.let { ride ->
@@ -529,15 +535,9 @@ fun DispatchInbox(
             val waiting = boarding && featuredRide.waitingForPassenger
             val actionEnabled = acceptingRideId == null && error == null
             val phase = if (featuredRide.checkout != null) "En destino" else if (waiting) "En espera" else if (boarding) "En camino" else "A bordo"
-            TextButton(onClick={details=true},modifier=Modifier.fillMaxWidth()) {
+            TextButton(onClick={detailsForId=featuredRide.id},modifier=Modifier.fillMaxWidth()) {
                 Text(featuredRide.number + " · " + phase, color = navy, fontWeight = FontWeight.SemiBold)
             }
-            if(details) AlertDialog(onDismissRequest={details=false},title={Text("Carrera actual")}, text={
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    RideSummary(featuredRide.number,ecuadorRideDate(featuredRide.requestedTime),featuredRide.passenger,featuredRide.origin,featuredRide.destination,featuredRide.driverFare)
-                    IntegratedRideNavigation(featuredRide)
-                }
-            },confirmButton={TextButton(onClick={details=false}){Text("Cerrar")}})
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (boarding) {
                     RideNavButton(if (waiting) "✓ En espera" else "En espera", Modifier.weight(1f),

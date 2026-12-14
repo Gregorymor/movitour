@@ -36,6 +36,12 @@ data class DriverCheckout(
     @SerialName("directo") val direct: Boolean,
     @SerialName("monto") val amount: Double? = null
 )
+@Serializable
+data class AssignedPassenger(
+    val nombre: String? = null, val telefono: String? = null,
+    val origen: String? = null, val referencia: String? = null, val gps: String? = null
+)
+
 @Serializable private data class DriverStage(val id: String, val etapa: String)
 @Serializable private data class PendingCheckout(val id: String, val cobro: DriverCheckout)
 @Serializable private data class SharedOffer(
@@ -97,6 +103,11 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             put("p_calificacion", rating?.let { JsonPrimitive(it) } ?: JsonNull)
         }).decodeAs<Boolean>())
     }
+
+    suspend fun assignedPassenger(rideId: String): AssignedPassenger? =
+        client.postgrest.rpc("viper_pasajero_carrera_activa", buildJsonObject {
+            put("p_viaje", rideId)
+        }).decodeAs<AssignedPassenger?>()
 
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.

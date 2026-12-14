@@ -107,6 +107,10 @@ class MapProbe : Instrumentation() {
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),showDispatchGpsSharing=true,onToggleSharedOffers={},
                                     readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting) else it } + earlier },
                                     confirmAssignment = { id,minutes -> check(minutes==10); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
+                                    readPassenger = { id ->
+                                        check(testOffers && accepted == id && progress in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED))
+                                        com.movitour.driver.data.AssignedPassenger("Pasajero Ejemplo", "0900000000", "Parque Centenario", "Puerta de prueba", "-2.178,-79.886")
+                                    },
                                     waitAssignment = { id -> check(testOffers && id == accepted && progress == RideStatus.ACCEPTED); waiting = true; true },
                                     advanceAssignment = { id, action ->
                                         check(testOffers && id == accepted)

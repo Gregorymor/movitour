@@ -51,6 +51,7 @@ def test_offer_and_checkout():
  adb('shell','am','instrument','-e','offers','yes',app+'.test/com.movitour.driver.MapProbe')
  find('Nueva carrera')
  assert b'TEST-001' in adb('exec-out','cat','/sdcard/ui.xml')
+ assert b'0900000000' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert b'pickup distance checks passed' in adb('logcat','-d','-s','MapProbe:I')
  find('Responde en')
  shot('aviso-carrera')
@@ -97,6 +98,13 @@ def test_offer_and_checkout():
  assert len(nodes)==1, [n.get('text') for n in tree.iter('node') if n.get('text')]
  a,b,c,d=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+ find('Carrera confirmada')
+ find('Pasajero Ejemplo')
+ find('0900000000')
+ find('Parque Centenario')
+ find('Ver ubicación')
+ shot('pasajero-carrera-confirmada')
+ find('Continuar carrera',True)
  find('TEST-001 · En camino')
  # The mock confirms ETA is exactly 10; the transient success caption can be missed.
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
