@@ -33,245 +33,263 @@ adb('logcat','-c')
 adb('shell','am','start','-W','-n',app+'/.MainActivity')
 find('Bienvenido a Movitour')
 shot('inicio')
-adb('shell','am','force-stop',app)
-adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
-time.sleep(6)
-def verify_point(lat,lon,name):
- for i in range(8):
-  if i%2==0:adb('emu','geo','fix',str(lon),str(lat))
-  time.sleep(2)
-  lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
-  lines=[x for x in lines if 'coords ' in x]
-  if not lines:continue
-  x,y,a,b,z=map(float,lines[-1].split('coords ')[1].split())
-  print('Simulated GPS',x,y,a,b,z,flush=True)
-  if abs(x-lat)<0.0001 and abs(y-lon)<0.0001 and abs(a-lat)<0.00001 and abs(b-lon)<0.00001 and z>=17.9:
-   time.sleep(4)
-   shot(name)
-   return
- shot('error')
- raise ValueError('Map center or marker did not match GPS')
-verify_point(-2.179,-79.886,'mapa')
-verify_point(-2.186,-79.891,'movimiento')
-def fixed_bounds():
- lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
- top,bottom=map(int,[l for l in lines if 'mapBounds ' in l][-1].split('mapBounds ')[1].split())
- tab=find('En Línea')
- caption=find('Ubicación GPS')
- assert 0 < tab[3] <= top < bottom <= caption[1],(tab,top,bottom,caption)
- return top,bottom
-map_bounds=fixed_bounds()
-caption=find('Ubicación GPS')
-current_tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-labels={n.get('text','') for n in current_tree.iter('node')}
-assert 'GPS conectado' not in labels and not any(x.startswith('Ubicación local,') for x in labels)
-assert 'Desactivar GPS' not in labels and 'Activar GPS' not in labels
-print('OK GPS automático sin botón de activación',flush=True)
-descriptions={n.get('content-desc','') for n in current_tree.iter('node')}
-assert {'Centrar en mi ubicación','Acercar mapa','Alejar mapa'} <= descriptions,descriptions
-assert 'Ubicación' not in labels
-assert 'Volver' not in labels,labels
-print('OK En Línea no muestra Volver',flush=True)
-print('OK controles de mapa compactos, sin rótulo Ubicación',flush=True)
-size=adb('shell','wm','size').decode()
-w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
-assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
-print('OK mapa ampliado conserva su marco',flush=True)
-gesture_start=min(h-int(h*.15),caption[3]+75)
-if caption[3]+15<gesture_start:
- adb('shell','input','swipe',str(w//2),str(gesture_start),str(w//2),str(caption[3]+8),'450')
- assert fixed_bounds()==map_bounds
-bottom=[find(x) for x in ['Aceptar','Rechazar','Disponibles']]
-assert max(t[1] for t in bottom)-min(t[1] for t in bottom)<10
-find('Disponibles',True)
-find('Cerrar', True)
-find('Referidos', True)
-find('Mis referidos')
-find('Ubicación GPS')
-shot('referidos-inline')
-find('En Línea',True)
-find('Menú',True)
-find('Mis carreras')
-find("5.0 (0)")
-shot('menu')
-passenger=find('Modo pasajero')
-social=[find(x) for x in ['Instagram','LinkedIn','YouTube','TikTok']]
-assert min(t[1] for t in social)>passenger[3] and social[0][2]<social[1][0] and social[1][2]<social[2][0],social
-assert len({t[1] for t in social})==1,social
-find('Modo pasajero')
-find('Modo pasajero',True)
-find('Solicitar a despacho')
-shot('pasajero')
-find('← Volver al modo conductor',True)
-find('Menú',True)
-find('Cartera')
-find('Notificaciones')
-adb('shell','input','keyevent','KEYCODE_BACK')
-find('En Línea')
-find('Menú',True)
-find('Mi perfil',True)
-find('Conductor de prueba')
-find('Placa: ABC-0123')
-find('Unidad 105')
-find('Mis documentos')
-find('Licencia')
-shot('mi-perfil')
-adb('shell','input','swipe',str(w//2),str(h-180),str(h//4),'450')
-find('Planilla de servicios básicos')
-find('Currículum')
-shot('documentos-conductor')
-find('Menú',True)
-find('Historial',True)
-find('$8.00')
-left=find('Mapa origen')
-right=find('Mapa destino')
-assert left[2]<right[0] and abs(left[1]-right[1])<6,(left,right)
-shot('tarjetas')
-find('Menú',True)
-find('Mis carreras',True)
-tabs=[find(x) for x in ['← En línea','Activas (','Programadas (']]
-assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12 and tabs[0][2]<tabs[1][0] and tabs[1][2]<tabs[2][0],tabs
-shot('tres-pestanas')
-find('Programadas',True)
-find('← En línea',True)
-find('Conductor')
-header=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-logo=next(n for n in header.iter('node') if n.get('content-desc')=='Movitour · Transporte ejecutivo y turismo')
-bounds=lambda n: tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
-l,t,r,b=bounds(logo)
-menu=bounds(next(n for n in header.iter('node') if n.get('text')=='Menú'))
-title=bounds(next(n for n in header.iter('node') if n.get('text')=='Conductor'))
-assert r-l >= w*0.37, (l,r,w)
-assert abs((l+r)-w)<=4 and menu[2]<l<r<title[0],(menu,(l,t,r,b),title,w)
-print('OK logo oficial centrado en encabezado',flush=True)
-find('En Línea')
-find('Programadas',True)
-find('Ubicación GPS')
-tabs=[find(x) for x in ['En Línea','Programadas','Referidos']]
-assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12
-shot('programadas-inline')
-find('En Línea',True)
-find('Programadas',True)
-adb('shell','input','keyevent','KEYCODE_BACK')
-adb('logcat','-c')
-verify_point(-2.186,-79.891,'regreso')
-find('Ubicación GPS')
-adb('shell','input','keyevent','KEYCODE_HOME')
-try:
- adb('shell','cmd','location','set-location-enabled','false')
+def test_offer_and_checkout():
+ # Test the real offer UI against fictional assignments without making any API calls.
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','offers','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Nueva carrera')
+ assert b'TEST-001' in adb('exec-out','cat','/sdcard/ui.xml')
+ find('Responde en')
+ shot('aviso-carrera')
+ find('Rechazar',True)
+ find('Nueva carrera')
+ assert b'TEST-002' in adb('exec-out','cat','/sdcard/ui.xml')
+ find('Responde en')
+ offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ minutes={n.get('text'):tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
+          for n in offer_screen.iter('node') if re.fullmatch(r'\d+',n.get('text',''))}
+ assert set(minutes)=={'5','10','15','20'},minutes
+ assert len({(b[1],b[3]) for b in minutes.values()})==1,minutes
+ first_countdown=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
+ assert 41 <= first_countdown <= 60,first_countdown
+ time.sleep(32)
+ find('Nueva carrera')
+ assert b'TEST-002' in adb('exec-out','cat','/sdcard/ui.xml')
+ find('Responde en')
+ offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ remaining=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
+ assert 1 <= remaining < first_countdown,remaining
+ shot('aviso-una-fila')
+ time.sleep(remaining + 2)
+ find('Disponibles',True)
+ find('TEST-001')
+ find('TEST-002')
+ assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I'), 'Dismissed offers must not write'
+ find('Cerrar',True)
+ adb('shell','input','keyevent','KEYCODE_HOME')
  adb('shell','am','start','-W','-n',app+'/.MainActivity')
- find('Ubicación GPS · Última conocida')
- shot('mapa-regreso-sin-senal')
- print('OK al volver se conserva el mapa mientras el GPS se actualiza',flush=True)
-finally:
- adb('shell','cmd','location','set-location-enabled','true')
-adb('shell','input','keyevent','KEYCODE_HOME')
-adb('shell','am','start','-W','-n',app+'/.MainActivity')
-adb('logcat','-c')
-verify_point(-2.179,-79.886,'mapa-recuperado')
-find('Ubicación GPS · ABC-0123')
-assert b'GPS conectado' not in adb('exec-out','cat','/sdcard/ui.xml')
-assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')
-
-# Test the real offer UI against fictional assignments without making any API calls.
-adb('shell','am','force-stop',app)
-adb('logcat','-c')
-adb('shell','am','instrument','-e','offers','yes',app+'.test/com.movitour.driver.MapProbe')
-find('Nueva carrera')
-assert b'TEST-001' in adb('exec-out','cat','/sdcard/ui.xml')
-find('Responde en')
-shot('aviso-carrera')
-find('Rechazar',True)
-find('Nueva carrera')
-assert b'TEST-002' in adb('exec-out','cat','/sdcard/ui.xml')
-find('Responde en')
-offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-minutes={n.get('text'):tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
-         for n in offer_screen.iter('node') if re.fullmatch(r'\d+',n.get('text',''))}
-assert set(minutes)=={'5','10','15','20'},minutes
-assert len({(b[1],b[3]) for b in minutes.values()})==1,minutes
-first_countdown=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
-assert 41 <= first_countdown <= 60,first_countdown
-time.sleep(32)
-find('Nueva carrera')
-assert b'TEST-002' in adb('exec-out','cat','/sdcard/ui.xml')
-find('Responde en')
-offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-remaining=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
-assert 1 <= remaining < first_countdown,remaining
-shot('aviso-una-fila')
-time.sleep(remaining + 2)
-find('Disponibles',True)
-find('TEST-001')
-find('TEST-002')
-assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I'), 'Dismissed offers must not write'
-find('Cerrar',True)
-adb('shell','input','keyevent','KEYCODE_HOME')
-adb('shell','am','start','-W','-n',app+'/.MainActivity')
-find('Disponibles')
-assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'El aviso no debe reaparecer'
-print('OK el rechazo y el vencimiento conservan ambas carreras disponibles',flush=True)
-
-# After either missed offer, accepting from Disponibles calls the service once.
-find('Disponibles',True)
-find('Aceptar carrera',True)
-find('Minutos para llegar al origen')
-find('10',True)
-# In the dialog, only the exact acceptance action should now be tapped.
-adb('shell','uiautomator','dump','/sdcard/ui.xml')
-tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-nodes=[n for n in tree.iter('node') if n.get('text')=='Aceptar carrera']
-assert len(nodes)==1, [n.get('text') for n in tree.iter('node') if n.get('text')]
-a,b,c,d=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
-adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
-find('Carrera aceptada · 10 min')
-assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
-assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')
-
-find('TEST-001 · En camino')
-assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
-find('En espera',True)
-find('TEST-001 · En espera')
-shot('carrera-en-espera')
-find('A bordo',True)
-find('Confirmar abordaje')
-def tap_exact(label):
+ find('Disponibles')
+ assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'El aviso no debe reaparecer'
+ print('OK el rechazo y el vencimiento conservan ambas carreras disponibles',flush=True)
+ 
+ # After either missed offer, accepting from Disponibles calls the service once.
+ find('Disponibles',True)
+ find('Aceptar carrera',True)
+ find('Minutos para llegar al origen')
+ find('10',True)
+ # In the dialog, only the exact acceptance action should now be tapped.
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
- x=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
- matches=[n for n in x.iter('node') if n.get('text')==label]
- assert len(matches)==1,label
- a,b,c,d=map(int,re.findall(r'\d+',matches[0].get('bounds')))
+ tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ nodes=[n for n in tree.iter('node') if n.get('text')=='Aceptar carrera']
+ assert len(nodes)==1, [n.get('text') for n in tree.iter('node') if n.get('text')]
+ a,b,c,d=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
-tap_exact('Confirmar')
-find('TEST-001 · A bordo')
-shot('carrera-abordado')
-find('Terminar carrera',True)
-find('Confirmar fin de la carrera')
-tap_exact('Confirmar')
-find('TEST-001 · En destino')
-find('Cobrar y cerrar',True)
-find('$5.50')
-find('Confirma que recibiste el pago')
-# Checkbox and its label are separate semantics nodes in this Compose row.
-adb('shell','uiautomator','dump','/sdcard/ui.xml')
-page=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-checks=[n for n in page.iter('node') if n.get('checkable')=='true' and n.get('class')=='android.widget.CheckBox']
-assert len(checks)==1,[(n.get('class'), n.get('text')) for n in page.iter('node')]
-a,b,c,d=map(int,re.findall(r'\d+',checks[0].get('bounds')))
-adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
-tap_exact('4')
-tap_exact('Cobrar y cerrar')
-find('TEST-001: Terminada')
-assert adb('logcat','-d','-s','MapProbe:I').count(b'mock closed TEST-001')==1
-assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
-print('OK progreso del conductor y pantalla En Línea sin registros anteriores',flush=True)
-adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
-adb('shell','input','keyevent','KEYCODE_HOME')
-adb('shell','run-as',app,'touch','files/test-alert')
-time.sleep(3)
-notifications=adb('shell','dumpsys','notification','--noredact')
-assert b'Nueva carrera de Movitour' in notifications
-assert b'dispatch_ride_alert_v2' in notifications
-adb('shell','cmd','statusbar','expand-notifications')
-time.sleep(2)
-shot('aviso-segundo-plano')
+ find('Carrera aceptada · 10 min')
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
+ assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')
+ 
+ find('TEST-001 · En camino')
+ assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
+ find('En espera',True)
+ find('TEST-001 · En espera')
+ shot('carrera-en-espera')
+ find('A bordo',True)
+ find('Confirmar abordaje')
+ def tap_exact(label, choose_last=False):
+  adb('shell','uiautomator','dump','/sdcard/ui.xml')
+  x=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+  matches=[n for n in x.iter('node') if n.get('text')==label]
+  assert matches and (choose_last or len(matches)==1),label
+  match=max(matches,key=lambda n: int(re.findall(r'\d+',n.get('bounds'))[1])) if choose_last else matches[0]
+  a,b,c,d=map(int,re.findall(r'\d+',match.get('bounds')))
+  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+ tap_exact('Confirmar')
+ find('TEST-001 · A bordo')
+ shot('carrera-abordado')
+ find('Terminar carrera',True)
+ find('Confirmar fin de la carrera')
+ tap_exact('Confirmar')
+ find('TEST-001 · En destino')
+ find('Cobrar y cerrar',True)
+ find('$5.50')
+ find('Confirma que recibiste el pago')
+ # Checkbox and its label are separate semantics nodes in this Compose row.
+ adb('shell','uiautomator','dump','/sdcard/ui.xml')
+ page=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ checks=[n for n in page.iter('node') if n.get('checkable')=='true' and n.get('class')=='android.widget.CheckBox']
+ assert len(checks)==1,[(n.get('class'), n.get('text')) for n in page.iter('node')]
+ a,b,c,d=map(int,re.findall(r'\d+',checks[0].get('bounds')))
+ adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+ tap_exact('4')
+ tap_exact('Cobrar y cerrar', choose_last=True)
+ find('TEST-001: Terminada')
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'mock closed TEST-001')==1
+ assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
+ print('OK progreso del conductor y pantalla En Línea sin registros anteriores',flush=True)
+ adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
+ adb('shell','input','keyevent','KEYCODE_HOME')
+ adb('shell','run-as',app,'touch','files/test-alert')
+ time.sleep(3)
+ notifications=adb('shell','dumpsys','notification','--noredact')
+ assert b'Nueva carrera de Movitour' in notifications
+ assert b'dispatch_ride_alert_v2' in notifications
+ adb('shell','cmd','statusbar','expand-notifications')
+ time.sleep(2)
+ shot('aviso-segundo-plano')
+
+def test_map_and_navigation():
+ adb('shell','am','force-stop',app)
+ adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
+ time.sleep(6)
+ def verify_point(lat,lon,name):
+  for i in range(8):
+   if i%2==0:adb('emu','geo','fix',str(lon),str(lat))
+   time.sleep(2)
+   lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
+   lines=[x for x in lines if 'coords ' in x]
+   if not lines:continue
+   x,y,a,b,z=map(float,lines[-1].split('coords ')[1].split())
+   print('Simulated GPS',x,y,a,b,z,flush=True)
+   if abs(x-lat)<0.0001 and abs(y-lon)<0.0001 and abs(a-lat)<0.00001 and abs(b-lon)<0.00001 and z>=17.9:
+    time.sleep(4)
+    shot(name)
+    return
+  shot('error')
+  raise ValueError('Map center or marker did not match GPS')
+ verify_point(-2.179,-79.886,'mapa')
+ verify_point(-2.186,-79.891,'movimiento')
+ def fixed_bounds():
+  lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
+  top,bottom=map(int,[l for l in lines if 'mapBounds ' in l][-1].split('mapBounds ')[1].split())
+  tab=find('En Línea')
+  caption=find('Ubicación GPS')
+  assert 0 < tab[3] <= top < bottom <= caption[1],(tab,top,bottom,caption)
+  return top,bottom
+ map_bounds=fixed_bounds()
+ caption=find('Ubicación GPS')
+ current_tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ labels={n.get('text','') for n in current_tree.iter('node')}
+ assert 'GPS conectado' not in labels and not any(x.startswith('Ubicación local,') for x in labels)
+ assert 'Desactivar GPS' not in labels and 'Activar GPS' not in labels
+ print('OK GPS automático sin botón de activación',flush=True)
+ descriptions={n.get('content-desc','') for n in current_tree.iter('node')}
+ assert {'Centrar en mi ubicación','Acercar mapa','Alejar mapa'} <= descriptions,descriptions
+ assert 'Ubicación' not in labels
+ assert 'Volver' not in labels,labels
+ print('OK En Línea no muestra Volver',flush=True)
+ print('OK controles de mapa compactos, sin rótulo Ubicación',flush=True)
+ size=adb('shell','wm','size').decode()
+ w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
+ assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
+ print('OK mapa ampliado conserva su marco',flush=True)
+ gesture_start=min(h-int(h*.15),caption[3]+75)
+ if caption[3]+15<gesture_start:
+  adb('shell','input','swipe',str(w//2),str(gesture_start),str(w//2),str(caption[3]+8),'450')
+  assert fixed_bounds()==map_bounds
+ bottom=[find(x) for x in ['Aceptar','Rechazar','Disponibles']]
+ assert max(t[1] for t in bottom)-min(t[1] for t in bottom)<10
+ find('Disponibles',True)
+ find('Cerrar', True)
+ find('Referidos', True)
+ find('Mis referidos')
+ find('Ubicación GPS')
+ shot('referidos-inline')
+ find('En Línea',True)
+ find('Menú',True)
+ find('Mis carreras')
+ find("5.0 (0)")
+ shot('menu')
+ passenger=find('Modo pasajero')
+ social=[find(x) for x in ['Instagram','LinkedIn','YouTube','TikTok']]
+ assert min(t[1] for t in social)>passenger[3] and social[0][2]<social[1][0] and social[1][2]<social[2][0],social
+ assert len({t[1] for t in social})==1,social
+ find('Modo pasajero')
+ find('Modo pasajero',True)
+ find('Solicitar a despacho')
+ shot('pasajero')
+ find('← Volver al modo conductor',True)
+ find('Menú',True)
+ find('Cartera')
+ find('Notificaciones')
+ adb('shell','input','keyevent','KEYCODE_BACK')
+ find('En Línea')
+ find('Menú',True)
+ find('Mi perfil',True)
+ find('Conductor de prueba')
+ find('Placa: ABC-0123')
+ find('Unidad 105')
+ find('Mis documentos')
+ find('Licencia')
+ shot('mi-perfil')
+ adb('shell','input','swipe',str(w//2),str(h-180),str(h//4),'450')
+ find('Planilla de servicios básicos')
+ find('Currículum')
+ shot('documentos-conductor')
+ find('Menú',True)
+ find('Historial',True)
+ find('$8.00')
+ left=find('Mapa origen')
+ right=find('Mapa destino')
+ assert left[2]<right[0] and abs(left[1]-right[1])<6,(left,right)
+ shot('tarjetas')
+ find('Menú',True)
+ find('Mis carreras',True)
+ tabs=[find(x) for x in ['← En línea','Activas (','Programadas (']]
+ assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12 and tabs[0][2]<tabs[1][0] and tabs[1][2]<tabs[2][0],tabs
+ shot('tres-pestanas')
+ find('Programadas',True)
+ find('← En línea',True)
+ find('Conductor')
+ header=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ logo=next(n for n in header.iter('node') if n.get('content-desc')=='Movitour · Transporte ejecutivo y turismo')
+ bounds=lambda n: tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
+ l,t,r,b=bounds(logo)
+ menu=bounds(next(n for n in header.iter('node') if n.get('text')=='Menú'))
+ title=bounds(next(n for n in header.iter('node') if n.get('text')=='Conductor'))
+ assert r-l >= w*0.37, (l,r,w)
+ assert abs((l+r)-w)<=4 and menu[2]<l<r<title[0],(menu,(l,t,r,b),title,w)
+ print('OK logo oficial centrado en encabezado',flush=True)
+ find('En Línea')
+ find('Programadas',True)
+ find('Ubicación GPS')
+ tabs=[find(x) for x in ['En Línea','Programadas','Referidos']]
+ assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12
+ shot('programadas-inline')
+ find('En Línea',True)
+ find('Programadas',True)
+ adb('shell','input','keyevent','KEYCODE_BACK')
+ adb('logcat','-c')
+ verify_point(-2.186,-79.891,'regreso')
+ find('Ubicación GPS')
+ adb('shell','input','keyevent','KEYCODE_HOME')
+ try:
+  adb('shell','cmd','location','set-location-enabled','false')
+  adb('shell','am','start','-W','-n',app+'/.MainActivity')
+  find('Ubicación GPS · Última conocida')
+  shot('mapa-regreso-sin-senal')
+  print('OK al volver se conserva el mapa mientras el GPS se actualiza',flush=True)
+ finally:
+  adb('shell','cmd','location','set-location-enabled','true')
+ adb('shell','input','keyevent','KEYCODE_HOME')
+ adb('shell','am','start','-W','-n',app+'/.MainActivity')
+ adb('logcat','-c')
+ verify_point(-2.179,-79.886,'mapa-recuperado')
+ find('Ubicación GPS · ABC-0123')
+ assert b'GPS conectado' not in adb('exec-out','cat','/sdcard/ui.xml')
+ assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')
+
+errors=[]
+for name,test in [("Aviso, aceptación y cierre",test_offer_and_checkout),("Mapa, GPS y navegación",test_map_and_navigation)]:
+ try:
+  test()
+  print("PASS",name,flush=True)
+ except Exception as exc:
+  import traceback
+  traceback.print_exc()
+  errors.append(name)
+  print("FAIL",name,str(exc),flush=True)
+ finally:
+  adb('shell','am','force-stop',app)
+if errors:
+ raise SystemExit("Pruebas pendientes: "+", ".join(errors))
