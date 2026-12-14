@@ -35,6 +35,8 @@ class MapProbe : Instrumentation() {
             AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "8.00", RideStatus.PENDING, id)
         }
         var accepted: String? = null
+        var progress = RideStatus.ACCEPTED
+        val earlier = AssignedRide("OLD", "Punto anterior ficticio", "Llegada anterior", java.time.Instant.now().minusSeconds(259200).toString(), "6.00", RideStatus.ACCEPTED, "TEST-ANTERIOR")
         runOnMainSync {
             activity.setContent {
                 MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
@@ -66,8 +68,16 @@ class MapProbe : Instrumentation() {
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),
-                                    readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = RideStatus.ACCEPTED) else it } },
+                                    readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress) else it } + earlier },
                                     confirmAssignment = { id -> check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
+                                    advanceAssignment = { id, action ->
+                                        check(testOffers && id == accepted)
+                                        when (action) {
+                                            "abordar" -> { check(progress == RideStatus.ACCEPTED); progress = RideStatus.BOARDED; "en_curso" }
+                                            "terminar" -> { check(progress == RideStatus.BOARDED); progress = RideStatus.COMPLETED; "finalizada" }
+                                            else -> error("Acción no prevista")
+                                        }
+                                    },
                                     onReferrals={page=DriverDestination.Referrals}, onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
                             }
                         }

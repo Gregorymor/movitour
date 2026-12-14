@@ -215,3 +215,24 @@ adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
 find('Carrera aceptada · 10 min')
 assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
 assert b'FATAL EXCEPTION' not in adb('logcat','-b','crash','-d')
+
+find('TEST-001 · En camino')
+assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
+find('Marcar abordado',True)
+find('Confirmar abordaje')
+def tap_exact(label):
+ adb('shell','uiautomator','dump','/sdcard/ui.xml')
+ x=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ matches=[n for n in x.iter('node') if n.get('text')==label]
+ assert len(matches)==1,label
+ a,b,c,d=map(int,re.findall(r'\d+',matches[0].get('bounds')))
+ adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+tap_exact('Confirmar')
+find('TEST-001 · Abordado')
+shot('carrera-abordado')
+find('Terminar carrera',True)
+find('Confirmar fin de la carrera')
+tap_exact('Confirmar')
+find('TEST-001: Terminada')
+assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
+print('OK progreso del conductor y pantalla En Línea sin registros anteriores',flush=True)

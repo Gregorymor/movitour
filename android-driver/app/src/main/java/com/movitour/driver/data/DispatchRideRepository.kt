@@ -86,6 +86,14 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         client.postgrest.rpc("mv_rechazar_asignacion", buildJsonObject { put("viaje", rideId) })
     }
 
+    suspend fun advanceRide(rideId: String, action: String): String {
+        require(action == "abordar" || action == "terminar")
+        return client.postgrest.rpc("mv_avanzar_carrera_conductor", buildJsonObject {
+            put("p_operacion_id", rideId)
+            put("p_accion", action)
+        }).decodeAs<String>()
+    }
+
     suspend fun acceptRide(rideId: String) {
         acceptance.accept(rideId).getOrThrow()
     }
