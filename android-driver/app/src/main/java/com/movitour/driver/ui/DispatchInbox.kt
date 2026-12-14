@@ -410,7 +410,7 @@ fun DispatchInbox(
             }
         }
         }
-        if (!fixedGpsPage) Text("Sesión iniciada · Alfa 0.3.20", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        if (!fixedGpsPage) Text("Sesión iniciada · Alfa 0.3.21", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED

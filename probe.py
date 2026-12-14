@@ -85,6 +85,7 @@ shot('referidos-inline')
 find('En Línea',True)
 find('Menú',True)
 find('Mis carreras')
+find("5.0 (0)")
 shot('menu')
 passenger=find('Modo pasajero')
 social=[find(x) for x in ['Instagram','LinkedIn','YouTube','TikTok']]

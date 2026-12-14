@@ -82,7 +82,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
     val navy = Color(0xFF112A49)
     val gold = Color(0xFFFFCF27)
     var name by remember(client, driverId) { mutableStateOf("Conductor") }
-    var rating by remember(client, driverId) { mutableStateOf<String?>(null) }
+    var rating by remember(client, driverId) { mutableStateOf<Pair<Double,Int>?>(if(client==null) 5.0 to 0 else null) }
     var photo by remember(client, driverId) { mutableStateOf<ImageBitmap?>(null) }
 
     var social by remember(client) { mutableStateOf<JsonObject?>(null) }
@@ -92,8 +92,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
             val meta = client.postgrest.rpc("mv_menu_conductor").decodeAs<JsonObject>()
             social = meta
             val count = meta.label("votos")?.toIntOrNull() ?: 0
-            rating = meta.label("promedio")?.toDoubleOrNull()?.takeIf { count > 0 && it in 1.0..5.0 }
-                ?.let { "%.1f".format(it) + " ($count)" }
+            rating = if(count==0) 5.0 to 0 else meta.label("promedio")?.toDoubleOrNull()?.takeIf { it in 1.0..5.0 }?.let { it to count }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
           catch (_: Exception) { /* Leave the menu usable offline. */ }
     }
@@ -132,8 +131,17 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Star, null, tint = Color(0xFFE6A300), modifier = Modifier.size(17.dp))
-                            Text(rating ?: if (social == null) "Mi perfil" else "Sin calificaciones", fontSize = 13.sp, color = Color(0xFF50647B))
+                            rating?.let { (stars,votes) ->
+                                repeat(5) { i ->
+                                    val icon=when {
+                                        stars-i >= 0.95 -> Icons.Outlined.Star
+                                        stars-i > 0.05 -> Icons.Outlined.StarHalf
+                                        else -> Icons.Outlined.StarBorder
+                                    }
+                                    Icon(icon,null,tint=Color(0xFFE6A300),modifier=Modifier.size(16.dp))
+                                }
+                                Text("%.1f (%d)".format(java.util.Locale.US,stars,votes),fontSize=13.sp,color=Color(0xFF50647B))
+                            } ?: Text("Mi perfil",fontSize=13.sp)
                         }
                     }
                     Icon(Icons.Outlined.ChevronRight, "Ver perfil")
