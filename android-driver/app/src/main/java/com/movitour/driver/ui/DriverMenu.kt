@@ -47,7 +47,8 @@ enum class DriverDestination(val title: String, val symbol: ImageVector) {
 internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false) {
     Surface(color = Color.White, contentColor = Color(0xFF112A49)) {
         BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            val logoWidth = minOf(112.dp, maxWidth * 0.28f)
+            val side = 90.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val logoWidth = minOf(180.dp, maxWidth * 0.44f, (maxWidth - side * 2f).coerceAtLeast(maxWidth * 0.30f))
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     TextButton(onClick = openMenu, contentPadding = PaddingValues(0.dp)) {
@@ -56,7 +57,7 @@ internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false) {
                         Text("Menú", color = Color(0xFF112A49), fontWeight = FontWeight.Bold)
                     }
                 }
-                Box(Modifier.width(logoWidth).padding(horizontal = 3.dp)) {
+                Box(Modifier.width(logoWidth)) {
                     MovitourLogo()
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {

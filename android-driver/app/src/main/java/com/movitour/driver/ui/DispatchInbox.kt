@@ -122,8 +122,8 @@ fun DispatchInbox(
     val yellow = Color(0xFFFFCF27)
     val fixedGpsPage = page == DriverDestination.Online
     BoxWithConstraints(modifier.fillMaxWidth()) {
-    val mapHeight = if (maxHeight == Dp.Infinity) 316.dp else
-        minOf(maxHeight * 0.57f, 440.dp, (maxHeight - 220.dp).coerceAtLeast(88.dp)).coerceAtLeast(88.dp)
+    val mapHeight = if (maxHeight == Dp.Infinity) 400.dp else
+        minOf(maxHeight * 0.57f + 84.dp, 524.dp, maxHeight - 152.dp).coerceAtLeast(88.dp)
     Column(modifier = if (fixedGpsPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (canReturn && !fixedGpsPage) {
             Button(
@@ -289,7 +289,7 @@ fun DispatchInbox(
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.12", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.13", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }
@@ -397,7 +397,6 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
                   (location.accuracy <= previous.accuracy * 2 || location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos > 12000000000L)))) {
                 fix = location
                 hasFreshFix = true
-                message = "GPS conectado"
             } else if (previous == null) message = "Activa la ubicación precisa y espera una señal GPS más exacta."
         }
         if (active && foreground && permitted()) {
@@ -431,8 +430,9 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
             message = "Sin señal reciente. Esperando tu ubicación actual…"
         }
     }
-    DriverStreetMap(fix, vehicles, mapHeight, foreground, hasFreshFix)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val height = if (hasFreshFix) mapHeight else (mapHeight - 64.dp).coerceAtLeast(88.dp)
+    DriverStreetMap(fix, vehicles, height, foreground, hasFreshFix)
+    if (!hasFreshFix) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (active && !foreground) "GPS en pausa" else message)
             if (foreground && !hasFreshFix) {
                 TextButton(onClick = {
@@ -443,7 +443,6 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
                     catch (_: android.content.ActivityNotFoundException) { message = "Abre Ajustes y revisa la ubicación y los permisos." }
                 }) { Text("Revisar ajustes de ubicación") }
             }
-            Text("Ubicación local, únicamente con esta pantalla abierta. El mapa consulta la zona visible en OpenStreetMap.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
