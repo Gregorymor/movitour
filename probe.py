@@ -148,8 +148,11 @@ def test_offer_and_checkout():
  adb('shell','cmd','statusbar','expand-notifications')
  time.sleep(2)
  shot('aviso-segundo-plano')
+ # The notification shade belongs to Android, not to the app; close it before the next suite.
+ adb('shell','cmd','statusbar','collapse')
 
 def test_map_and_navigation():
+ adb('shell','cmd','statusbar','collapse')
  adb('shell','am','force-stop',app)
  adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
  time.sleep(6)
