@@ -77,8 +77,9 @@ size=adb('shell','wm','size').decode()
 w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
 assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
 print('OK mapa ampliado conserva su marco',flush=True)
-if caption[3] + 25 < h-60:
- adb('shell','input','swipe',str(w//2),str(h-60),str(caption[3]+25),'450')
+gesture_start=min(h-int(h*.15),caption[3]+75)
+if caption[3]+15<gesture_start:
+ adb('shell','input','swipe',str(w//2),str(gesture_start),str(w//2),str(caption[3]+8),'450')
  assert fixed_bounds()==map_bounds
 bottom=[find(x) for x in ['Aceptar','Rechazar','Disponibles']]
 assert max(t[1] for t in bottom)-min(t[1] for t in bottom)<10
