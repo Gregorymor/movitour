@@ -40,7 +40,18 @@ class MapProbe : Instrumentation() {
                         key(page) {
                             val pageModifier = if (page == DriverDestination.Online) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
                             Column(pageModifier.padding(10.dp)) {
-                                if (page == DriverDestination.Passenger) PassengerScreen(null) { page = DriverDestination.Online } else if (page == DriverDestination.Profile) {
+                                if (page == DriverDestination.History) {
+                                    for (number in listOf("TRI-001-2026","VEN-002-2026")) {
+                                        val sample = AssignedRide("test", "Parque Centenario", "Malecón 2000", "", "8.00", RideStatus.ACCEPTED, number)
+                                        Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(number))) {
+                                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                RideSummary(number, "14/12/2026 · 08:30", "Pasajero de prueba", sample.origin, sample.destination, sample.driverFare)
+                                                if (number.startsWith("TRI")) IntegratedRideNavigation(sample)
+                                                else Text("Finalizada")
+                                            }
+                                        }
+                                    }
+                                } else if (page == DriverDestination.Passenger) PassengerScreen(null) { page = DriverDestination.Online } else if (page == DriverDestination.Profile) {
                                     DriverProfileCard(Json.parseToJsonElement("""{"nombre":"Conductor de prueba","categoria":"socio_conductor","licencia_vence":"2028-01-15","vehiculos_asignados":[{"placa":"ABC-0123","unidad":105}]}""").jsonObject)
                                     var packet by remember { mutableStateOf(DriverDocumentPacket()) }
                                     DriverDocumentsForm(packet, false, onRetry = {}, onPick = { slot ->

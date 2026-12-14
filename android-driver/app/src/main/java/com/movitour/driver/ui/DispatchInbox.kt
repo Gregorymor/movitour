@@ -1,6 +1,7 @@
 package com.movitour.driver.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clipToBounds
@@ -125,7 +126,7 @@ fun DispatchInbox(
     val mapHeight = if (maxHeight == Dp.Infinity) 400.dp else
         minOf(maxHeight * 0.57f + 84.dp, 524.dp, maxHeight - 152.dp).coerceAtLeast(88.dp)
     Column(modifier = if (fixedGpsPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (canReturn && !fixedGpsPage) {
+        if (canReturn && (page == DriverDestination.History || page == DriverDestination.Alerts)) {
             Button(
                 onClick = returnToRides,
                 modifier = Modifier.fillMaxWidth(),
@@ -165,10 +166,10 @@ fun DispatchInbox(
                     RideNavButton("Volver", modifier = Modifier.weight(1f), onClick = returnToRides)
                 }
             }
-        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White)
-            FilterChip(selected = !showScheduled, onClick = { showScheduled = false }, label = { Text(if (page == DriverDestination.Online) "Carreras en línea" else "Activas (" + activeRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
-            FilterChip(selected = showScheduled, onClick = { showScheduled = true }, label = { Text("Programadas (" + scheduledRides.size + ")") }, modifier = Modifier.weight(1f), colors = colors)
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            RideNavButton("← En línea", modifier = Modifier.weight(0.85f), onClick = returnToRides)
+            RideNavButton("Activas (${activeRides.size})", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
+            RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
         if (!showScheduled && fixedGpsPage) IntegratedDriverGps(vehicles, mapHeight)
         }
@@ -187,21 +188,9 @@ fun DispatchInbox(
         visibleRides.forEach { ride ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(ride.number))) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("SERVICIO", style = MaterialTheme.typography.labelSmall, color = navy)
-                    Text(ride.number, style = MaterialTheme.typography.titleLarge, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    if (isScheduledRide(ride, now)) Surface(color = Color(0xFFFFF3CD), shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
-                        Text("CARRERA PROGRAMADA", modifier = Modifier.padding(8.dp), color = Color(0xFF805012), style = MaterialTheme.typography.labelLarge)
-                    }
-                    Text(ecuadorRideDate(ride.requestedTime), color = navy)
-                    HorizontalDivider(color = navy.copy(alpha = 0.12f))
-                    Text("USUARIO", style = MaterialTheme.typography.labelSmall, color = navy)
-                    Text(ride.passenger, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    Text("ORIGEN", style = MaterialTheme.typography.labelSmall, color = navy)
-                    Text(ride.origin.uppercase(java.util.Locale("es", "EC")), color = navy)
-                    Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
-                    Text(ride.destination.uppercase(java.util.Locale("es", "EC")), color = navy)
+                    if (isScheduledRide(ride, now)) Text("PROGRAMADA", fontWeight = FontWeight.Bold, color = navy)
+                    RideSummary(ride.number, ecuadorRideDate(ride.requestedTime), ride.passenger, ride.origin, ride.destination, ride.driverFare)
                     IntegratedRideNavigation(ride)
-                    Text("Tarifa conductor: ${ride.driverFare}")
                     val status = when (ride.status) {
                         RideStatus.PENDING -> "Asignada"
                         RideStatus.ACCEPTED -> "Aceptada"
@@ -270,26 +259,13 @@ fun DispatchInbox(
                 val localDate = ecuadorRideDate(ride.date)
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("SERVICIO", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.number, style = MaterialTheme.typography.titleLarge, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text(localDate, style = MaterialTheme.typography.bodySmall, color = navy)
-                        HorizontalDivider(color = navy.copy(alpha = 0.12f))
-                        Text("USUARIO", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.passenger, color = navy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("ORIGEN", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.origin.uppercase(java.util.Locale("es", "EC")), color = navy)
-                        Text("DESTINO", style = MaterialTheme.typography.labelSmall, color = navy)
-                        Text(ride.destination.uppercase(java.util.Locale("es", "EC")), color = navy)
-                        HorizontalDivider(color = navy.copy(alpha = 0.12f))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(ride.status.replaceFirstChar { it.uppercase() }, color = navy, style = MaterialTheme.typography.labelLarge)
-                            Text(ride.fare.toDoubleOrNull()?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: ride.fare, color = navy, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        }
+                        RideSummary(ride.number, localDate, ride.passenger, ride.origin, ride.destination, ride.fare)
+                        Text(ride.status.replaceFirstChar { it.uppercase() }, color = navy, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         }
-        Text("Sesión iniciada · Alfa 0.3.13", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text("Sesión iniciada · Alfa 0.3.14", modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
     }
     }
@@ -307,7 +283,11 @@ private fun RideNavButton(label: String, modifier: Modifier = Modifier, active: 
             contentColor = if (active) Color.White else navy
         )
     ) {
-        Text(label, fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center)
+        BoxWithConstraints(contentAlignment = Alignment.Center) {
+            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val size = (maxWidth.value / (0.57f * label.length * scale)).coerceIn(10f, 13f)
+            Text(label, fontSize = size.sp, maxLines = 1, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -326,13 +306,50 @@ internal fun ecuadorRideDate(value: String): String = try {
         .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm", java.util.Locale("es", "EC")))
 } catch (_: Exception) { value }
 
-internal fun rideCompanyTint(number: String): Color {
-    val code = number.substringBefore("-").trim().uppercase(java.util.Locale.ROOT)
-    val palette = listOf(Color(0xFFEAF2FC), Color(0xFFE8F5ED), Color(0xFFFFF3DE), Color(0xFFF1EAF9), Color(0xFFE6F4F5), Color(0xFFFCEDE8))
-    return when (code) {
-        "TRI" -> Color(0xFFEAF2FC)
-        "VEN" -> Color(0xFFE8F5ED)
-        else -> palette[(code.hashCode() and Int.MAX_VALUE) % palette.size]
+// Same company codes and foreground/background colors as MovitourColors.company in Viper.
+private val companyColors = mapOf(
+    "ATM" to (Color(0xFFD9E0E8) to Color(0xFF41556B)),
+    "CHE" to (Color(0xFFFADBC5) to Color(0xFF9C4E29)),
+    "DIV" to (Color(0xFFF5D4E7) to Color(0xFF94385D)),
+    "INA" to (Color(0xFFD5E7FC) to Color(0xFF24598F)),
+    "LOG" to (Color(0xFFD4F2EC) to Color(0xFF176D60)),
+    "MET" to (Color(0xFFFFE8C2) to Color(0xFF985710)),
+    "MOV" to (Color(0xFFFFF6B5) to Color(0xFF857000)),
+    "SUP" to (Color(0xFFE5D9FA) to Color(0xFF69429B)),
+    "TER" to (Color(0xFFE7E0D5) to Color(0xFF675B47)),
+    "TRI" to (Color(0xFFDAE0F8) to Color(0xFF414E99)),
+    "VEN" to (Color(0xFFD9EDC9) to Color(0xFF476B27)),
+    "VIP" to (Color(0xFFF8D5D2) to Color(0xFF99423B)),
+)
+private fun companyColorsFor(number: String) =
+    companyColors[number.substringBefore("-").trim().uppercase(java.util.Locale.ROOT)]
+        ?: (Color(0xFFEEF1F4) to Color(0xFF46586B))
+
+internal fun rideCompanyTint(number: String) = companyColorsFor(number).first
+
+@Composable
+internal fun RideSummary(number: String, date: String, passenger: String, origin: String, destination: String, fare: String) {
+    val ink = Color(0xFF112A49)
+    val accent = companyColorsFor(number).second
+    val amount = fare.trim().removePrefix("$").trim().toDoubleOrNull()?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(number, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ink)
+            Text(date, style = MaterialTheme.typography.bodySmall, color = ink)
+        }
+        Surface(shape = MaterialTheme.shapes.small, color = accent, contentColor = Color.White, modifier = Modifier.widthIn(max = 128.dp)) {
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
+                Text("Tarifa conductor", style = MaterialTheme.typography.labelSmall)
+                Text(amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    HorizontalDivider(color = accent.copy(alpha = 0.35f))
+    Text("USUARIO", style = MaterialTheme.typography.labelSmall, color = ink)
+    Text(passenger, fontWeight = FontWeight.SemiBold, color = ink)
+    for ((label, address) in listOf("ORIGEN" to origin, "DESTINO" to destination)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = ink, fontWeight = FontWeight.Bold)
+        Text(address.uppercase(java.util.Locale("es", "EC")), color = ink, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -447,7 +464,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
 }
 
 @Composable
-private fun IntegratedRideNavigation(ride: AssignedRide) {
+internal fun IntegratedRideNavigation(ride: AssignedRide) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var error by remember(ride.id) { mutableStateOf(false) }
     fun open(target: String, directions: Boolean) {
@@ -455,9 +472,10 @@ private fun IntegratedRideNavigation(ride: AssignedRide) {
         val url = if (directions) "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + query else "https://www.google.com/maps/search/?api=1&query=" + query
         error = runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure
     }
-    Text("Mapa y navegación", style = MaterialTheme.typography.titleMedium)
-    OutlinedButton(onClick = { open(ride.origin, false) }, enabled = ride.origin.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ver origen en mapa") }
-    OutlinedButton(onClick = { open(ride.destination, false) }, enabled = ride.destination.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Ver destino en mapa") }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RideNavButton("Mapa origen", Modifier.weight(1f), enabled = ride.origin.isNotBlank()) { open(ride.origin, false) }
+        RideNavButton("Mapa destino", Modifier.weight(1f), enabled = ride.destination.isNotBlank()) { open(ride.destination, false) }
+    }
     if (ride.status == RideStatus.ACCEPTED || ride.status == RideStatus.BOARDED) {
         val target = if (ride.status == RideStatus.ACCEPTED) ride.origin else ride.destination
         Button(onClick = { open(target, true) }, enabled = target.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(if (ride.status == RideStatus.ACCEPTED) "Navegar hacia recogida" else "Navegar hacia destino") }
