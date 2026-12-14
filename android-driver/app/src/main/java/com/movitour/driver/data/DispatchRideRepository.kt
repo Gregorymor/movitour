@@ -86,6 +86,17 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         client.postgrest.rpc("mv_rechazar_asignacion", buildJsonObject { put("viaje", rideId) })
     }
 
+    suspend fun shareRideLocation(rideId: String, lat: Double, lng: Double, accuracy: Int): Boolean =
+        client.postgrest.rpc("mv_compartir_posicion_servicio", buildJsonObject {
+            put("p_operacion", rideId)
+            put("p_lat", lat)
+            put("p_lng", lng)
+            put("p_precision", accuracy)
+        }).decodeAs<Boolean>()
+
+    suspend fun stopSharingRideLocation(rideId: String): Boolean =
+        client.postgrest.rpc("mv_dejar_posicion_servicio", buildJsonObject { put("p_operacion", rideId) }).decodeAs<Boolean>()
+
     suspend fun advanceRide(rideId: String, action: String): String {
         require(action == "abordar" || action == "terminar")
         return client.postgrest.rpc("mv_avanzar_carrera_conductor", buildJsonObject {

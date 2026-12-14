@@ -280,6 +280,35 @@ fun DispatchInbox(
                 }
             }) { Text("Confirmar") } })
     }
+    var sharingRide by remember { mutableStateOf<String?>(null) }
+    var sharedFix by remember { mutableStateOf<android.location.Location?>(null) }
+    var sharingNote by remember { mutableStateOf<String?>(null) }
+    val liveRide = featuredRide?.takeIf { it.id == sharingRide }
+    LaunchedEffect(sharingRide, featuredRide?.id, foreground, showScheduled) {
+        val id = sharingRide ?: return@LaunchedEffect
+        if (!foreground || showScheduled || id != featuredRide?.id) {
+            sharingRide = null
+            sharingNote = null
+            runCatching { repository.stopSharingRideLocation(id) }
+        }
+    }
+    LaunchedEffect(liveRide?.id, foreground, showScheduled) {
+        val ride = liveRide ?: return@LaunchedEffect
+        if (!foreground || showScheduled) return@LaunchedEffect
+        while (foreground && sharingRide == ride.id && !showScheduled) {
+            val fix = sharedFix
+            val fresh = fix != null && fix.hasAccuracy() && fix.accuracy <= 75f &&
+                (SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos) in 0L..15_000_000_000L
+            if (fresh && fix != null) {
+                try {
+                    sharingNote = if (repository.shareRideLocation(ride.id, fix.latitude, fix.longitude, fix.accuracy.toInt().coerceAtLeast(1)))
+                        "Ubicación compartida con Central" else "Central aún no puede ver esta ubicación."
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { sharingNote = "No se pudo compartir con Central." }
+            } else sharingNote = "Esperando una ubicación GPS reciente…"
+            kotlinx.coroutines.delay(10_000)
+        }
+    }
     val fixedGpsPage = page == DriverDestination.Online
     BoxWithConstraints(modifier.fillMaxWidth()) {
     val mapHeight = if (maxHeight == Dp.Infinity) 400.dp else
@@ -331,7 +360,7 @@ fun DispatchInbox(
             RideNavButton("Activas (${activeRides.size})", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
-        if (!showScheduled && fixedGpsPage) IntegratedDriverGps(vehicles, mapHeight)
+        if (!showScheduled && fixedGpsPage) IntegratedDriverGps(vehicles, mapHeight) { sharedFix = it }
         }
         val ridesArea = if (fixedGpsPage) {
             Modifier.weight(1f).clipToBounds().verticalScroll(rememberScrollState())
@@ -411,6 +440,20 @@ fun DispatchInbox(
             val boarding = featuredRide.status == RideStatus.ACCEPTED
             Text(featuredRide.number + " · " + if (boarding) "En camino" else "Abordado", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             RideNavButton(if (boarding) "Marcar abordado" else "Terminar carrera", Modifier.weight(1f), active = true, enabled = acceptingRideId == null && error == null) { progressRide = featuredRide }
+        }
+        if (fixedGpsPage && !showScheduled && featuredRide != null) {
+            if (sharingNote != null) Text(sharingNote.orEmpty(), style = MaterialTheme.typography.labelSmall)
+            TextButton(onClick = {
+                val id = featuredRide.id
+                if (sharingRide == id) {
+                    sharingRide = null
+                    sharingNote = "Dejaste de compartir la ubicación."
+                    scope.launch { runCatching { repository.stopSharingRideLocation(id) } }
+                } else {
+                    sharingRide = id
+                    sharingNote = "Solo durante esta carrera, con la app abierta."
+                }
+            }) { Text(if (sharingRide == featuredRide.id) "Dejar de compartir ubicación" else "Compartir ubicación con Central") }
         }
         if (fixedGpsPage && !showScheduled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
@@ -521,7 +564,7 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
 }
 
 @Composable
-internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
+internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, onLiveFix: (android.location.Location?) -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
@@ -599,6 +642,9 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp) {
         }
     }
     val height = if (hasFreshFix) mapHeight else (mapHeight - 64.dp).coerceAtLeast(88.dp)
+    val notifyFix by rememberUpdatedState(onLiveFix)
+    LaunchedEffect(fix, foreground, hasFreshFix) { notifyFix(if (foreground && hasFreshFix) fix else null) }
+    DisposableEffect(Unit) { onDispose { notifyFix(null) } }
     DriverStreetMap(fix, vehicles, height, foreground, hasFreshFix)
     if (!hasFreshFix) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (active && !foreground) "GPS en pausa" else message)
