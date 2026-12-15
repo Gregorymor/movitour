@@ -41,7 +41,10 @@ data class DriverCheckout(
 @Serializable
 data class AssignedPassenger(
     val nombre: String? = null, val telefono: String? = null,
-    val origen: String? = null, val referencia: String? = null, val gps: String? = null
+    val origen: String? = null, val referencia: String? = null, val gps: String? = null,
+    val destino: String? = null,
+    @SerialName("referencia_destino") val referenciaDestino: String? = null,
+    @SerialName("gps_destino") val gpsDestino: String? = null
 )
 
 @Serializable private data class DriverStage(val id: String, val etapa: String, @SerialName("iniciada_en") val startedAt: String? = null)
@@ -127,12 +130,16 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         }).decodeAs<Boolean>())
     }
 
-    suspend fun assignedPassenger(rideId: String): AssignedPassenger? =
-        client.postgrest.rpc("viper_pasajero_carrera_activa", buildJsonObject {
-            put("p_viaje", rideId)
-        }).decodeAs<JsonElement>().let { response ->
-            if (response == JsonNull) null else Json.decodeFromJsonElement<AssignedPassenger>(response)
+    suspend fun assignedPassenger(rideId: String): AssignedPassenger? {
+        val args = buildJsonObject { put("p_viaje", rideId) }
+        val response = try {
+            client.postgrest.rpc("viper_pasajero_carrera_activa_v2", args).decodeAs<JsonElement>()
+        } catch (e: PostgrestRestException) {
+            if (e.code != "PGRST202") throw e
+            client.postgrest.rpc("viper_pasajero_carrera_activa", args).decodeAs<JsonElement>()
         }
+        return if (response == JsonNull) null else Json.decodeFromJsonElement<AssignedPassenger>(response)
+    }
 
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
