@@ -223,7 +223,7 @@ def test_compact_controls():
  adb('shell','settings','put','system','font_scale','1.20')
  try:
   adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
-  find('Ubicación GPS')
+  find('En Línea')
   for label in ['Aceptar','Rechazar','Disponibles']:
    bounds=find(label)
    assert bounds[1]<bounds[3] and bounds[3]<=1280,(label,bounds)
