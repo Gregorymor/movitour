@@ -114,7 +114,7 @@ private fun DriverApp() {
         val active = session ?: return@LaunchedEffect
         if (reconnecting) return@LaunchedEffect
         while (true) {
-            checkoutSupported = active.first.supportsDispatchStep("viper_cierres_pendientes")
+            checkoutSupported = active.first.supportsDispatchStep("viper_cierres_pendientes_v2")
             kotlinx.coroutines.delay(60_000)
         }
     }
