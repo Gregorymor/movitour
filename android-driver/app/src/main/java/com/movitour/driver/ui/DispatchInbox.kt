@@ -497,7 +497,7 @@ fun DispatchInbox(
     }
     val fixedGpsPage = page == DriverDestination.Online
     var showPausePicker by remember { mutableStateOf(false) }
-    LaunchedEffect(timedPauseBusy, timedPauseError) {
+    LaunchedEffect(timedPauseBusy, timedPauseError, driverPaused) {
         if (!timedPauseBusy && timedPauseError == null && !driverPaused) showPausePicker = false
     }
     if (showPausePicker && onTimedPause != null) {
