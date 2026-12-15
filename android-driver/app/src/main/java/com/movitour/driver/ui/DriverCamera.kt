@@ -33,12 +33,13 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
                 .fillColor(0x163378C6).strokeColor(0x993378C6.toInt()).strokeWidth(1.5f)).also { precisionCircle=it }
             circle.center=p;circle.radius=radius
         }else{precisionCircle?.remove();precisionCircle=null}
-        if(first || lastVehicle!=vehicle || shownAngle!=angle) {
-            val icon=BitmapDescriptorFactory.fromBitmap(carMarker(view.resources,vehicle.color,vehicle.placa.orEmpty(),angle?.toFloat()?:0f).bitmap)
+        if(first || lastVehicle!=vehicle) {
+            val icon=BitmapDescriptorFactory.fromBitmap(unitTaxiMarker(view.resources,vehicle.unidad))
             if(first) marker=map.addMarker(MarkerOptions().position(p).anchor(0.5f,CAR_ANCHOR_Y).icon(icon))
             else marker?.setIcon(icon)
-            lastVehicle=vehicle;shownAngle=angle
+            lastVehicle=vehicle
         }
+        shownAngle=angle
         marker?.alpha=if(fresh) 1f else 0.6f
         if(first) recenter()
         else if(marker?.position!=p) {
