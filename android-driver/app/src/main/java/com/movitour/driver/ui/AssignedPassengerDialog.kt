@@ -72,41 +72,28 @@ internal fun AssignedPassengerDialog(
                         }
                     }
                     }
-                    val origin = info?.origen?.takeIf { it.isNotBlank() } ?: current.origin
-                    val gps = info?.gps?.takeIf { it.isNotBlank() } ?: current.originGps
-                    val coordinates = pickupCoordinates(gps)
-                    val savedMap = gps?.trim()?.let(Uri::parse)?.takeIf {
-                        it.scheme == "https" && (it.host in setOf("maps.google.com", "maps.app.goo.gl") ||
-                            (it.host in setOf("www.google.com", "google.com") && it.path.orEmpty().startsWith("/maps")))
+                    val origin = info?.origen?.takeIf { it.isNotBlank() } ?: current.origin.takeUnless { current.broadcast || it == "Se muestra al aceptar" }.orEmpty()
+                    val destination = info?.destino?.takeIf { it.isNotBlank() } ?: current.destination.takeUnless { current.broadcast || it == "Se muestra al aceptar" }.orEmpty()
+                    val originGps = info?.gps?.takeIf { it.isNotBlank() } ?: current.originGps
+                    val destinationGps = info?.gpsDestino
+                    RideRouteLocation("Origen", origin, info?.referencia, originGps, Color(0xFFEAF3FC)) {
+                        launch(Intent.ACTION_VIEW, it, "No se pudo abrir el origen.")
                     }
-                    val map = if (coordinates != null) Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode("${coordinates.first},${coordinates.second}"))
-                        else savedMap ?: origin.takeIf { it.isNotBlank() }?.let {
-                            Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode("$it, Ecuador"))
-                        }
-                    PassengerDetailBlock(Color(0xFFEAF3FC)) {
-                    Text("Dirección de recogida", fontWeight = FontWeight.Bold)
-                    Text(origin)
-                    info?.referencia?.takeIf { it.isNotBlank() }?.let { Text("Referencia: $it") }
-                    if (map != null) OutlinedButton(onClick = { launch(Intent.ACTION_VIEW, map, "No se pudo abrir el mapa.") }) {
-                        Text(if (savedMap != null || coordinates != null) "Ver ubicación" else "Buscar dirección en mapa")
-                    }
-                    }
-                    if (current.destination.isNotBlank()) PassengerDetailBlock(Color(0xFFEAF6EF)) {
-                        Text("Destino", fontWeight = FontWeight.Bold)
-                        Text(current.destination)
-                        OutlinedButton(onClick = {
-                            val target = Uri.encode(current.destination + ", Ecuador")
-                            val url = "https://www.google.com/maps/search/?api=1&query=" + target
-                            launch(Intent.ACTION_VIEW, Uri.parse(url), "No se pudo abrir el destino.")
-                        }) { Text("Mapa destino") }
+                    RideRouteLocation("Destino", destination, info?.referenciaDestino, destinationGps, Color(0xFFEAF6EF)) {
+                        launch(Intent.ACTION_VIEW, it, "No se pudo abrir el destino.")
                     }
                     val toPickup = current.status == RideStatus.ACCEPTED
-                    val navigationTarget = if (toPickup && coordinates != null) "${coordinates.first},${coordinates.second}"
-                        else if (toPickup) origin.takeIf { it.isNotBlank() }?.plus(", Ecuador")
-                        else current.destination.takeIf { it.isNotBlank() }?.plus(", Ecuador")
-                    if (navigationTarget != null) OutlinedButton(onClick = {
-                        val url = "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + Uri.encode(navigationTarget)
-                        launch(Intent.ACTION_VIEW, if (toPickup && savedMap != null && coordinates == null) savedMap else Uri.parse(url), "No se pudo abrir la ruta.")
+                    val navGps = if (toPickup) originGps else destinationGps
+                    val navAddress = if (toPickup) origin else destination
+                    val navCoordinates = pickupCoordinates(navGps)
+                    val saved = validRideMapLink(navGps)
+                    val navTarget = navCoordinates?.let { "${it.first},${it.second}" }
+                        ?: navAddress.takeIf(String::isNotBlank)?.plus(", Ecuador")
+                    if (navTarget != null || saved != null) OutlinedButton(onClick = {
+                        val webRoute = navTarget?.let { Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + Uri.encode(it)) }
+                        (if (navCoordinates != null) webRoute else saved ?: webRoute)?.let {
+                            launch(Intent.ACTION_VIEW, it, "No se pudo abrir la ruta.")
+                        }
                     }) { Text(if (toPickup) "Navegar hacia recogida" else "Navegar hacia destino") }
                 } ?: Text("Cargando la carrera asignada…")
                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -121,5 +108,28 @@ private fun PassengerDetailBlock(color: Color, content: @Composable ColumnScope.
     Surface(color = color, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
+    }
+}
+
+
+private fun validRideMapLink(raw: String?): Uri? = raw?.trim()?.let(Uri::parse)?.takeIf {
+    it.scheme == "https" && it.userInfo == null && (it.host in setOf("maps.google.com", "maps.app.goo.gl") ||
+        (it.host in setOf("www.google.com", "google.com") && it.path.orEmpty().startsWith("/maps")))
+}
+
+@Composable
+private fun RideRouteLocation(label: String, address: String, reference: String?, gps: String?, tint: Color, open: (Uri) -> Unit) {
+    val coordinates = pickupCoordinates(gps)
+    val saved = validRideMapLink(gps)
+    val addressTarget = address.takeIf(String::isNotBlank)?.plus(", Ecuador")
+    val search = coordinates?.let { "${it.first},${it.second}" } ?: addressTarget
+    val map = saved ?: search?.let { Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(it)) }
+    PassengerDetailBlock(tint) {
+        Text(label, fontWeight = FontWeight.Bold)
+        Text(address.ifBlank { "Dirección no disponible" })
+        reference?.takeIf(String::isNotBlank)?.let { Text("Referencia: $it") }
+        if (map != null) OutlinedButton(onClick = { open(map) }) {
+            Text(if (saved != null || coordinates != null) "GPS $label" else "Buscar ${label.lowercase()} en el mapa")
+        }
     }
 }
