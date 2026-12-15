@@ -22,7 +22,8 @@ import kotlinx.serialization.json.*
 // Instrumentation only. No credentials or live dispatch data.
 class MapProbe : Instrumentation() {
     private var testOffers = false
-    override fun onCreate(arguments: Bundle?) { testOffers = arguments?.getString("offers") == "yes"; super.onCreate(arguments); start() }
+    private var testChat = false
+    override fun onCreate(arguments: Bundle?) { testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -49,6 +50,28 @@ class MapProbe : Instrumentation() {
             android.Manifest.permission.HIDE_OVERLAY_WINDOWS, targetContext.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        if (testChat) {
+            runOnMainSync {
+                activity.setContent {
+                    MaterialTheme {
+                        TripChatScreen(null, false, exit = {}) { room, message ->
+                            check(message == null) { "This probe must not send messages" }
+                            if (room == null) buildJsonArray { add(buildJsonObject {
+                                put("sala", "d:TEST"); put("titulo", "Carrera TEST-CHAT")
+                            }) } else buildJsonArray {
+                                for ((i, sample) in listOf("Recibido, gracias.", "¿Listo para salir?").withIndex()) {
+                                    add(buildJsonObject {
+                                        put("mensaje", sample); put("autor", "Despacho"); put("propio", i == 0)
+                                        put("hora", "2026-12-14T15:24:00Z")
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
         val client = createSupabaseClient("https://example.invalid","test") {
             install(Auth) { autoLoadFromStorage=false; autoSaveToStorage=false }
             install(Postgrest)
