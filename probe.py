@@ -198,6 +198,13 @@ def test_offer_and_checkout():
  assert not any('TEST-001 · En destino' in (n.get('text') or '') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node'))
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
  print('OK progreso del conductor y pantalla En Línea sin registros anteriores',flush=True)
+ find('Disponibles',True)
+ find('En espera',True)
+ find('Tus carreras por cerrar (2)')
+ find('Retomar TEST-CIERRE-1',True)
+ find('TEST-CIERRE-1 · En camino')
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted')==1
+ print('OK carreras antiguas aceptadas se pueden retomar sin aceptarlas otra vez',flush=True)
  adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
  adb('shell','input','keyevent','KEYCODE_HOME')
  adb('shell','run-as',app,'touch','files/test-alert')

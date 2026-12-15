@@ -144,7 +144,10 @@ fun DispatchInbox(
     val scheduledRides = rides.filter { isScheduledRide(it, now) }.sortedBy { it.requestedTime }
     val activeRides = rides.filter { (it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED) && !isScheduledRide(it, now) }
     val started = activeRides.filter { it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED }
-    val featuredRide = started.firstOrNull { it.id == focusedRideId }
+    val currentInProgress = started.firstOrNull { it.id == focusedRideId && (it.status == RideStatus.BOARDED || it.waitingForPassenger) }
+        ?: started.firstOrNull { it.status == RideStatus.BOARDED }
+        ?: started.firstOrNull { it.waitingForPassenger }
+    val featuredRide = currentInProgress ?: started.firstOrNull { it.id == focusedRideId }
         ?: started.filter { rideLocalDay(it.requestedTime) == today }
             .maxWithOrNull(compareBy<AssignedRide> { it.status == RideStatus.BOARDED }.thenBy { it.requestedTime })
     val visibleRides = when {
@@ -213,6 +216,25 @@ fun DispatchInbox(
                 }
                 val list = if (offersTab) freeOffers else queuedAssignments
                 if (occupied) Text("Termina tu carrera actual antes de aceptar otra.", fontWeight = FontWeight.SemiBold)
+                val resumable = if (offersTab && action != "Rechazar") started
+                    .filter { !it.broadcast && (rideLocalDay(it.requestedTime) != today || it.id != featuredRide?.id) }
+                    .sortedBy { it.requestedTime } else emptyList()
+                if (error == null && resumable.isNotEmpty()) {
+                    Text("Tus carreras por cerrar (${resumable.size})", fontWeight = FontWeight.Bold)
+                    Text(if (currentInProgress == null) "Ya fueron aceptadas. Retoma una a la vez."
+                         else "Termina el servicio que estás atendiendo antes de retomar otro.")
+                    resumable.forEach { ride ->
+                        Text(ride.number + " · " + ecuadorRideDate(ride.requestedTime), fontWeight = FontWeight.Bold)
+                        Text(if (ride.status == RideStatus.BOARDED) "A bordo" else if (ride.waitingForPassenger) "En espera de pasajero" else "Aceptada")
+                        Text(ride.origin + " → " + ride.destination, style = MaterialTheme.typography.bodySmall)
+                        TextButton(enabled = (currentInProgress == null || currentInProgress.id == ride.id) && acceptingRideId == null, onClick = {
+                            focusedRideId = ride.id
+                            picker = null
+                        }) { Text("Retomar " + ride.number) }
+                        HorizontalDivider()
+                    }
+                    Text("Ofertas libres", fontWeight = FontWeight.Bold)
+                }
                 if (error != null) Text("No se pudo consultar la lista. Vuelve a intentarlo.")
                 else if (list.isEmpty()) Text(if (loading) "Consultando…" else if (offersTab) "No hay ofertas libres en espera." else "No tienes asignaciones pendientes.")
                 else list.forEach { ride ->
@@ -596,7 +618,7 @@ fun DispatchInbox(
             }
         }
         if (fixedGpsPage && !refs && !showScheduled && occupied && featuredRide == null) {
-            Text("Hay una carrera anterior que sigue activa. Consulta con Despacho para regularizarla.",color=navy,style=MaterialTheme.typography.labelMedium)
+            Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide == null && onToggleSharedOffers != null) {
             TextButton(onClick = onToggleSharedOffers, modifier = Modifier.fillMaxWidth()) {
