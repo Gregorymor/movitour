@@ -160,6 +160,13 @@ class MapProbe : Instrumentation() {
                                         checkout = null
                                         android.util.Log.i("MapProbe","mock closed " + id)
                                     },
+                                    readHistory = { _, _ ->
+                                        val date = java.time.Instant.now().toString()
+                                        listOf(
+                                            com.movitour.driver.data.PortalRide("TEST-REALIZADA", date, "Origen ficticio", "Destino ficticio", "finalizada", "4.00"),
+                                            com.movitour.driver.data.PortalRide("TEST-ANULADA", date, "Origen ficticio", "Destino ficticio", "anulada", "4.00"),
+                                            com.movitour.driver.data.PortalRide("TEST-PENDIENTE", date, "Origen ficticio", "Destino ficticio", "asignada", "4.00"))
+                                    },
                                     onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
                             }
                         }
