@@ -50,6 +50,8 @@ fun DispatchInbox(
     offeredRideIds: MutableSet<String>? = null,
     readAssignments: suspend () -> List<AssignedRide> = { repository.assignedRides(authenticatedDriverId) },
     confirmAssignment: suspend (String,Int) -> Unit = { id,m -> repository.acceptRide(id,m) },
+    rejectAssignment: suspend (String) -> Boolean = repository::releaseAssignmentAsOffer,
+    confirmBroadcast: suspend (String,Int) -> Unit = { id,m -> repository.acceptRide(id,m,broadcast=true) },
     advanceAssignment: suspend (String, String) -> String = { id, action -> repository.advanceRide(id, action) },
     waitAssignment: suspend (String) -> Boolean = { id -> repository.markWaiting(id) },
     driverPaused: Boolean = false,
@@ -219,6 +221,35 @@ fun DispatchInbox(
             }
         } finally { runCatching { tone?.stop() } }
     }
+    fun rejectRide(ride: AssignedRide) {
+        if (acceptingRideId != null) return
+        offer = null
+        decision = null
+        offeredIds.add(ride.id)
+        context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
+        if (ride.broadcast) {
+            offersTab = true
+            picker = "Disponibles"
+            return
+        }
+        acceptingRideId = ride.id
+        scope.launch {
+            try {
+                if (rejectAssignment(ride.id)) {
+                    // Do not carry the driver's old private assignment data into a public offer.
+                    rides = rides.map { if (it.id == ride.id) it.copy(origin = "", destination = "",
+                        passenger = "No disponible", originGps = null, noticeSeconds = 0, broadcast = true) else it }
+                    offersTab = true
+                    picker = "Disponibles"
+                } else {
+                    android.widget.Toast.makeText(context, "No se liberó la carrera. Verifica la asignación con Central.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) {
+                android.widget.Toast.makeText(context, "No se pudo confirmar el rechazo. Verifica la asignación con Central.", android.widget.Toast.LENGTH_LONG).show()
+              } finally { acceptingRideId = null; refresh++ }
+        }
+    }
     fun choose(ride: AssignedRide, accept: Boolean) {
         if (accept && occupied) return
         eta = null
@@ -302,7 +333,7 @@ fun DispatchInbox(
                     if (accept) {
                         Text("Minutos para llegar al origen", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(5, 10, 15, 20).forEach { minutes ->
+                            listOf(10, 15, 20).forEach { minutes ->
                                 FilterChip(selected = eta == minutes, onClick = { eta = minutes },
                                     modifier = Modifier.weight(1f),
                                     colors = FilterChipDefaults.filterChipColors(
@@ -310,21 +341,21 @@ fun DispatchInbox(
                                     label = { Text("$minutes", fontWeight = FontWeight.Bold, maxLines = 1) })
                             }
                         }
-                    } else Text("La carrera seguirá en Disponibles.")
+                    } else Text("La carrera quedará disponible en En espera si se confirma el rechazo.")
                     if (!valid) Text("Verifica la disponibilidad de la carrera.", color = Color(0xFF9C2525))
                 }
             },
-            dismissButton = { TextButton(onClick = { closePrompt() }, colors = ButtonDefaults.textButtonColors(contentColor = navy)) {
+            dismissButton = { TextButton(enabled = active == null || valid, onClick = { if (active != null && SystemClock.elapsedRealtime() < active.second) rejectRide(ride) else closePrompt() }, colors = ButtonDefaults.textButtonColors(contentColor = if (active != null) Color(0xFF912C39) else navy)) {
                 Text(if (active != null) "Rechazar" else "Volver")
             } },
             confirmButton = {
                 Button(enabled = valid && (!accept || eta != null),
-                    colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White), onClick = {
+                    colors = ButtonDefaults.buttonColors(containerColor = if (accept) navy else Color(0xFF912C39), contentColor = Color.White), onClick = {
                     if (active != null && SystemClock.elapsedRealtime() >= active.second) { closePrompt(); return@Button }
                     val minutes = eta
                     closePrompt()
                     if (!accept) {
-                        acceptanceMessage = "La carrera sigue en Disponibles."
+                        rejectRide(ride)
                         return@Button
                     }
                     if (minutes == null || acceptingRideId != null) return@Button
@@ -333,7 +364,7 @@ fun DispatchInbox(
                     acceptanceMessage = null
                     scope.launch {
                         try {
-                            if (ride.broadcast) repository.acceptRide(ride.id, minutes, broadcast = true) else confirmAssignment(ride.id, minutes)
+                            if (ride.broadcast) confirmBroadcast(ride.id, minutes) else confirmAssignment(ride.id, minutes)
                             refs = false
                             showScheduled = false
                             focusedRideId = ride.id
@@ -659,26 +690,26 @@ fun DispatchInbox(
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
-            DriverBottomAction("Aceptar", Modifier.weight(1f), tone = Color(0xFF166546), enabled = ready && !occupied) {
+            DriverBottomAction("Aceptar", Modifier.weight(1f), tone = Color(0xFF166546), active = picker == "Aceptar" || decision?.second == true, enabled = ready && !occupied) {
                 if (queuedAssignments.size == 1 && freeOffers.isEmpty()) choose(queuedAssignments.single(), true)
                 else { offersTab = queuedAssignments.isEmpty(); picker = "Aceptar" }
             }
-            DriverBottomAction("Rechazar", Modifier.weight(1f), tone = Color(0xFF912C39), secondary = true, enabled = ready) { offersTab = queuedAssignments.isEmpty(); picker = "Rechazar" }
-            DriverBottomAction("Disponibles", Modifier.weight(1.15f), tone = navy, enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
+            DriverBottomAction("Rechazar", Modifier.weight(1f), tone = Color(0xFF912C39), active = picker == "Rechazar" || decision?.second == false, enabled = ready) { offersTab = queuedAssignments.isEmpty(); picker = "Rechazar" }
+            DriverBottomAction("Disponibles", Modifier.weight(1.15f), tone = navy, active = picker == "Disponibles" || (picker == null && decision == null), enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
         }
     }
 }
 
 @Composable
 private fun DriverBottomAction(label: String, modifier: Modifier, tone: Color,
-                               enabled: Boolean, secondary: Boolean = false, onClick: () -> Unit) {
+                               enabled: Boolean, active: Boolean = false, onClick: () -> Unit) {
     OutlinedButton(
-        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp).semantics { selected = active },
         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (enabled) tone else Color(0xFFD6DFE8)),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (secondary) Color(0xFFFFF1F2) else tone,
-            contentColor = if (secondary) tone else Color.White,
+            containerColor = if (active) tone else Color.White,
+            contentColor = if (active) Color.White else tone,
             disabledContainerColor = Color(0xFFF0F3F6),
             disabledContentColor = Color(0xFF5A697A)
         ),
