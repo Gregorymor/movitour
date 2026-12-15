@@ -107,8 +107,8 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     suspend fun timedPause(minutes: Int?): java.time.Instant? {
         val result = client.postgrest.rpc("viper_pausa_conductor", buildJsonObject {
             if (minutes == null) put("p_minutos", JsonNull) else put("p_minutos", minutes)
-        }).decodeAs<String?>()
-        return result?.let { java.time.OffsetDateTime.parse(it.replace(' ', 'T').replace(Regex("([+-]\\d{2})$"), "$1:00")).toInstant() }
+        }).decodeAs<JsonElement>()
+        return (result as? JsonPrimitive)?.contentOrNull?.let { java.time.OffsetDateTime.parse(it.replace(' ', 'T').replace(Regex("([+-]\\d{2})$"), "$1:00")).toInstant() }
     }
 
     suspend fun clearDispatchGps(): Boolean =

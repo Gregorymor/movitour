@@ -68,10 +68,10 @@ class MapProbe : Instrumentation() {
                 try {
                     media.setDataSource(source.fileDescriptor, source.startOffset, source.length)
                     val length = media.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull()
-                    check(length != null && length in 12200..12600) { "Expected five official ride sounds: ${length} ms" }
+                    check(length != null && length in 19800..20200) { "Expected eight official ride sounds: ${length} ms" }
                 } finally { media.release() }
             }
-            android.util.Log.i("MapProbe", "official tone five repeats packaged")
+            android.util.Log.i("MapProbe", "official tone eight repeats packaged")
             val gps = android.location.Location("prueba").apply {
                 latitude = -2.187; longitude = -79.886; accuracy = 8f
                 elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()

@@ -191,21 +191,21 @@ fun DispatchInbox(
     val freeOffers = pendingRides.filter { it.broadcast }
     var offersTab by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<String?>(null) }
-    var decision by remember { mutableStateOf<Pair<AssignedRide,Boolean>?>(null) }
+    var lastPresentedId by remember { mutableStateOf<String?>(null) }
     var eta by remember { mutableStateOf<Int?>(null) }
     var inlineEta by remember(picker, offersTab) { mutableStateOf<Pair<String, Int>?>(null) }
     var confirmedEta by remember { mutableStateOf(mapOf<String, Int>()) }
     LaunchedEffect(driverPaused) {
         if (driverPaused) {
             offer = null
-            decision = null
         }
     }
-    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, decision, acceptingRideId, offer, detailsForId, occupied) {
+    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied) {
         if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null ||
-            picker != null || decision != null || acceptingRideId != null || offer != null) return@LaunchedEffect
+            picker != null || acceptingRideId != null || offer != null) return@LaunchedEffect
         val ride = pendingRides.firstOrNull { it.id !in offeredIds && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && rideLocalDay(it.requestedTime) == today } ?: return@LaunchedEffect
         offeredIds.add(ride.id)
+        lastPresentedId = ride.id
         offerSoundInForeground = deadlines?.containsKey(ride.id) != true
         eta = null
         secondsLeft = OFFER_WINDOW_SECONDS
@@ -229,14 +229,9 @@ fun DispatchInbox(
     fun rejectRide(ride: AssignedRide) {
         if (acceptingRideId != null) return
         offer = null
-        decision = null
         offeredIds.add(ride.id)
         context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
-        if (ride.broadcast) {
-            offersTab = true
-            picker = "Disponibles"
-            return
-        }
+        if (ride.broadcast) return
         acceptingRideId = ride.id
         scope.launch {
             try {
@@ -244,8 +239,6 @@ fun DispatchInbox(
                     // Do not carry the driver's old private assignment data into a public offer.
                     rides = rides.map { if (it.id == ride.id) it.copy(origin = "", destination = "",
                         passenger = "No disponible", originGps = null, noticeSeconds = 0, broadcast = true) else it }
-                    offersTab = true
-                    picker = "Disponibles"
                 } else {
                     android.widget.Toast.makeText(context, "No se liberó la carrera. Verifica la asignación con Central.", android.widget.Toast.LENGTH_LONG).show()
                 }
@@ -255,18 +248,10 @@ fun DispatchInbox(
               } finally { acceptingRideId = null; refresh++ }
         }
     }
-    fun chooseReject(ride: AssignedRide) {
-        eta = null
-        picker = null
-        offeredIds.add(ride.id)
-        context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
-        decision = ride to false
-    }
     fun commitAccept(ride: AssignedRide, minutes: Int) {
         if (minutes !in listOf(10, 15, 20) || acceptingRideId != null || occupied ||
             loading || error != null || pendingRides.none { it.id == ride.id }) return
         picker = null
-        decision = null
         offer = null
         offeredIds.add(ride.id)
         context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
@@ -333,7 +318,7 @@ fun DispatchInbox(
                         if (action != "Rechazar") Button(enabled = available && choice != null,
                             onClick = { choice?.let { commitAccept(ride, it) } },
                             colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text("Aceptar carrera") }
-                        if (action != "Aceptar") TextButton(onClick = { chooseReject(ride) }) { Text("Rechazar") }
+                        if (action != "Aceptar") TextButton(onClick = { rejectRide(ride) }) { Text("Rechazar") }
                     }
                     HorizontalDivider()
                 }
@@ -346,20 +331,18 @@ fun DispatchInbox(
         // A previous dialog's cleanup must not clear the next offer queued by another effect.
         if (offerSnapshot != null && offeredRide == null && offer == offerSnapshot) offer = null
     }
-    val current = decision ?: offeredRide?.let { it to true }
-    current?.let { (ride, accept) ->
+    offeredRide?.let { ride ->
         val active = offer?.takeIf { it.first == ride.id }
-        val valid = pendingRides.any { it.id == ride.id } && error == null && !loading && acceptingRideId == null && (!accept || !occupied)
+        val valid = pendingRides.any { it.id == ride.id } && error == null && !loading && acceptingRideId == null && !occupied
         fun closePrompt() {
             if (active != null) offer = null
-            decision = null
         }
         AlertDialog(
             onDismissRequest = { closePrompt() },
             containerColor = Color.White,
             titleContentColor = navy,
             textContentColor = navy,
-            title = { Text(if (active != null) "Nueva carrera" else "Rechazar carrera", fontWeight = FontWeight.Bold) },
+            title = { Text("Nueva carrera", fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (active != null) {
@@ -369,8 +352,7 @@ fun DispatchInbox(
                         }
                     }
                     RideOfferDetails(ride, navy, driverOfferFix)
-                    if (accept) ArrivalTimeChoices(eta, valid) { eta = it }
-                    else Text("La carrera quedará disponible en En espera si se confirma el rechazo.")
+                    ArrivalTimeChoices(eta, valid) { eta = it }
                     if (!valid) Text("Verifica la disponibilidad de la carrera.", color = Color(0xFF9C2525))
                 }
             },
@@ -378,17 +360,13 @@ fun DispatchInbox(
                 Text(if (active != null) "Rechazar" else "Volver")
             } },
             confirmButton = {
-                Button(enabled = valid && (!accept || eta != null),
-                    colors = ButtonDefaults.buttonColors(containerColor = if (accept) navy else Color(0xFF912C39), contentColor = Color.White), onClick = {
+                Button(enabled = valid && eta != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White), onClick = {
                     if (active != null && SystemClock.elapsedRealtime() >= active.second) { closePrompt(); return@Button }
                     val minutes = eta
                     closePrompt()
-                    if (!accept) {
-                        rejectRide(ride)
-                        return@Button
-                    }
                     if (minutes != null) commitAccept(ride, minutes)
-                }) { Text(if (accept) "Aceptar carrera" else "Confirmar rechazo") }
+                }) { Text("Aceptar carrera") }
             }
         )
     }
@@ -396,6 +374,7 @@ fun DispatchInbox(
         val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
         AssignedPassengerDialog(confirmedRide, readPassenger, onDismiss = { detailsForId = null })
     }
+    var checkoutRide by remember { mutableStateOf<AssignedRide?>(null) }
     var progressRide by remember { mutableStateOf<AssignedRide?>(null) }
     progressRide?.let { ride ->
         val boarding = ride.status == RideStatus.ACCEPTED
@@ -405,11 +384,14 @@ fun DispatchInbox(
         val next = if (boarding) RideStatus.BOARDED else RideStatus.COMPLETED
         AlertDialog(onDismissRequest = { progressRide = null },
             title = { Text(if (boarding) "Confirmar abordaje" else "Confirmar fin de la carrera") },
-            text = { Text(ride.number + " · " + when {
-                boarding -> "Confirma solo si el pasajero ya está en el vehículo."
-                legacyClose -> "Tu tarifa: ${ride.driverFare}\n\nEsta central aún usa el cierre anterior. Aquí se registra la finalización, no el pago ni la calificación."
-                else -> "Confirma solo si el pasajero ya llegó a su destino."
-            }) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(ride.number, fontWeight = FontWeight.SemiBold)
+                Text(when {
+                    boarding -> "Confirma solo si el pasajero ya está en el vehículo."
+                    legacyClose -> "Se registra el fin del viaje. Si hay un cobro, confirma el total con Central; aquí no se registra el pago."
+                    else -> "Confirma que llegaste al destino. A continuación verás el total indicado por Central."
+                })
+            } },
             dismissButton = { TextButton(onClick = { progressRide = null }) { Text("Cancelar") } },
             confirmButton = { Button(enabled = acceptingRideId == null && error == null && rides.any { it.id == ride.id && it.status == ride.status }, onClick = {
                 progressRide = null
@@ -425,7 +407,9 @@ fun DispatchInbox(
                                 return@launch
                             }
                             val summary = arriveAssignment(ride.id)
-                            rides = rides.map { if (it.id == ride.id) it.copy(checkout = summary) else it }
+                            val arrived = ride.copy(checkout = summary)
+                            rides = rides.map { if (it.id == ride.id) arrived else it }
+                            checkoutRide = arrived
                             acceptanceMessage = ride.number + ": Llegada registrada"
                             return@launch
                         }
@@ -444,7 +428,6 @@ fun DispatchInbox(
                 }
             }) { Text("Confirmar") } })
     }
-    var checkoutRide by remember { mutableStateOf<AssignedRide?>(null) }
     checkoutRide?.let { ride ->
         val checkout = ride.checkout
         if (checkout != null) {
@@ -457,17 +440,24 @@ fun DispatchInbox(
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(ride.number, fontWeight = FontWeight.SemiBold)
-                        Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         if (checkout.direct) {
-                            Text("Por cobrar al pasajero", style = MaterialTheme.typography.labelLarge)
-                            Text(if (amountReady) java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US).format(checkout.amount!!) else "Importe sin confirmar",
-                                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                            Text(if (checkout.paymentMethod == "transferencia") "Transferencia" else "Efectivo")
+                            Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                                color = Color(0xFFE8F4ED), contentColor = Color(0xFF14553C)) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Total a pagar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(if (amountReady) java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US).format(checkout.amount!!) else "Importe sin confirmar",
+                                        style = if (amountReady) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                    Text(if (checkout.paymentMethod == "transferencia") "Transferencia" else "Efectivo")
+                                }
+                            }
                             if (amountReady) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = received, onCheckedChange = { received = it })
                                 Text("Confirma que recibiste el pago")
                             } else Text("Central debe confirmar el importe. No uses tu tarifa como valor de cobro.")
                         } else Text("No cobres al pasajero. Conserva la forma de pago registrada.")
+                        Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             for (n in 1..5) FilterChip(selected = rating == n, onClick = { rating = if (rating == n) 0 else n },
@@ -639,7 +629,7 @@ fun DispatchInbox(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             RideNavButton("Aceptar carrera", Modifier.weight(1f), active = available && choice != null,
                                 enabled = available && choice != null) { choice?.let { commitAccept(ride, it) } }
-                            RideNavButton("Rechazar", Modifier.weight(1f)) { chooseReject(ride) }
+                            RideNavButton("Rechazar", Modifier.weight(1f)) { rejectRide(ride) }
                         }
                     }
                 }
@@ -730,12 +720,14 @@ fun DispatchInbox(
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
-            DriverBottomAction("Aceptar", Modifier.weight(1f), tone = Color(0xFF166546), active = picker == "Aceptar" || decision?.second == true, enabled = ready && !occupied) {
+            DriverBottomAction("Aceptar", Modifier.weight(1f), tone = Color(0xFF166546), active = picker == "Aceptar", enabled = ready && !occupied) {
                 offersTab = queuedAssignments.isEmpty()
                 picker = "Aceptar"
             }
-            DriverBottomAction("Rechazar", Modifier.weight(1f), tone = Color(0xFF912C39), active = picker == "Rechazar" || decision?.second == false, enabled = ready) { offersTab = queuedAssignments.isEmpty(); picker = "Rechazar" }
-            DriverBottomAction("Disponibles", Modifier.weight(1.15f), tone = navy, active = picker == "Disponibles" || (picker == null && decision == null), enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
+            val rejectTarget = pendingRides.firstOrNull { it.id == lastPresentedId } ?: pendingRides.singleOrNull()
+            DriverBottomAction("Rechazar", Modifier.weight(1f), tone = Color(0xFF912C39),
+                active = false, enabled = ready && rejectTarget != null) { rejectTarget?.let(::rejectRide) }
+            DriverBottomAction("Disponibles", Modifier.weight(1.15f), tone = navy, active = picker == "Disponibles" || picker == null, enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
         }
     }
 }
