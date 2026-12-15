@@ -10,8 +10,19 @@ LOGO = "Movitour · Transporte ejecutivo y turismo"
 def adb(*args):
     return subprocess.check_output(["adb", *args], timeout=30)
 def nodes():
-    adb("shell", "uiautomator", "dump", "/sdcard/viper-chat-probe.xml")
-    return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/viper-chat-probe.xml")).iter("node"))
+    # UiAutomator can return a null root while the test activity is starting.
+    # Delete the previous dump so no assertion can pass on stale UI.
+    path = "/sdcard/viper-chat-probe.xml"
+    for attempt in range(5):
+        try:
+            adb("shell", "rm", "-f", path)
+            adb("shell", "uiautomator", "dump", path)
+            return list(ET.fromstring(adb("exec-out", "cat", path)).iter("node"))
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ET.ParseError):
+            if attempt == 4:
+                raise
+            time.sleep(1)
+
 def find(label):
     for _ in range(8):
         for node in nodes():
