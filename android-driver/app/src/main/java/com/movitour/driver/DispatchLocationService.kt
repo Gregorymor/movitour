@@ -16,7 +16,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.ceil
 
 class DispatchLocationService : Service() {
-    private class Sharing(val repo: DispatchRideRepository)
+    private class Sharing(val repo: DispatchRideRepository) {
+        var foregroundFix: Location? = null
+    }
     companion object {
         private var sharing: Sharing? = null
         var active by mutableStateOf(false)
@@ -39,6 +41,10 @@ class DispatchLocationService : Service() {
                 active = false
                 status = "No se inició GPS. Vuelve a abrir Movitour."
             }
+        }
+        fun offerForegroundFix(repo: DispatchRideRepository, fix: Location) {
+            val session = sharing?.takeIf { it.repo === repo } ?: return
+            if (isUsableDispatchFix(fix, SystemClock.elapsedRealtimeNanos())) session.foregroundFix = Location(fix)
         }
         suspend fun stop(context: Context, repo: DispatchRideRepository) {
             if (sharing?.repo !== repo) return
@@ -63,7 +69,11 @@ class DispatchLocationService : Service() {
     private var own: Sharing? = null
     private var fix: Location? = null
     private lateinit var manager: LocationManager
-    private val listener = LocationListener { if (isUsableDispatchFix(it,SystemClock.elapsedRealtimeNanos())) fix = Location(it) }
+    private fun consider(location: Location) {
+        if (isUsableDispatchFix(location, SystemClock.elapsedRealtimeNanos()) &&
+            location.elapsedRealtimeNanos >= (fix?.elapsedRealtimeNanos ?: 0L)) fix = Location(location)
+    }
+    private val listener = LocationListener { consider(it) }
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (own != null) return START_NOT_STICKY
@@ -82,9 +92,16 @@ class DispatchLocationService : Service() {
             if (Build.VERSION.SDK_INT >= 29) startForeground(61,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             else startForeground(61,notification)
             manager = getSystemService(LocationManager::class.java)
-            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3_000L, 0f, listener, Looper.getMainLooper())
-            if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))
-                manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3_000L, 0f, listener, Looper.getMainLooper())
+            var registered = false
+            for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+                if (provider !in manager.allProviders) continue
+                try {
+                    manager.requestLocationUpdates(provider, 3_000L, 0f, listener, Looper.getMainLooper())
+                    registered = true
+                    manager.getLastKnownLocation(provider)?.let(::consider)
+                } catch (_: IllegalArgumentException) { }
+            }
+            if (!registered) { stopSelf(); return START_NOT_STICKY }
         } catch (_: Exception) {
             stopSelf()
             return START_NOT_STICKY
@@ -94,6 +111,7 @@ class DispatchLocationService : Service() {
             var lastPaused: Boolean? = null
             while (isActive && sharing === session) {
                 if (checkSelfPermission(ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { stopSelf(); break }
+                session.foregroundFix?.let(::consider)
                 val current = fix
                 val now = SystemClock.elapsedRealtime()
                 val pause = paused
