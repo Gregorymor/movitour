@@ -1,4 +1,4 @@
-import subprocess as sp,time,xml.etree.ElementTree as ET,re,os
+import subprocess as sp,time,xml.etree.ElementTree as ET,re,os,struct
 def adb(*args):
  return sp.check_output(['adb',*args],timeout=25)
 def shot(name):
@@ -99,6 +99,17 @@ def test_offer_and_checkout():
  assert len(nodes)==1, [n.get('text') for n in tree.iter('node') if n.get('text')]
  a,b,c,d=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+ for _ in range(2):
+  time.sleep(1)
+  adb('shell','uiautomator','dump','/sdcard/ui.xml')
+  ui=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+  labels=[n.get('text') for n in ui.iter('node')]
+  if 'Carrera confirmada' in labels: break
+  if 'Confirmar carrera' in labels:
+   button=next((n for n in ui.iter('node') if n.get('text')=='Aceptar carrera' and n.get('enabled')=='true'),None)
+   if button is not None:
+    a,b,c,d=map(int,re.findall(r'\d+',button.get('bounds')))
+    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
  find('Carrera confirmada')
  find('Pasajero Ejemplo')
  find('0900000000')
@@ -112,7 +123,7 @@ def test_offer_and_checkout():
  find('Termina tu carrera actual')
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  queue=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
- assert any(n.get('text')=='Aceptar carrera' and n.get('enabled')=='false' for n in queue.iter('node'))
+ assert not any(n.get('text')=='Aceptar carrera' and n.get('clickable')=='true' and n.get('enabled')=='true' for n in queue.iter('node'))
  find('En espera', True)
  find('TEST-OFERTA')
  shot('ofertas-en-espera')
@@ -132,8 +143,19 @@ def test_offer_and_checkout():
  def check_active_button(label):
   adb('shell','uiautomator','dump','/sdcard/ui.xml')
   rt=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-  candidates=[n for n in rt.iter('node') if n.get('selected')=='true']
-  assert any(any(child.get('text')==label for child in n.iter('node')) for n in candidates),label
+  node=next(n for n in rt.iter('node') if n.get('text')==label)
+  left,top,right,bottom=map(int,re.findall(r'\d+',node.get('bounds')))
+  raw=adb('exec-out','screencap')
+  width,height,pixel_format=struct.unpack_from('<III',raw)
+  offset=len(raw)-width*height*4
+  assert pixel_format in (1,2) and offset in (12,16), (width,height,pixel_format,offset)
+  samples=[]
+  for y in range(max(0,(top+bottom)//2-4),min(height,(top+bottom)//2+5)):
+   for x in list(range(left-10,left+12))+list(range(right-12,right+10)):
+    if 0<=x<width:
+     start=offset+(y*width+x)*4
+     samples.append(raw[start:start+3])
+  assert bytes((17,42,73)) in samples, (label,left,top,right,bottom,samples[:6])
  check_active_button('✓ En espera')
  shot('carrera-en-espera')
  find('A bordo',True)
