@@ -1,16 +1,20 @@
 package com.movitour.driver.ui
 
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.content.Context
+import android.content.pm.PackageManager
 import android.location.Location
-import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.movitour.driver.DispatchLocationService
 import com.movitour.driver.data.DispatchRideRepository
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.ceil
 
 internal fun isUsableDispatchFix(fix: Location?, now: Long): Boolean = fix != null &&
     fix.hasAccuracy() && fix.accuracy in 0.1f..75f &&
@@ -18,47 +22,39 @@ internal fun isUsableDispatchFix(fix: Location?, now: Long): Boolean = fix != nu
     now-fix.elapsedRealtimeNanos in 0L..20_000_000_000L
 
 @Composable
-internal fun DispatchGpsSharing(repository: DispatchRideRepository, fix: Location?, foreground: Boolean, showControls: Boolean = true) {
-    var enabled by remember(repository) { mutableStateOf(false) }
-    var ask by remember(repository) { mutableStateOf(false) }
-    var status by remember(repository) { mutableStateOf("") }
-    val latestFix by rememberUpdatedState(fix)
-    LaunchedEffect(repository,enabled,foreground) {
-        status=""
-        if (!enabled || !foreground) return@LaunchedEffect
-        var attempted=false
-        try {
-            while (true) {
-                val current=latestFix
-                if (current != null && isUsableDispatchFix(current,SystemClock.elapsedRealtimeNanos())) {
-                    attempted=true
-                    val result=try { withTimeoutOrNull(5_000) {
-                        repository.publishDispatchGps(current.latitude,current.longitude,ceil(current.accuracy.toDouble()).toInt())
-                    } } catch (c: CancellationException) { throw c } catch (_: Exception) { null }
-                    status=when(result) {
-                        true -> "Ubicación compartida con Despacho"
-                        false -> "No se pudo compartir · revisa la unidad vinculada"
-                        null -> "Sin conexión GPS con Despacho"
-                    }
-                    delay(12_000)
-                } else {
-                    status="Esperando GPS preciso…"
-                    delay(2_000)
-                }
-            }
-        } finally {
-            if(attempted) withContext(NonCancellable) { withTimeoutOrNull(3_000) {
-                try { repository.clearDispatchGps() } catch(c:CancellationException) { throw c } catch (_:Exception) {}
-            } }
+internal fun DispatchGpsConsent(repository: DispatchRideRepository, driver: String, paused: Boolean, ready: Boolean) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("location-disclosure-v2",Context.MODE_PRIVATE) }
+    fun hasFine() = context.checkSelfPermission(ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    var consent by remember(repository) { mutableStateOf(prefs.getBoolean(driver,false)) }
+    var ask by remember(repository) { mutableStateOf(!consent || !hasFine()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var precise by remember(repository) { mutableStateOf(hasFine()) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        precise = hasFine()
+    }
+    DisposableEffect(lifecycle) {
+        val observer=LifecycleEventObserver { _,_ ->
+            resumed=lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (resumed) precise=hasFine()
         }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
-    if (!showControls) return
-    TextButton(onClick={ if(enabled) enabled=false else ask=true }) {
-        Text(if(enabled) "Dejar de compartir GPS" else "Compartir GPS con Despacho")
+    SideEffect { DispatchLocationService.paused = paused }
+    LaunchedEffect(repository, ready, resumed, precise, consent) {
+        if (ready && resumed && precise && consent) DispatchLocationService.start(context,repository)
     }
-    if (enabled && foreground && status.isNotEmpty()) Text(status,style=MaterialTheme.typography.labelSmall)
-    if(ask) AlertDialog(onDismissRequest={ask=false}, title={Text("Compartir ubicación con Despacho")},
-        text={Text("Solo el personal autorizado de Despacho verá la última ubicación de tu unidad, mientras esta pantalla esté abierta. Puedes detener el envío cuando quieras.")},
-        confirmButton={Button(onClick={ask=false;enabled=true}){Text("Compartir")}},
-        dismissButton={TextButton(onClick={ask=false}){Text("Cancelar")}})
+    if (ready && resumed && ask) AlertDialog(onDismissRequest={ask=false}, title={Text("Activar GPS para Despacho")},
+        text={Text("Al activar el GPS, el personal autorizado de Despacho verá la última ubicación de tu taxi durante la sesión, aun en segundo plano o en pausa. Android mantendrá una notificación visible. Para detener el envío, cierra sesión o revoca el permiso de ubicación.")},
+        confirmButton={Button(onClick={
+            ask=false
+            consent=true
+            prefs.edit().putBoolean(driver,true).apply()
+            if(!hasFine()) launcher.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
+        }){Text("Activar GPS")}},
+        dismissButton={TextButton(onClick={ask=false}){Text("Ahora no")}})
+    if (ready && resumed && !ask && (!consent || !precise) && !DispatchLocationService.active)
+        TextButton(onClick={ask=true}) { Text(if(consent) "Permitir ubicación precisa" else "Activar GPS") }
 }
