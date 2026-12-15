@@ -121,7 +121,7 @@ class MapProbe : Instrumentation() {
                     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                         DriverTopBar(openMenu)
                         key(page) {
-                            val pageModifier = if (page == DriverDestination.Online) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
+                            val pageModifier = if (page == DriverDestination.Online || page == DriverDestination.Chat) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
                             Column(pageModifier.padding(10.dp)) {
                                 if (page == DriverDestination.Referrals) {
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("Volver de referidos") }
