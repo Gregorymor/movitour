@@ -92,6 +92,7 @@ class MapProbe : Instrumentation() {
                 MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
                     var released by remember { mutableStateOf<String?>(null) }
                     var paused by remember { mutableStateOf(false) }
+                    var pausedUntil by remember { mutableStateOf<java.time.Instant?>(null) }
                     var page by remember { mutableStateOf(DriverDestination.Online) }
                     DriverDrawer(page, true, null, null, { page = it }) { openMenu ->
                     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -121,7 +122,11 @@ class MapProbe : Instrumentation() {
                                         packet = packet.copy(files = packet.files + slot.key)
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
-                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),showDispatchGpsSharing=true,driverPaused=paused, onTogglePause={paused=!paused},
+                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),showDispatchGpsSharing=true,driverPaused=paused,
+                                    timedPauseUntil=pausedUntil, onTimedPause={ minutes ->
+                                        paused=minutes>0
+                                        pausedUntil=if(paused) java.time.Instant.now().plusSeconds(minutes*60L) else null
+                                    },
                                     readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "", destination = "", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0) else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
                                         if (progress == RideStatus.COMPLETED) listOf(
