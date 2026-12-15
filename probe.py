@@ -94,33 +94,24 @@ def test_offer_and_checkout():
  # Take the previously released offer from En espera, not an assigned ride.
  find('Disponibles',True)
  find('En espera',True)
- find('Aceptar carrera',True)
  find('Minutos para llegar al origen')
  find('10',True)
- # In the dialog, only the exact acceptance action should now be tapped.
- adb('shell','uiautomator','dump','/sdcard/ui.xml')
- tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
- nodes=[n for n in tree.iter('node') if n.get('text')=='Aceptar carrera']
- assert len(nodes)==1, [n.get('text') for n in tree.iter('node') if n.get('text')]
- a,b,c,d=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
- adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
- for _ in range(2):
-  time.sleep(1)
-  adb('shell','uiautomator','dump','/sdcard/ui.xml')
-  ui=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-  labels=[n.get('text') for n in ui.iter('node')]
-  if 'Carrera confirmada' in labels: break
-  if 'Confirmar carrera' in labels:
-   button=next((n for n in ui.iter('node') if n.get('text')=='Aceptar carrera' and n.get('enabled')=='true'),None)
-   if button is not None:
-    a,b,c,d=map(int,re.findall(r'\d+',button.get('bounds')))
-    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+ find('Aceptar carrera',True)
  find('Carrera confirmada')
  find('Pasajero Ejemplo')
  find('0900000000')
  find('Parque Centenario')
- find('Ver ubicación')
+ find('Referencia: Puerta de prueba')
+ find('GPS Origen')
+ find('Llamar al pasajero')
  shot('pasajero-carrera-confirmada')
+ try:
+  find('Referencia: Entrada de prueba')
+ except Exception:
+  adb('shell','input','swipe','500','1590','500','790','450')
+  find('Referencia: Entrada de prueba')
+ find('GPS Destino')
+ shot('ruta-carrera-confirmada')
  find('Continuar carrera',True)
  heading=find('TEST-001 · En camino')
  boarding_button=find('A bordo')
@@ -265,14 +256,13 @@ def test_map_and_navigation():
   lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
   top,bottom=map(int,[l for l in lines if 'mapBounds ' in l][-1].split('mapBounds ')[1].split())
   tab=find('En Línea')
-  caption=find('Ubicación GPS')
-  assert 0 < tab[3] <= top < bottom <= caption[1],(tab,top,bottom,caption)
+  footer=find('Disponibles')
+  assert 0 < tab[3] <= top < bottom <= footer[1],(tab,top,bottom,footer)
   return top,bottom
  map_bounds=fixed_bounds()
- caption=find('Ubicación GPS')
  current_tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
  labels={n.get('text','') for n in current_tree.iter('node')}
- assert 'GPS conectado' not in labels and not any(x.startswith('Ubicación local,') for x in labels)
+ assert not any(x.startswith(('Ubicación GPS','Actualizando señal GPS','Esperando GPS','Ubicación compartida con Despacho')) for x in labels),labels
  assert 'Desactivar GPS' not in labels and 'Activar GPS' not in labels
  print('OK GPS automático sin botón de activación',flush=True)
  descriptions={n.get('content-desc','') for n in current_tree.iter('node')}
@@ -285,12 +275,20 @@ def test_map_and_navigation():
  w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
  assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
  print('OK mapa ampliado conserva su marco',flush=True)
- gesture_start=min(h-int(h*.15),caption[3]+75)
- if caption[3]+15<gesture_start:
-  adb('shell','input','swipe',str(w//2),str(gesture_start),str(w//2),str(caption[3]+8),'450')
-  assert fixed_bounds()==map_bounds
- find('Pausa', True)
- find('Volver en línea', True)
+ tabs=[find(x) for x in ['En Línea','Programadas','Referidos','Pausa']]
+ assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12, tabs
+ find('Pausa',True)
+ find('Pausar disponibilidad')
+ find('Otro tiempo')
+ find('20',True)
+ # Match the action button exactly, not the title.
+ ui=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ b=next(n for n in ui.iter('node') if n.get('text')=='Pausar')
+ a,t,c,d=map(int,re.findall(r'\d+',b.get('bounds')))
+ adb('shell','input','tap',str((a+c)//2),str((t+d)//2))
+ find('Hora de regreso:')
+ shot('pausa-con-hora')
+ find('Volver en línea ahora', True)
  find('Pausa')
  assert 'Activar ofertas' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
  shot('en-linea-pausa')
@@ -379,12 +377,14 @@ def test_map_and_navigation():
  adb('shell','input','keyevent','KEYCODE_BACK')
  adb('logcat','-c')
  verify_point(-2.186,-79.891,'regreso')
- find('Ubicación GPS')
+ fixed_bounds()
  adb('shell','input','keyevent','KEYCODE_HOME')
  try:
   adb('shell','cmd','location','set-location-enabled','false')
   adb('shell','am','start','-W','-n',app+'/.MainActivity')
-  find('Ubicación GPS · Última conocida')
+  fixed_bounds()
+  stale_xml=adb('exec-out','cat','/sdcard/ui.xml').decode()
+  assert 'Ubicación GPS' not in stale_xml and 'Ajustes GPS' in stale_xml
   shot('mapa-regreso-sin-senal')
   print('OK al volver se conserva el mapa mientras el GPS se actualiza',flush=True)
  finally:
@@ -393,7 +393,7 @@ def test_map_and_navigation():
  adb('shell','am','start','-W','-n',app+'/.MainActivity')
  adb('logcat','-c')
  verify_point(-2.179,-79.886,'mapa-recuperado')
- find('Ubicación GPS · ABC-0123')
+ fixed_bounds()
  assert b'GPS conectado' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert_no_driver_crash()
 
