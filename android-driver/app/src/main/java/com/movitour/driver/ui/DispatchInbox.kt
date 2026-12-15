@@ -1,6 +1,13 @@
 package com.movitour.driver.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -617,9 +624,19 @@ fun DispatchInbox(
                         } else Text("No cobres al pasajero. Conserva la forma de pago registrada.")
                         Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (n in 1..5) FilterChip(selected = rating == n, onClick = { rating = if (rating == n) 0 else n },
-                                modifier = Modifier.weight(1f), label = { Text("$n") })
+                        Row(Modifier.fillMaxWidth().selectableGroup()) {
+                            for (n in 1..5) {
+                                val filled = n <= rating
+                                Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .selectable(selected = rating == n, enabled = !closing, role = Role.RadioButton,
+                                        onClick = { rating = if (rating == n) 0 else n })
+                                    .semantics { contentDescription = if (n == 1) "1 estrella" else "$n estrellas" },
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(if (filled) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                        contentDescription = null, modifier = Modifier.size(31.dp),
+                                        tint = if (filled) Color(0xFFA76800) else Color(0xFF657183))
+                                }
+                            }
                         }
                         OutlinedTextField(waitText, { if (it.length <= 4 && it.all { c -> c in '0'..'9' }) waitText = it },
                             modifier = Modifier.fillMaxWidth(), enabled = !closing, singleLine = true, isError = !waitValid,

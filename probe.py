@@ -239,7 +239,11 @@ def test_offer_and_checkout():
  assert len(checks)==1,[(n.get('class'), n.get('text')) for n in page.iter('node')]
  a,b,c,d=map(int,re.findall(r'\d+',checks[0].get('bounds')))
  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
- tap_exact('4')
+ find('4 estrellas',True,exact=True)
+ find('4 estrellas',exact=True)
+ rating_ui=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ assert len([n for n in rating_ui.iter('node') if 'estrellas' in n.get('content-desc','') or n.get('content-desc')=='1 estrella'])==5
+ shot('calificacion-estrellas')
  adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
  try:
   a,b,c,d=find('Total a pagar')
