@@ -299,7 +299,14 @@ private fun DriverApp() {
                                 scope.launch {
                                     try {
                                         val vehicles = client.postgrest.rpc("movitour_mis_vehiculos_mapa").decodeList<Vehicle>()
-                                        if (accountClient === client) fleet = vehicles
+                                        if (accountClient === client && vehicles.isNotEmpty()) {
+                                            val registered = access.vehiculos_asignados.associateBy { it.placa?.trim()?.uppercase(java.util.Locale.ROOT) }
+                                            fleet = vehicles.map { vehicle ->
+                                                val details = vehicle.placa?.trim()?.uppercase(java.util.Locale.ROOT)?.let(registered::get)
+                                                if (vehicle.unidadValor == null && details?.unidadValor != null)
+                                                    vehicle.copy(unidadValor = details.unidadValor) else vehicle
+                                            }
+                                        }
                                     } catch (e: CancellationException) { throw e }
                                     catch (_: Exception) { /* Conservar las placas del resumen. */ }
                                 }
