@@ -29,17 +29,18 @@ class ShiftService : Service() {
     }
 }
 
-fun notifyRide(ctx: Context, id: Int, seconds: Int) {
+fun notifyRide(ctx: Context, id: Int, seconds: Int, scheduled: Boolean = false) {
     val nm = ctx.getSystemService(NotificationManager::class.java)
     rideAlertChannel(ctx, nm)
     nm.notify(id, Notification.Builder(ctx,RIDE_ALERT_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setContentTitle("Nueva carrera de Movitour").setContentText("Toca para responder o consultar Disponibles")
+        .setContentTitle(if (scheduled) "Tu carrera programada está próxima" else "Nueva carrera de Movitour")
+        .setContentText(if (scheduled) "Toca para abrir la carrera ya asignada a tu unidad" else "Toca para responder o consultar Disponibles")
         .setTimeoutAfter(seconds*1000L).setContentIntent(ctx.openApp()).setAutoCancel(true).setOnlyAlertOnce(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE).build())
 }
 
 @Composable
-fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>, deadlines: MutableMap<String,Long>,
+fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<String>, deadlines: MutableMap<String,Long>,
                 paused: Boolean = false, sessionReady: Boolean = true, showPrompt: Boolean = true,
                 onAvailabilityError: (String?) -> Unit = {}) {
     val ctx = LocalContext.current
@@ -105,11 +106,15 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>
         while(isActive) {
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                 try {
-                    val pending=repo.pendingIds(driver)
+                    val alerts=repo.rideAlerts(driver)
+                    val pending=alerts.pending
                     ensureActive()
                     for(id in deadlines.keys.toList()-pending) {
                         nm.cancel(id.hashCode())
                         deadlines.remove(id)
+                    }
+                    for (id in alerts.reserved) if (shown.add("programada:$id")) {
+                        notifyRide(ctx, id.hashCode(), 60, scheduled = true)
                     }
                     for(id in pending) if(id !in shown && id !in deadlines) {
                         notifyRide(ctx,id.hashCode(),60)

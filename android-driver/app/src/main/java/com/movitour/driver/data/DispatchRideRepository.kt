@@ -29,6 +29,7 @@ private data class OperationRow(
     @SerialName("fecha_servicio") val fechaServicio: String,
     @SerialName("valor_conductor") val valorConductor: Double? = null,
     val estado: String,
+    @SerialName("creado_en") val creadoEn: String? = null,
     @SerialName("numero_servicio") val numero: String? = null
 )
 
@@ -73,6 +74,12 @@ class DispatchRideRepository(private val client: SupabaseClient) {
 
     internal suspend fun reserveScheduledOffer(rideId: String): Boolean =
         client.postgrest.rpc("viper_reservar_oferta_programada", buildJsonObject { put("p_operacion", rideId) }).decodeAs<Boolean>()
+
+    internal suspend fun cancelOwnScheduledRide(rideId: String, reason: String): Boolean =
+        client.postgrest.rpc("viper_liberar_mi_programada", buildJsonObject {
+            put("p_viaje", rideId)
+            put("p_motivo", reason)
+        }).decodeAs<Boolean>()
 
     private val availabilityLock = kotlinx.coroutines.sync.Mutex()
     var sharedOffersEnabled = false
@@ -160,7 +167,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
-        val assigned = client.from("operaciones").select(Columns.list("id", "origen", "gps_origen", "destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio")) {
+        val assigned = client.from("operaciones").select(Columns.list("id", "origen", "gps_origen", "destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio", "creado_en")) {
             filter { eq("conductor_id", driverId) }
             order("fecha_servicio", Order.ASCENDING)
         }.decodeList<OperationRow>().mapNotNull { row ->
@@ -180,7 +187,8 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 requestedTime = row.fechaServicio,
                 driverFare = row.valorConductor?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
                 status = status,
-                number = row.numero ?: "Sin número"
+                number = row.numero ?: "Sin número",
+                scheduledRelease = DispatchSchedule.releaseAt(row.fechaServicio, row.creadoEn)
             )
         }
         val offers = try { sharedOffers() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
@@ -260,12 +268,24 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         }
         check(client.postgrest.rpc("mv_aceptar_eta",buildJsonObject { put("viaje",rideId); put("minutos",minutes) }).decodeAs<Boolean>())
     }
-    suspend fun pendingIds(driver:String): Set<String> {
-        val rows = client.from("operaciones").select(Columns.list("id","estado")) {
+    internal data class RideAlerts(val pending: Set<String>, val reserved: Set<String>)
+
+    internal suspend fun rideAlerts(driver: String): RideAlerts {
+        val rows = client.from("operaciones").select(Columns.list("id","estado","fecha_servicio","creado_en")) {
             filter { eq("conductor_id",driver); isIn("estado",listOf("asignada","aceptada","en_curso")) }
         }.decodeAs<JsonArray>().map { it.jsonObject }
-        if (rows.any { it["estado"]?.jsonPrimitive?.contentOrNull in setOf("aceptada","en_curso") }) return emptySet()
-        return (rows.mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull } + sharedOffers().filter { it.noticeSeconds > 0 }.map { it.id }).toSet()
+        val now = java.time.Instant.now()
+        fun field(row: JsonObject, name: String) = row[name]?.jsonPrimitive?.contentOrNull
+        fun release(row: JsonObject) = DispatchSchedule.releaseAt(field(row,"fecha_servicio").orEmpty(), field(row,"creado_en"))
+        val reserved = rows.filter { field(it,"estado") == "aceptada" &&
+            DispatchSchedule.reminderDue(release(it), field(it,"fecha_servicio").orEmpty(), now) }
+            .mapNotNull { field(it,"id") }.toSet()
+        val active = rows.any { field(it,"estado") == "en_curso" ||
+            (field(it,"estado") == "aceptada" && release(it)?.isAfter(now) != true) }
+        val pending = if (active) emptySet() else (rows.filter {
+            field(it,"estado") == "asignada" && release(it)?.isAfter(now) != true
+        }.mapNotNull { field(it,"id") } + sharedOffers().filter { it.noticeSeconds > 0 }.map { it.id }).toSet()
+        return RideAlerts(pending, reserved)
     }
     suspend fun referrals():List<String> {
         val user=checkNotNull(client.auth.currentUserOrNull()).id

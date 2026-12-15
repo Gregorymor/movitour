@@ -157,7 +157,7 @@ fun DispatchInbox(
     }
     LaunchedEffect(acceptedFromAnotherScreen, rides) {
         val id = acceptedFromAnotherScreen ?: return@LaunchedEffect
-        if (rides.any { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }) {
+        if (rides.any { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) && !isScheduledRide(it, now) }) {
             refs = false
             showScheduled = false
             focusedRideId = id
@@ -179,10 +179,11 @@ fun DispatchInbox(
         ?: started.firstOrNull { it.status == RideStatus.BOARDED }
         ?: started.firstOrNull { it.waitingForPassenger }
     val featuredRide = currentInProgress ?: started.firstOrNull { it.id == focusedRideId }
-        ?: started.filter { rideLocalDay(it.requestedTime) == today }
+        ?: started.filter { rideLocalDay(it.requestedTime) == today ||
+            com.movitour.driver.data.DispatchSchedule.reminderDue(it.scheduledRelease, it.requestedTime, now) }
             .maxWithOrNull(compareBy<AssignedRide> { it.status == RideStatus.BOARDED }.thenBy { it.requestedTime })
     val visibleRides = when {
-        page == DriverDestination.Alerts -> rides.filter { it.status == RideStatus.PENDING }
+        page == DriverDestination.Alerts -> activeRides.filter { it.status == RideStatus.PENDING }
         showScheduled -> scheduledRides
         page == DriverDestination.Online -> listOfNotNull(featuredRide)
         else -> activeRides
@@ -194,10 +195,39 @@ fun DispatchInbox(
         val estados = if (completedOnly) setOf("finalizada", "terminada", "completada") else setOf("finalizada", "cancelada", "anulada", "terminada", "rechazada")
         ride.status.trim().lowercase() in estados && date != null && !date.isBefore(periodStart) && !date.isAfter(periodEnd)
     }.sortedByDescending { it.date }
+    val reservedDue = started.filter { it.status == RideStatus.ACCEPTED && !it.waitingForPassenger &&
+        com.movitour.driver.data.DispatchSchedule.reminderDue(it.scheduledRelease, it.requestedTime, now)
+    }.map { it.id }
+    var scheduledNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(foreground, driverPaused, page, loading, error, reservedDue, scheduledNotice, currentInProgress?.id) {
+        if (!foreground || driverPaused || page != DriverDestination.Online || loading || error != null ||
+            scheduledNotice != null || currentInProgress != null) return@LaunchedEffect
+        scheduledNotice = reservedDue.firstOrNull { offeredIds.add("programada:$it") }
+    }
+    val scheduledNoticeId = scheduledNotice
+    if (scheduledNoticeId != null) {
+        LaunchedEffect(scheduledNoticeId, foreground, driverPaused) {
+            if (!foreground || driverPaused) { scheduledNotice = null; return@LaunchedEffect }
+            val tone = playRideAlert(context)
+            try { kotlinx.coroutines.delay(60_000); scheduledNotice = null }
+            finally { runCatching { tone?.stop() } }
+        }
+        AlertDialog(onDismissRequest = { scheduledNotice = null },
+            title = { Text("Tu carrera programada está próxima") },
+            text = { Text("Ya está reservada para ti. Ábrela para ver los datos del pasajero y la ruta.") },
+            confirmButton = { Button(onClick = {
+                scheduledNotice = null
+                refs = false
+                showScheduled = false
+                focusedRideId = scheduledNoticeId
+                detailsForId = scheduledNoticeId
+            }) { Text("Ver carrera") } },
+            dismissButton = { TextButton(onClick = { scheduledNotice = null }) { Text("Cerrar aviso") } })
+    }
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
-    val pendingRides = rides.filter { it.status == RideStatus.PENDING && (!driverPaused || !it.broadcast) }
-    val occupied = rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) }
+    val pendingRides = rides.filter { it.status == RideStatus.PENDING && !isScheduledRide(it, now) && (!driverPaused || !it.broadcast) }
+    val occupied = rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it, now) }
     val queuedAssignments = pendingRides.filterNot { it.broadcast }.sortedBy { it.requestedTime }
     val freeOffers = pendingRides.filter { it.broadcast }
     var offersTab by remember { mutableStateOf(false) }
@@ -214,7 +244,7 @@ fun DispatchInbox(
     LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied) {
         if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null ||
             picker != null || acceptingRideId != null || offer != null) return@LaunchedEffect
-        val ride = pendingRides.firstOrNull { it.id !in offeredIds && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && rideLocalDay(it.requestedTime) == today } ?: return@LaunchedEffect
+        val ride = pendingRides.firstOrNull { it.id !in offeredIds && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && (it.scheduledRelease != null || rideLocalDay(it.requestedTime) == today) } ?: return@LaunchedEffect
         offeredIds.add(ride.id)
         lastPresentedId = ride.id
         offerSoundInForeground = deadlines?.containsKey(ride.id) != true
@@ -647,15 +677,23 @@ fun DispatchInbox(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isScheduledRide(ride, now)) Text("PROGRAMADA", fontWeight = FontWeight.Bold, color = navy)
                     RideSummary(ride.number, ecuadorRideDate(ride.requestedTime), ride.passenger, ride.origin, ride.destination, ride.driverFare)
-                    IntegratedRideNavigation(ride)
+                    if (!showScheduled) IntegratedRideNavigation(ride)
                     val status = when (ride.status) {
-                        RideStatus.PENDING -> "Asignada"
-                        RideStatus.ACCEPTED -> "En camino"
+                        RideStatus.PENDING -> if (showScheduled) "Programada" else "Asignada"
+                        RideStatus.ACCEPTED -> if (showScheduled) "Reservada" else "En camino"
                         RideStatus.BOARDED -> "Abordado"
                         RideStatus.COMPLETED -> "Terminada"
                         RideStatus.REJECTED -> "Cancelada"
                     }
                     Text("Estado: $status")
+                    if (showScheduled && isScheduledRide(ride, now)) {
+                        ScheduledRideCancelAction(ride.id, ride.number,
+                            onCancel = repository::cancelOwnScheduledRide,
+                            onCancelled = {
+                                rides = rides.filterNot { it.id == ride.id }
+                                refresh++
+                            })
+                    }
                     if (!showScheduled && (!fixedGpsPage || ride.id != featuredRide?.id) && ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)) {
                         RideNavButton(if (ride.status == RideStatus.ACCEPTED) "Marcar abordado" else "Terminar carrera", enabled = acceptingRideId == null && error == null) { progressRide = ride }
                     }
@@ -891,17 +929,8 @@ private fun rideLocalDay(value: String): java.time.LocalDate? = try {
     java.time.OffsetDateTime.parse(value).atZoneSameInstant(java.time.ZoneId.of("America/Guayaquil")).toLocalDate()
 } catch (_: Exception) { try { java.time.LocalDate.parse(value) } catch (_: Exception) { null } }
 
-private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean {
-    if (ride.status != RideStatus.PENDING && ride.status != RideStatus.ACCEPTED) return false
-    return runCatching {
-        val time = java.time.OffsetDateTime.parse(ride.requestedTime).toInstant()
-        val zone = java.time.ZoneId.of("America/Guayaquil")
-        val local = time.atZone(zone)
-        if (local.hour == 12 && local.minute == 0 && local.second == 59 && local.nano == 917000000)
-            local.toLocalDate().isAfter(now.atZone(zone).toLocalDate())
-        else time.isAfter(now)
-    }.getOrDefault(false)
-}
+private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean =
+    ride.status in setOf(RideStatus.PENDING, RideStatus.ACCEPTED) && ride.scheduledRelease?.isAfter(now) == true
 
 @Composable
 internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoRequestLocation: Boolean = true, onFreshFix: (android.location.Location?) -> Unit = {}) {
