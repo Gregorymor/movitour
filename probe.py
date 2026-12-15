@@ -205,7 +205,7 @@ def test_offer_and_checkout():
  time.sleep(3)
  notifications=adb('shell','dumpsys','notification','--noredact')
  assert b'Nueva carrera de Movitour' in notifications
- assert b'dispatch_ride_alert_v4' in notifications
+ assert b'dispatch_ride_alert_v5' in notifications
  adb('shell','cmd','statusbar','expand-notifications')
  time.sleep(2)
  shot('aviso-segundo-plano')
