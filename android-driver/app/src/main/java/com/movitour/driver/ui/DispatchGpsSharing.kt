@@ -22,7 +22,7 @@ internal fun isUsableDispatchFix(fix: Location?, now: Long): Boolean = fix != nu
     now-fix.elapsedRealtimeNanos in 0L..20_000_000_000L
 
 @Composable
-internal fun DispatchGpsConsent(repository: DispatchRideRepository, driver: String, paused: Boolean, ready: Boolean) {
+internal fun DispatchGpsConsent(repository: DispatchRideRepository, driver: String, paused: Boolean, ready: Boolean): Boolean {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("location-disclosure-v2",Context.MODE_PRIVATE) }
     fun hasFine() = context.checkSelfPermission(ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -31,8 +31,10 @@ internal fun DispatchGpsConsent(repository: DispatchRideRepository, driver: Stri
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var precise by remember(repository) { mutableStateOf(hasFine()) }
+    var permissionPending by remember(repository) { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         precise = hasFine()
+        permissionPending = false
     }
     DisposableEffect(lifecycle) {
         val observer=LifecycleEventObserver { _,_ ->
@@ -47,14 +49,18 @@ internal fun DispatchGpsConsent(repository: DispatchRideRepository, driver: Stri
         if (ready && resumed && precise && consent) DispatchLocationService.start(context,repository)
     }
     if (ready && resumed && ask) AlertDialog(onDismissRequest={ask=false}, title={Text("Activar GPS para Despacho")},
-        text={Text("Al activar el GPS, el personal autorizado de Despacho verá la última ubicación de tu taxi durante la sesión, aun en segundo plano o en pausa. Android mantendrá una notificación visible. Para detener el envío, cierra sesión o revoca el permiso de ubicación.")},
+        text={Text("Al activar el GPS, el personal autorizado de Despacho verá la última ubicación de tu taxi durante la sesión, aun en segundo plano o en pausa. Android indicará que Movitour usa el GPS. Para detener el envío, cierra sesión o revoca el permiso de ubicación.")},
         confirmButton={Button(onClick={
             ask=false
             consent=true
             prefs.edit().putBoolean(driver,true).apply()
-            if(!hasFine()) launcher.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
+            if(!hasFine()) {
+                permissionPending = true
+                launcher.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
+            }
         }){Text("Activar GPS")}},
         dismissButton={TextButton(onClick={ask=false}){Text("Ahora no")}})
-    if (ready && resumed && !ask && (!consent || !precise) && !DispatchLocationService.active)
+    if (ready && resumed && !ask && !permissionPending && (!consent || !precise) && !DispatchLocationService.active)
         TextButton(onClick={ask=true}) { Text(if(consent) "Permitir ubicación precisa" else "Activar GPS") }
+    return ready && (ask || permissionPending)
 }
