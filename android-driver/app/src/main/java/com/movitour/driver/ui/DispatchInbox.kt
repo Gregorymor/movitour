@@ -630,14 +630,31 @@ fun DispatchInbox(
         }
         if (fixedGpsPage && !refs && !showScheduled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
-            RideNavButton("Aceptar", Modifier.weight(1f), active = current?.second == true, enabled = ready && !occupied) {
+            DriverBottomAction("Aceptar", Modifier.weight(1f), tone = Color(0xFF166546), enabled = ready && !occupied) {
                 if (queuedAssignments.size == 1 && freeOffers.isEmpty()) choose(queuedAssignments.single(), true)
                 else { offersTab = queuedAssignments.isEmpty(); picker = "Aceptar" }
             }
-            RideNavButton("Rechazar", Modifier.weight(1f), active = picker == "Rechazar" || current?.second == false, enabled = ready) { offersTab = queuedAssignments.isEmpty(); picker = "Rechazar" }
-            RideNavButton("Disponibles", Modifier.weight(1.15f), active = picker == "Disponibles", enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
+            DriverBottomAction("Rechazar", Modifier.weight(1f), tone = Color(0xFF912C39), secondary = true, enabled = ready) { offersTab = queuedAssignments.isEmpty(); picker = "Rechazar" }
+            DriverBottomAction("Disponibles", Modifier.weight(1.15f), tone = navy, enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
         }
     }
+}
+
+@Composable
+private fun DriverBottomAction(label: String, modifier: Modifier, tone: Color,
+                               enabled: Boolean, secondary: Boolean = false, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (enabled) tone else Color(0xFFD6DFE8)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (secondary) Color(0xFFFFF1F2) else tone,
+            contentColor = if (secondary) tone else Color.White,
+            disabledContainerColor = Color(0xFFF0F3F6),
+            disabledContentColor = Color(0xFF5A697A)
+        ),
+        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 5.dp)
+    ) { Text(label, maxLines = 1, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
