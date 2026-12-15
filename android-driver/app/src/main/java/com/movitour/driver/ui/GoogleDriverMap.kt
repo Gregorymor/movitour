@@ -23,9 +23,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 @Serializable
-data class Vehicle(val placa: String? = null, val color: String? = null)
+data class Vehicle(val placa: String? = null, val color: String? = null,
+    @SerialName("unidad") val unidadValor: JsonElement? = null) {
+    val unidad: String? get() = (unidadValor as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
+}
 
 @Composable
 fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, foreground: Boolean, hasFreshFix: Boolean,
