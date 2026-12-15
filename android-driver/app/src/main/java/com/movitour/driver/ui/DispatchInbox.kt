@@ -501,7 +501,11 @@ fun DispatchInbox(
         }
         if (!showScheduled) acceptanceMessage?.let { Text(it) }
         acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (!fixedGpsPage || showScheduled) visibleRides.forEach { ride ->
+        if (showScheduled) {
+            ScheduledOffersPanel(repository, onReserved = { refresh++ })
+            Text("Mis programadas", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+        }
+        if (!fixedGpsPage || showScheduled) visibleRides.filterNot { showScheduled && it.broadcast }.forEach { ride ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(ride.number))) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isScheduledRide(ride, now)) Text("PROGRAMADA", fontWeight = FontWeight.Bold, color = navy)
@@ -515,11 +519,11 @@ fun DispatchInbox(
                         RideStatus.REJECTED -> "Cancelada"
                     }
                     Text("Estado: $status")
-                    if ((!fixedGpsPage || ride.id != featuredRide?.id) && ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)) {
+                    if (!showScheduled && (!fixedGpsPage || ride.id != featuredRide?.id) && ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)) {
                         RideNavButton(if (ride.status == RideStatus.ACCEPTED) "Marcar abordado" else "Terminar carrera", enabled = acceptingRideId == null && error == null) { progressRide = ride }
                     }
                     if (ride.status == RideStatus.ACCEPTED) confirmedEta[ride.id]?.let { Text("Llegada al origen: $it min") }
-                    if (ride.status == RideStatus.PENDING && (!fixedGpsPage || showScheduled)) {
+                    if (!showScheduled && ride.status == RideStatus.PENDING && !fixedGpsPage) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             RideNavButton("Aceptar", Modifier.weight(1f), active = !occupied, enabled = !occupied) { choose(ride, true) }
                             RideNavButton("Rechazar", Modifier.weight(1f)) { choose(ride, false) }

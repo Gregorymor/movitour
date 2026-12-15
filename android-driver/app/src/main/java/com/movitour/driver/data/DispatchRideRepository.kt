@@ -51,10 +51,23 @@ data class AssignedPassenger(
     @SerialName("valor_conductor") val driverFare: Double? = null,
     @SerialName("segundos_aviso") val noticeSeconds: Int
 )
+@Serializable
+internal data class ScheduledDriverOffer(
+    val id: String,
+    val numero: String? = null,
+    @SerialName("fecha_servicio") val fechaServicio: String,
+    @SerialName("valor_conductor") val tarifa: Double? = null
+)
 class RideNoLongerAvailable : IllegalStateException("Esta oferta ya no está disponible.")
 data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—")
 
 class DispatchRideRepository(private val client: SupabaseClient) {
+    internal suspend fun scheduledOffers(): List<ScheduledDriverOffer> =
+        client.postgrest.rpc("viper_ofertas_programadas").decodeList<ScheduledDriverOffer>()
+
+    internal suspend fun reserveScheduledOffer(rideId: String): Boolean =
+        client.postgrest.rpc("viper_reservar_oferta_programada", buildJsonObject { put("p_operacion", rideId) }).decodeAs<Boolean>()
+
     var sharedOffersEnabled = false
         private set
     private var shareHeartbeatAt = 0L
