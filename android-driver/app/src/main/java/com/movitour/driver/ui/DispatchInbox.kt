@@ -68,6 +68,7 @@ fun DispatchInbox(
     arriveAssignment: suspend (String) -> DriverCheckout = { repository.arriveAtDestination(it) },
     closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) },
     readPassenger: suspend (String) -> com.movitour.driver.data.AssignedPassenger? = repository::assignedPassenger,
+    closeWithDetails: suspend (String, Boolean, Double?, Int?, Int?, String?) -> Unit = repository::closeRideWithDetails,
     releaseScheduled: suspend (String, String) -> Boolean = repository::cancelOwnScheduledRide,
     readHistory: suspend (java.time.LocalDate, java.time.LocalDate) -> List<com.movitour.driver.data.PortalRide> = { from, to -> repository.portalHistory(from, to) }
 ) {
@@ -475,8 +476,15 @@ fun DispatchInbox(
         if (checkout != null) {
             var rating by remember(ride.id) { mutableIntStateOf(0) }
             var received by remember(ride.id) { mutableStateOf(false) }
+            var waitText by remember(ride.id) { mutableStateOf(checkout.waitMinutes?.toString().orEmpty()) }
+            var note by remember(ride.id) { mutableStateOf("") }
+            var closeError by remember(ride.id) { mutableStateOf<String?>(null) }
+            val waitEdited = waitText.isNotEmpty() && waitText != checkout.waitMinutes?.toString()
+            val waitValue = waitText.toIntOrNull()
+            val waitValid = waitText.isEmpty() || (waitValue != null && waitValue in 0..1440)
+            val closing = acceptingRideId == ride.id
             val amountReady = !checkout.direct || (checkout.amount?.let { it.isFinite() && it > 0 && it <= 100_000 } == true)
-            AlertDialog(onDismissRequest = { checkoutRide = null }, containerColor = Color.White,
+            AlertDialog(onDismissRequest = { if (!closing) checkoutRide = null }, containerColor = Color.White,
                 titleContentColor = navy, textContentColor = navy,
                 title = { Text(if (checkout.direct && amountReady) "Cobrar y cerrar" else "Cerrar carrera", fontWeight = FontWeight.Bold) },
                 text = {
@@ -505,24 +513,39 @@ fun DispatchInbox(
                             for (n in 1..5) FilterChip(selected = rating == n, onClick = { rating = if (rating == n) 0 else n },
                                 modifier = Modifier.weight(1f), label = { Text("$n") })
                         }
+                        OutlinedTextField(waitText, { if (it.length <= 4 && it.all { c -> c in '0'..'9' }) waitText = it },
+                            modifier = Modifier.fillMaxWidth(), enabled = !closing, singleLine = true, isError = !waitValid,
+                            label = { Text("Tiempo de espera (minutos)") },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            supportingText = { if (!waitValid) Text("Ingresa entre 0 y 1440 minutos.") })
+                        OutlinedTextField(note, { if (it.length <= 500) note = it }, modifier = Modifier.fillMaxWidth(),
+                            enabled = !closing, minLines = 2, maxLines = 4, label = { Text("Comentario o novedades") },
+                            supportingText = { Text("${note.length}/500") })
+                        closeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 },
-                dismissButton = { TextButton(onClick = { checkoutRide = null }) { Text("Volver") } },
+                dismissButton = { TextButton(onClick = { checkoutRide = null }, enabled = !closing) { Text("Volver") } },
                 confirmButton = {
-                    Button(enabled = (!checkout.direct || !amountReady || received) && acceptingRideId == null, onClick = {
+                    Button(enabled = waitValid && (!checkout.direct || !amountReady || received) && acceptingRideId == null, onClick = {
                         if (acceptingRideId != null) return@Button
                         acceptingRideId = ride.id
                         acceptanceError = null
                         scope.launch {
                             try {
                                 val collectDirect = checkout.direct && amountReady
-                                closeAssignment(ride.id, collectDirect && received, checkout.amount.takeIf { collectDirect }, rating.takeIf { it > 0 })
+                                closeError = null
+                                val amount = checkout.amount.takeIf { collectDirect }
+                                val stars = rating.takeIf { it > 0 }
+                                val detail = note.trim().ifEmpty { null }
+                                if (waitEdited || detail != null)
+                                    closeWithDetails(ride.id, collectDirect && received, amount, stars, waitValue.takeIf { waitEdited }, detail)
+                                else closeAssignment(ride.id, collectDirect && received, amount, stars)
                                 checkoutRide = null
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.COMPLETED, checkout = null) else it }
                                 acceptanceMessage = ride.number + ": Terminada"
                                 historyRefresh++
                             } catch (e: CancellationException) { throw e }
-                              catch (_: Exception) { checkoutRide = null; acceptanceError = "No se confirmó el cierre. Revisa la carrera antes de repetir." }
+                              catch (_: Exception) { closeError = "No se confirmó el cierre. Tus datos siguen aquí para revisar o reintentar." }
                             finally { acceptingRideId = null; refresh++ }
                         }
                     }) { Text(when {

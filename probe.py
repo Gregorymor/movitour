@@ -207,11 +207,24 @@ def test_offer_and_checkout():
  a,b,c,d=map(int,re.findall(r'\d+',checks[0].get('bounds')))
  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
  tap_exact('4')
+ adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
+ try:
+  a,b,c,d=find('Total a pagar')
+  adb('shell','input','swipe',str((a+c)//2),str(d+250),str((a+c)//2),str(b+20),'400')
+  find('Tiempo de espera (minutos)',True,exact=True)
+  adb('shell','input','text','7')
+  adb('shell','input','keyevent','KEYCODE_BACK')
+  find('Comentario o novedades',True,exact=True)
+  adb('shell','input','text','Prueba%sde%scierre')
+  adb('shell','input','keyevent','KEYCODE_BACK')
+  shot('cobro-espera-novedad')
+ finally:
+  adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
  tap_exact('Cobrar y cerrar', choose_last=True)
  for _ in range(20):
   if b'mock closed TEST-001' in adb('logcat','-d','-s','MapProbe:I'):break
   time.sleep(.3)
- assert adb('logcat','-d','-s','MapProbe:I').count(b'mock closed TEST-001')==1
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'mock closed TEST-001 with wait and comment')==1
  find('Disponibles')
  assert not any('TEST-001 · En destino' in (n.get('text') or '') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node'))
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')

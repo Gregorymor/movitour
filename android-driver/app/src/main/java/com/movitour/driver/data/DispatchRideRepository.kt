@@ -37,7 +37,8 @@ private data class OperationRow(
 data class DriverCheckout(
     @SerialName("forma_pago") val paymentMethod: String? = null,
     @SerialName("directo") val direct: Boolean,
-    @SerialName("monto") val amount: Double? = null
+    @SerialName("monto") val amount: Double? = null,
+    @SerialName("espera_minutos") val waitMinutes: Int? = null
 )
 @Serializable
 data class AssignedPassenger(
@@ -150,6 +151,16 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             put("p_viaje", rideId); put("p_recibido", received)
             put("p_monto", amount?.let { JsonPrimitive(it) } ?: JsonNull)
             put("p_calificacion", rating?.let { JsonPrimitive(it) } ?: JsonNull)
+        }).decodeAs<Boolean>())
+    }
+
+    suspend fun closeRideWithDetails(rideId: String, received: Boolean, amount: Double?, rating: Int?, waitMinutes: Int?, note: String?) {
+        check(client.postgrest.rpc("viper_cobrar_y_cerrar_v3", buildJsonObject {
+            put("p_viaje", rideId); put("p_recibido", received)
+            put("p_monto", amount?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("p_calificacion", rating?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("p_espera", waitMinutes?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("p_novedad", note?.let { JsonPrimitive(it) } ?: JsonNull)
         }).decodeAs<Boolean>())
     }
 

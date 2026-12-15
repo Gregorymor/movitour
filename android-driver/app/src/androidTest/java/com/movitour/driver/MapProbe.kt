@@ -238,6 +238,13 @@ class MapProbe : Instrumentation() {
                                         checkout = null
                                         android.util.Log.i("MapProbe","mock closed " + id)
                                     },
+                                    closeWithDetails = { id, paid, amount, rating, minutes, comment ->
+                                        check(testOffers && id == accepted && paid && amount == 5.5 && rating == 4)
+                                        check(progress == RideStatus.BOARDED && checkout != null && minutes == 7 && comment == "Prueba de cierre")
+                                        progress = RideStatus.COMPLETED
+                                        checkout = null
+                                        android.util.Log.i("MapProbe","mock closed " + id + " with wait and comment")
+                                    },
                                     readHistory = { _, _ ->
                                         val date = java.time.Instant.now().toString()
                                         listOf(
