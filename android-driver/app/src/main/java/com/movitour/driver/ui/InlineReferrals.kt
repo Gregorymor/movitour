@@ -3,6 +3,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.movitour.driver.data.DispatchRideRepository
@@ -27,23 +31,28 @@ fun InlineReferrals(repo:DispatchRideRepository) {
         runCatching { repo.referrals() }.onSuccess { records=it }.onFailure { failed=true }
         links=runCatching { repo.links() }.getOrDefault(emptyList())
     }
-    val navy = androidx.compose.ui.graphics.Color(0xFF112A49)
-    Card(modifier=Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFFF0F5FA))) {
-        Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text("Mis referidos",style=MaterialTheme.typography.titleLarge,color=navy)
-            Text("Gestiona tus invitaciones y comparte tu enlace.",style=MaterialTheme.typography.bodyMedium)
+    val navy = Color(0xFF112A49)
+    val soft = Color(0xFFEAF2FB)
+    val border = BorderStroke(1.dp, Color(0xFFD8E2EE))
+    Card(modifier=Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=navy)) {
+        Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Text("Mis referidos",style=MaterialTheme.typography.titleLarge,color=Color.White,fontWeight=FontWeight.Bold)
+            Text("Gestiona tus invitaciones y comparte tu enlace.",style=MaterialTheme.typography.bodySmall,color=Color(0xFFD7E7FA))
             links.forEach { (code,token) ->
-                Text("Tu código: $code",style=MaterialTheme.typography.labelLarge,color=navy)
-                OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
+                Surface(color=Color(0xFF26496B),shape=MaterialTheme.shapes.small) {
+                    Text("Tu código: $code",Modifier.padding(horizontal=10.dp,vertical=5.dp),
+                        style=MaterialTheme.typography.labelLarge,color=Color.White,fontWeight=FontWeight.SemiBold)
+                }
+                Button(modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=navy),onClick={
                     val url="https://viper.moviturs.com/referidos#ref="+android.net.Uri.encode(token)
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,url),"Compartir enlace"))
                 }) { Text("Compartir enlace") }
             }
         }
     }
-    Card(modifier=Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Nuevo referido",style=MaterialTheme.typography.titleMedium,color=navy)
+    Card(modifier=Modifier.fillMaxWidth(),border=border,colors=CardDefaults.cardColors(containerColor=Color.White)) {
+        Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text("Nuevo referido",style=MaterialTheme.typography.titleMedium,color=navy,fontWeight=FontWeight.Bold)
             Text("Registra solo contactos que te autorizaron. Guardar no envía mensajes.",style=MaterialTheme.typography.bodySmall)
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -61,7 +70,7 @@ fun InlineReferrals(repo:DispatchRideRepository) {
             }
             OutlinedTextField(name,{name=it.take(120)},Modifier.fillMaxWidth(),label={Text("Nombre")},enabled=!busy,singleLine=true)
             OutlinedTextField(contact,{contact=it.trim().take(200)},Modifier.fillMaxWidth(),label={Text("Correo o WhatsApp +593")},enabled=!busy,singleLine=true)
-            Button(modifier=Modifier.fillMaxWidth(), enabled=!busy && name.trim().length>=2 && (android.util.Patterns.EMAIL_ADDRESS.matcher(contact).matches() || contact.matches(Regex("[+]5939[0-9]{8}"))),onClick={
+            Button(modifier=Modifier.fillMaxWidth(), colors=ButtonDefaults.buttonColors(containerColor=navy, contentColor=Color.White), enabled=!busy && name.trim().length>=2 && (android.util.Patterns.EMAIL_ADDRESS.matcher(contact).matches() || contact.matches(Regex("[+]5939[0-9]{8}"))),onClick={
                 busy=true
                 scope.launch {
                     try {
@@ -76,10 +85,15 @@ fun InlineReferrals(repo:DispatchRideRepository) {
             if(message.isNotEmpty()) Text(message)
         }
     }
-    Text("Registros recientes (${records.size})",style=MaterialTheme.typography.titleMedium,color=navy)
-    TextButton(onClick={reload++}) {Text(if(failed) "No se pudo consultar · Reintentar" else "Actualizar registros")}
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text("Registros recientes (${records.size})",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,color=navy,fontWeight=FontWeight.Bold)
+        TextButton(onClick={reload++}) { Text(if(failed) "Reintentar" else "Actualizar") }
+    }
+    if (failed) Text("No se pudieron consultar los registros.",style=MaterialTheme.typography.bodySmall)
     if(records.isEmpty() && !failed) Text("Aún no hay referidos para mostrar.")
     records.forEach {
-        Card(modifier=Modifier.fillMaxWidth()) { Text(it,Modifier.padding(12.dp)) }
+        Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=soft)) {
+            Text(it,Modifier.padding(12.dp),color=navy)
+        }
     }
 }
