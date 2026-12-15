@@ -57,13 +57,16 @@ def test_offer_and_checkout():
  find('Responde en')
  shot('aviso-carrera')
  find('Rechazar',True)
+ find('En espera')
+ find('TEST-001')
+ find('Cerrar',True)
  find('Nueva carrera')
  assert b'TEST-002' in adb('exec-out','cat','/sdcard/ui.xml')
  find('Responde en')
  offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
  minutes={n.get('text'):tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
           for n in offer_screen.iter('node') if re.fullmatch(r'\d+',n.get('text',''))}
- assert set(minutes)=={'5','10','15','20'},minutes
+ assert set(minutes)=={'10','15','20'},minutes
  assert len({(b[1],b[3]) for b in minutes.values()})==1,minutes
  first_countdown=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
  assert 41 <= first_countdown <= 60,first_countdown
@@ -77,8 +80,9 @@ def test_offer_and_checkout():
  shot('aviso-una-fila')
  time.sleep(remaining + 2)
  find('Disponibles',True)
- find('TEST-001')
  find('TEST-002')
+ find('En espera',True)
+ find('TEST-001')
  assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I'), 'Dismissed offers must not write'
  find('Cerrar',True)
  adb('shell','input','keyevent','KEYCODE_HOME')
@@ -87,8 +91,9 @@ def test_offer_and_checkout():
  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'El aviso no debe reaparecer'
  print('OK el rechazo y el vencimiento conservan ambas carreras disponibles',flush=True)
  
- # After either missed offer, accepting from Disponibles calls the service once.
+ # Take the previously released offer from En espera, not an assigned ride.
  find('Disponibles',True)
+ find('En espera',True)
  find('Aceptar carrera',True)
  find('Minutos para llegar al origen')
  find('10',True)
