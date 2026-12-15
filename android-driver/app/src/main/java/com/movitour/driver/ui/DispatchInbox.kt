@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -447,8 +449,8 @@ fun DispatchInbox(
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
         if (fixedGpsPage) {
-            IntegratedDriverGps(vehicles, if (showScheduled || refs) compactMap else mapHeight) { driverOfferFix = it }
-            if (showDispatchGpsSharing) DispatchGpsSharing(repository, driverOfferFix, foreground)
+            if (!refs) IntegratedDriverGps(vehicles, if (showScheduled) compactMap else mapHeight) { driverOfferFix = it }
+            if (showDispatchGpsSharing) DispatchGpsSharing(repository, driverOfferFix, foreground && !refs, showControls = !refs)
         }
         }
         val panelScroll=rememberScrollState()
@@ -566,6 +568,9 @@ fun DispatchInbox(
                             }
                         }
                     }
+                } else {
+                    RideNavButton(if (featuredRide.checkout != null) "✓ En destino" else "✓ A bordo",
+                        Modifier.weight(1f), active = true, enabled = false) {}
                 }
                 val nextLabel = when {
                     boarding -> "A bordo"
@@ -573,7 +578,7 @@ fun DispatchInbox(
                     featuredRide.checkout != null -> "Cerrar carrera"
                     else -> "Terminar carrera"
                 }
-                RideNavButton(nextLabel, Modifier.weight(1f), active = true, enabled = actionEnabled) {
+                RideNavButton(nextLabel, Modifier.weight(1f), enabled = actionEnabled) {
                     if (featuredRide.checkout != null) checkoutRide = featuredRide else progressRide = featuredRide
                 }
             }
@@ -585,11 +590,11 @@ fun DispatchInbox(
         }
         if (fixedGpsPage && !refs && !showScheduled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
-            RideNavButton("Aceptar", Modifier.weight(1f), active = true, enabled = ready) {
+            RideNavButton("Aceptar", Modifier.weight(1f), active = current?.second == true, enabled = ready) {
                 pendingRides.singleOrNull()?.let { choose(it, true) } ?: run { picker = "Aceptar" }
             }
-            RideNavButton("Rechazar", Modifier.weight(1f), enabled = ready) { picker = "Rechazar" }
-            RideNavButton("Disponibles", Modifier.weight(1.15f), enabled = acceptingRideId == null) { picker = "Disponibles" }
+            RideNavButton("Rechazar", Modifier.weight(1f), active = picker == "Rechazar" || current?.second == false, enabled = ready) { picker = "Rechazar" }
+            RideNavButton("Disponibles", Modifier.weight(1.15f), active = picker == "Disponibles", enabled = acceptingRideId == null) { picker = "Disponibles" }
         }
     }
 }
@@ -598,12 +603,14 @@ fun DispatchInbox(
 private fun RideNavButton(label: String, modifier: Modifier = Modifier, active: Boolean = false,
     enabled: Boolean = true, onClick: () -> Unit) {
     val navy = Color(0xFF112A49)
-    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp).semantics { if (active) selected = true },
         enabled = enabled, shape = MaterialTheme.shapes.medium,
         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = if (active) navy else Color.Transparent,
-            contentColor = if (active) Color.White else navy
+            contentColor = if (active) Color.White else navy,
+            disabledContainerColor = if (active) navy else Color.Transparent,
+            disabledContentColor = if (active) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
         )
     ) {
         BoxWithConstraints(contentAlignment = Alignment.Center) {

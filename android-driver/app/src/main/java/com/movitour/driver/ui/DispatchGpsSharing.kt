@@ -18,7 +18,7 @@ internal fun isUsableDispatchFix(fix: Location?, now: Long): Boolean = fix != nu
     now-fix.elapsedRealtimeNanos in 0L..20_000_000_000L
 
 @Composable
-internal fun DispatchGpsSharing(repository: DispatchRideRepository, fix: Location?, foreground: Boolean) {
+internal fun DispatchGpsSharing(repository: DispatchRideRepository, fix: Location?, foreground: Boolean, showControls: Boolean = true) {
     var enabled by remember(repository) { mutableStateOf(false) }
     var ask by remember(repository) { mutableStateOf(false) }
     var status by remember(repository) { mutableStateOf("") }
@@ -52,6 +52,7 @@ internal fun DispatchGpsSharing(repository: DispatchRideRepository, fix: Locatio
             } }
         }
     }
+    if (!showControls) return
     TextButton(onClick={ if(enabled) enabled=false else ask=true }) {
         Text(if(enabled) "Dejar de compartir GPS" else "Compartir GPS con Despacho")
     }

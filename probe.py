@@ -119,6 +119,12 @@ def test_offer_and_checkout():
  time.sleep(2)
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  assert before.encode() not in adb('exec-out','cat','/sdcard/ui.xml'), 'El contador de espera debe avanzar'
+ def check_active_button(label):
+  adb('shell','uiautomator','dump','/sdcard/ui.xml')
+  rt=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+  candidates=[n for n in rt.iter('node') if n.get('selected')=='true']
+  assert any(any(child.get('text')==label for child in n.iter('node')) for n in candidates),label
+ check_active_button('✓ En espera')
  shot('carrera-en-espera')
  find('A bordo',True)
  find('Confirmar abordaje')
@@ -132,6 +138,7 @@ def test_offer_and_checkout():
   adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
  tap_exact('Confirmar')
  find('TEST-001 · A bordo')
+ check_active_button('✓ A bordo')
  shot('carrera-abordado')
  find('Terminar carrera',True)
  find('Confirmar fin de la carrera')
@@ -247,7 +254,10 @@ def test_map_and_navigation():
  find('Cerrar', True)
  find('Referidos', True)
  find('Mis referidos')
- find('Ubicación GPS')
+ find('Nuevo referido')
+ adb('shell','uiautomator','dump','/sdcard/ui.xml')
+ referrals_xml=adb('exec-out','cat','/sdcard/ui.xml').decode()
+ assert 'Ubicación GPS' not in referrals_xml and 'Compartir GPS con Despacho' not in referrals_xml and 'Disponibles' not in referrals_xml
  shot('referidos-inline')
  find('En Línea',True)
  find('Menú',True)

@@ -27,33 +27,59 @@ fun InlineReferrals(repo:DispatchRideRepository) {
         runCatching { repo.referrals() }.onSuccess { records=it }.onFailure { failed=true }
         links=runCatching { repo.links() }.getOrDefault(emptyList())
     }
-    Text("Mis referidos",style=MaterialTheme.typography.titleLarge)
-    links.forEach { (code,token) ->
-        OutlinedButton(onClick={
-            val url="https://viper.moviturs.com/referidos#ref="+android.net.Uri.encode(token)
-            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,url),"Compartir enlace"))
-        }) { Text("Compartir enlace · $code") }
-    }
-    Text("Registra solo contactos que te autorizaron. Guardar no envía mensajes.")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        listOf("Pasajero","Conductor","Empresa").forEach { t ->
-            FilterChip(type==t,{type=t},{Text(t,style=MaterialTheme.typography.labelSmall)},enabled=!busy)
+    val navy = androidx.compose.ui.graphics.Color(0xFF112A49)
+    Card(modifier=Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFFF0F5FA))) {
+        Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text("Mis referidos",style=MaterialTheme.typography.titleLarge,color=navy)
+            Text("Gestiona tus invitaciones y comparte tu enlace.",style=MaterialTheme.typography.bodyMedium)
+            links.forEach { (code,token) ->
+                Text("Tu código: $code",style=MaterialTheme.typography.labelLarge,color=navy)
+                OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={
+                    val url="https://viper.moviturs.com/referidos#ref="+android.net.Uri.encode(token)
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,url),"Compartir enlace"))
+                }) { Text("Compartir enlace") }
+            }
         }
     }
-    OutlinedTextField(name,{name=it.take(120)},Modifier.fillMaxWidth(),label={Text("Nombre")},enabled=!busy,singleLine=true)
-    OutlinedTextField(contact,{contact=it.trim().take(200)},Modifier.fillMaxWidth(),label={Text("Correo o WhatsApp +593")},enabled=!busy,singleLine=true)
-    Button(enabled=!busy && name.trim().length>=2 && (android.util.Patterns.EMAIL_ADDRESS.matcher(contact).matches() || contact.matches(Regex("[+]5939[0-9]{8}"))),onClick={
-        busy=true
-        scope.launch {
-            try {
-                repo.refer(name.trim(),type,contact.lowercase())
-                name="";contact="";message="Guardado · Pendiente de revisión";reload++
-            } catch(e:kotlinx.coroutines.CancellationException){ throw e }
-              catch(_:Exception){message="No se confirmó el registro. Actualiza la lista antes de repetir."}
-            finally {busy=false}
+    Card(modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Nuevo referido",style=MaterialTheme.typography.titleMedium,color=navy)
+            Text("Registra solo contactos que te autorizaron. Guardar no envía mensajes.",style=MaterialTheme.typography.bodySmall)
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    listOf("Pasajero","Conductor").forEach { t ->
+                        FilterChip(type==t,{type=t},{Text(t)},enabled=!busy,modifier=Modifier.weight(1f),
+                            colors=FilterChipDefaults.filterChipColors(selectedContainerColor=navy,selectedLabelColor=androidx.compose.ui.graphics.Color.White))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    listOf("Empresa","Directivo").forEach { t ->
+                        FilterChip(type==t,{type=t},{Text(t)},enabled=!busy,modifier=Modifier.weight(1f),
+                            colors=FilterChipDefaults.filterChipColors(selectedContainerColor=navy,selectedLabelColor=androidx.compose.ui.graphics.Color.White))
+                    }
+                }
+            }
+            OutlinedTextField(name,{name=it.take(120)},Modifier.fillMaxWidth(),label={Text("Nombre")},enabled=!busy,singleLine=true)
+            OutlinedTextField(contact,{contact=it.trim().take(200)},Modifier.fillMaxWidth(),label={Text("Correo o WhatsApp +593")},enabled=!busy,singleLine=true)
+            Button(modifier=Modifier.fillMaxWidth(), enabled=!busy && name.trim().length>=2 && (android.util.Patterns.EMAIL_ADDRESS.matcher(contact).matches() || contact.matches(Regex("[+]5939[0-9]{8}"))),onClick={
+                busy=true
+                scope.launch {
+                    try {
+                        repo.refer(name.trim(),type,contact.lowercase())
+                        name="";contact="";message="Guardado · Pendiente de revisión";reload++
+                    } catch(e:kotlinx.coroutines.CancellationException){ throw e }
+                      catch(_:Exception){message="No se confirmó el registro. Actualiza la lista antes de repetir."}
+                    finally {busy=false}
+                }
+            }) { Text("Guardar referido") }
+        
+            if(message.isNotEmpty()) Text(message)
         }
-    }) { Text("Guardar referido") }
-    if(message.isNotEmpty()) Text(message)
-    TextButton(onClick={reload++}) {Text(if(failed) "No se pudo consultar · Reintentar" else "Actualizar últimos registros")}
-    records.forEach { Text(it);HorizontalDivider() }
+    }
+    Text("Registros recientes (${records.size})",style=MaterialTheme.typography.titleMedium,color=navy)
+    TextButton(onClick={reload++}) {Text(if(failed) "No se pudo consultar · Reintentar" else "Actualizar registros")}
+    if(records.isEmpty() && !failed) Text("Aún no hay referidos para mostrar.")
+    records.forEach {
+        Card(modifier=Modifier.fillMaxWidth()) { Text(it,Modifier.padding(12.dp)) }
+    }
 }
