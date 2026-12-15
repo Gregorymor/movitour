@@ -649,14 +649,12 @@ fun DispatchInbox(
             val boarding = featuredRide.status == RideStatus.ACCEPTED
             val waiting = boarding && featuredRide.waitingForPassenger
             val phase = if (featuredRide.checkout != null) "En destino" else if (waiting) "En espera" else if (boarding) "En camino" else "A bordo"
-            TextButton(onClick={detailsForId=featuredRide.id},modifier=Modifier.fillMaxWidth()) {
-                val start = featuredRide.waitStartedAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
-                    ?: localWaitStarted?.takeIf { it.first == featuredRide.id }?.second
-                val elapsed = if (waiting && start != null) java.time.Duration.between(start, now).seconds.coerceAtLeast(0L) else null
-                val clock = elapsed?.let { String.format(java.util.Locale.ROOT, " · %02d:%02d", it / 60, it % 60) }.orEmpty()
-                Text(featuredRide.number + " · " + phase + clock, color = navy, fontWeight = FontWeight.SemiBold)
-            }
-
+            val start = featuredRide.waitStartedAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+                ?: localWaitStarted?.takeIf { it.first == featuredRide.id }?.second
+            val elapsed = if (waiting && start != null) java.time.Duration.between(start, now).seconds.coerceAtLeast(0L) else null
+            val clock = elapsed?.let { String.format(java.util.Locale.ROOT, " · %02d:%02d", it / 60, it % 60) }.orEmpty()
+            Text(phase + clock, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                textAlign = TextAlign.Center, color = navy, fontWeight = FontWeight.SemiBold)
         }
         if (fixedGpsPage) {
             if (!refs && !showScheduled) {
@@ -778,7 +776,8 @@ fun DispatchInbox(
             val boarding = featuredRide.status == RideStatus.ACCEPTED
             val waiting = boarding && featuredRide.waitingForPassenger
             val actionEnabled = acceptingRideId == null && error == null
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 if (boarding) {
                     RideNavButton(if (waiting) "✓ En espera" else "En espera", Modifier.weight(1f),
                         active = waiting, enabled = actionEnabled && !waiting) {
@@ -813,6 +812,9 @@ fun DispatchInbox(
                 }
                 RideNavButton(nextLabel, Modifier.weight(1f), enabled = actionEnabled) {
                     if (featuredRide.checkout != null) checkoutRide = featuredRide else progressRide = featuredRide
+                }
+                RideNavButton("Detalles de la carrera", Modifier.weight(1.18f), maxLines = 2) {
+                    detailsForId = featuredRide.id
                 }
             }
         }
@@ -867,7 +869,7 @@ private fun DriverBottomAction(label: String, modifier: Modifier, tone: Color,
 
 @Composable
 private fun RideNavButton(label: String, modifier: Modifier = Modifier, active: Boolean = false,
-    enabled: Boolean = true, onClick: () -> Unit) {
+    enabled: Boolean = true, maxLines: Int = 1, onClick: () -> Unit) {
     val navy = Color(0xFF112A49)
     OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp).semantics { if (active) selected = true },
         enabled = enabled, shape = MaterialTheme.shapes.medium,
@@ -881,8 +883,8 @@ private fun RideNavButton(label: String, modifier: Modifier = Modifier, active: 
     ) {
         BoxWithConstraints(contentAlignment = Alignment.Center) {
             val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-            val size = (maxWidth.value / (0.57f * label.length * scale)).coerceIn(10f, 13f)
-            Text(label, fontSize = size.sp, maxLines = 1, textAlign = TextAlign.Center)
+            val size = (maxWidth.value * maxLines / (0.57f * label.length * scale)).coerceIn(10f, 13f)
+            Text(label, fontSize = size.sp, maxLines = maxLines, textAlign = TextAlign.Center)
         }
     }
 }

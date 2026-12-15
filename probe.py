@@ -138,7 +138,7 @@ def test_offer_and_checkout():
  find('GPS Destino')
  shot('ruta-carrera-confirmada')
  find('Continuar carrera',True)
- heading=find('TEST-001 · En camino')
+ heading=find('En camino',exact=True)
  boarding_button=find('A bordo')
  map_lines=[line for line in adb('logcat','-d','-s','MapProbe:I').decode().splitlines() if 'mapBounds ' in line]
  if map_lines:
@@ -146,20 +146,27 @@ def test_offer_and_checkout():
   assert heading[1] < map_top < map_bottom <= boarding_button[1], (heading,map_top,map_bottom,boarding_button)
  assert find('En Línea')[3] <= heading[1] < boarding_button[1]
  assert abs(find('En espera')[1]-boarding_button[1]) < 10
+ details=find('Detalles de la carrera',exact=True)
+ assert details[0]>boarding_button[0] and abs((details[1]+details[3])-(boarding_button[1]+boarding_button[3]))<35, (details,boarding_button)
+ find('Detalles de la carrera',True,exact=True)
+ find('Carrera confirmada')
+ find('TEST-001',exact=True)
+ find('Continuar carrera',True,exact=True)
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  active_xml=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
  active_labels={n.get('text') for n in active_xml.iter('node')}
  assert not {'Aceptar','Rechazar','Disponibles'} & active_labels, active_labels
+ assert not any((label or '').startswith('TEST-001') for label in active_labels)
  shot('carrera-activa-controles-abajo')
  # The mock confirms ETA is exactly 10; the transient success caption can be missed.
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
  assert_no_driver_crash()
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
  find('En espera',True)
- find('TEST-001 · En espera · 00:')
+ find('En espera · 00:')
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
- before=next(n.get('text') for n in tree.iter('node') if 'TEST-001 · En espera ·' in n.get('text',''))
+ before=next(n.get('text') for n in tree.iter('node') if 'En espera ·' in n.get('text',''))
  time.sleep(2)
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  assert before.encode() not in adb('exec-out','cat','/sdcard/ui.xml'), 'El contador de espera debe avanzar'
@@ -189,7 +196,7 @@ def test_offer_and_checkout():
   a,b,c,d=map(int,re.findall(r'\d+',match.get('bounds')))
   adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
  tap_exact('Confirmar')
- find('TEST-001 · A bordo')
+ find('A bordo',exact=True)
  check_active_button('✓ A bordo')
  shot('carrera-abordado')
  find('Terminar carrera',True)
@@ -226,7 +233,7 @@ def test_offer_and_checkout():
   time.sleep(.3)
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock closed TEST-001 with wait and comment')==1
  find('Disponibles')
- assert not any('TEST-001 · En destino' in (n.get('text') or '') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node'))
+ assert not any('En destino' == (n.get('text') or '') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node'))
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
  print('OK progreso del conductor y pantalla En Línea sin registros anteriores',flush=True)
  find('Disponibles',True)
