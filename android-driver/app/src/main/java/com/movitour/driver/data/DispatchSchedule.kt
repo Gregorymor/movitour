@@ -16,7 +16,7 @@ internal object DispatchSchedule {
         val local = scheduled.atZone(zone)
         val anotherDay = local.toLocalDate().isAfter(registered.atZone(zone).toLocalDate())
         val hasHour = local.toLocalTime() != omittedTime
-        if (!anotherDay && (!hasHour || scheduled.isBefore(registered.plusSeconds(3600)))) return null
+        if (!anotherDay && (!hasHour || scheduled.isBefore(registered.plusSeconds(3000)))) return null
         // A date without an hour must not use the database's display placeholder as a pickup time.
         if (!hasHour) return local.toLocalDate().atStartOfDay(zone).toInstant()
         maxOf(registered, scheduled.minusSeconds(1200))
