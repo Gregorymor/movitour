@@ -139,6 +139,22 @@ def test_offer_and_checkout():
  shot('ruta-carrera-confirmada')
  find('Continuar carrera',True)
  heading=find('En camino',exact=True)
+ # Temporarily shorten the idle timeout on the emulator, never on user devices.
+ old_timeout=adb('shell','settings','get','system','screen_off_timeout').decode().strip()
+ old_stay=adb('shell','settings','get','global','stay_on_while_plugged_in').decode().strip()
+ try:
+  adb('shell','settings','put','global','stay_on_while_plugged_in','0')
+  adb('shell','settings','put','system','screen_off_timeout','5000')
+  time.sleep(8)
+  power=adb('shell','dumpsys','power').decode()
+  assert 'mWakefulness=Awake' in power, 'An accepted trip must prevent automatic screen sleep'
+  find('En camino',exact=True)
+ finally:
+  if old_timeout.isdigit(): adb('shell','settings','put','system','screen_off_timeout',old_timeout)
+  else: adb('shell','settings','delete','system','screen_off_timeout')
+  if old_stay.isdigit(): adb('shell','settings','put','global','stay_on_while_plugged_in',old_stay)
+  else: adb('shell','settings','delete','global','stay_on_while_plugged_in')
+ print('OK pantalla despierta durante carrera aceptada',flush=True)
  boarding_button=find('A bordo')
  map_lines=[line for line in adb('logcat','-d','-s','MapProbe:I').decode().splitlines() if 'mapBounds ' in line]
  if map_lines:

@@ -28,6 +28,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import android.os.SystemClock
+import android.app.Activity
+import android.content.ContextWrapper
+import android.view.WindowManager
 
 private const val OFFER_WINDOW_SECONDS = 60
 
@@ -184,6 +187,19 @@ fun DispatchInbox(
         ?: started.filter { rideLocalDay(it.requestedTime) == today ||
             com.movitour.driver.data.DispatchSchedule.reminderDue(it.scheduledRelease, it.requestedTime, now) }
             .maxWithOrNull(compareBy<AssignedRide> { it.status == RideStatus.BOARDED }.thenBy { it.requestedTime })
+    // Keep Android's normal lock behavior for offers, reservations and completed rides.
+    // No background wake lock, and a manual lock still works.
+    val keepTripScreenOn = featuredRide != null
+    val tripWindow = remember(context) {
+        generateSequence(context) { ctx -> (ctx as? ContextWrapper)?.baseContext?.takeUnless { it === ctx } }
+            .filterIsInstance<Activity>().firstOrNull()?.window
+    }
+    DisposableEffect(tripWindow, keepTripScreenOn) {
+        if (keepTripScreenOn) tripWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            if (keepTripScreenOn) tripWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
     val visibleRides = when {
         page == DriverDestination.Alerts -> activeRides.filter { it.status == RideStatus.PENDING }
         showScheduled -> scheduledRides
