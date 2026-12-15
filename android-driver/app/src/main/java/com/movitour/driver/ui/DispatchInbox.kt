@@ -193,6 +193,7 @@ fun DispatchInbox(
     var picker by remember { mutableStateOf<String?>(null) }
     var decision by remember { mutableStateOf<Pair<AssignedRide,Boolean>?>(null) }
     var eta by remember { mutableStateOf<Int?>(null) }
+    var inlineEta by remember(picker, offersTab) { mutableStateOf<Pair<String, Int>?>(null) }
     var confirmedEta by remember { mutableStateOf(mapOf<String, Int>()) }
     LaunchedEffect(driverPaused) {
         if (driverPaused) {
@@ -254,13 +255,42 @@ fun DispatchInbox(
               } finally { acceptingRideId = null; refresh++ }
         }
     }
-    fun choose(ride: AssignedRide, accept: Boolean) {
-        if (accept && occupied) return
+    fun chooseReject(ride: AssignedRide) {
         eta = null
         picker = null
         offeredIds.add(ride.id)
         context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
-        decision = ride to accept
+        decision = ride to false
+    }
+    fun commitAccept(ride: AssignedRide, minutes: Int) {
+        if (minutes !in listOf(10, 15, 20) || acceptingRideId != null || occupied ||
+            loading || error != null || pendingRides.none { it.id == ride.id }) return
+        picker = null
+        decision = null
+        offer = null
+        offeredIds.add(ride.id)
+        context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
+       acceptingRideId = ride.id
+       acceptanceError = null
+       acceptanceMessage = null
+       scope.launch {
+           try {
+               if (ride.broadcast) confirmBroadcast(ride.id, minutes) else confirmAssignment(ride.id, minutes)
+               refs = false
+               showScheduled = false
+               focusedRideId = ride.id
+               confirmedEta = confirmedEta + (ride.id to minutes)
+               rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED, broadcast = false) else it }
+               detailsForId = ride.id
+               acceptanceMessage = if (isScheduledRide(ride, java.time.Instant.now()))
+                   "Carrera reservada. Estará disponible para iniciar a la hora programada."
+               else "Carrera aceptada · ${minutes} min para llegar al origen."
+               onAcceptedFromAnotherScreen?.invoke(ride.id)
+           } catch (e: CancellationException) { throw e }
+             catch (e: RideNoLongerAvailable) { rides = rides.filterNot { it.id == ride.id }; acceptanceError = e.message }
+             catch (_: Exception) { acceptanceError = "No se pudo confirmar la aceptación. Revisa el estado antes de repetir." }
+           finally { acceptingRideId = null; refresh++ }
+       }
     }
     picker?.let { action ->
         AlertDialog(onDismissRequest = { picker = null }, containerColor = Color.White, titleContentColor = navy, textContentColor = navy,
@@ -296,9 +326,14 @@ fun DispatchInbox(
                 else list.forEach { ride ->
                     if (occupied && !ride.broadcast) Text("En cola", fontWeight = FontWeight.Bold)
                     RideOfferDetails(ride, navy, driverOfferFix)
-                    Row {
-                        if (action != "Rechazar") Button(enabled = !occupied, onClick = { choose(ride, true) }, colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text("Aceptar carrera") }
-                        if (action != "Aceptar") TextButton(onClick = { choose(ride, false) }) { Text("Rechazar") }
+                    val choice = inlineEta?.takeIf { it.first == ride.id }?.second
+                    val available = !occupied && !loading && acceptingRideId == null
+                    if (action != "Rechazar" && !occupied) ArrivalTimeChoices(choice, available) { inlineEta = ride.id to it }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (action != "Rechazar") Button(enabled = available && choice != null,
+                            onClick = { choice?.let { commitAccept(ride, it) } },
+                            colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text("Aceptar carrera") }
+                        if (action != "Aceptar") TextButton(onClick = { chooseReject(ride) }) { Text("Rechazar") }
                     }
                     HorizontalDivider()
                 }
@@ -324,7 +359,7 @@ fun DispatchInbox(
             containerColor = Color.White,
             titleContentColor = navy,
             textContentColor = navy,
-            title = { Text(if (active != null) "Nueva carrera" else if (accept) "Confirmar carrera" else "Rechazar carrera", fontWeight = FontWeight.Bold) },
+            title = { Text(if (active != null) "Nueva carrera" else "Rechazar carrera", fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (active != null) {
@@ -334,18 +369,8 @@ fun DispatchInbox(
                         }
                     }
                     RideOfferDetails(ride, navy, driverOfferFix)
-                    if (accept) {
-                        Text("Minutos para llegar al origen", fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(10, 15, 20).forEach { minutes ->
-                                FilterChip(selected = eta == minutes, onClick = { eta = minutes },
-                                    modifier = Modifier.weight(1f),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        labelColor = navy, selectedContainerColor = navy, selectedLabelColor = Color.White),
-                                    label = { Text("$minutes", fontWeight = FontWeight.Bold, maxLines = 1) })
-                            }
-                        }
-                    } else Text("La carrera quedará disponible en En espera si se confirma el rechazo.")
+                    if (accept) ArrivalTimeChoices(eta, valid) { eta = it }
+                    else Text("La carrera quedará disponible en En espera si se confirma el rechazo.")
                     if (!valid) Text("Verifica la disponibilidad de la carrera.", color = Color(0xFF9C2525))
                 }
             },
@@ -362,28 +387,7 @@ fun DispatchInbox(
                         rejectRide(ride)
                         return@Button
                     }
-                    if (minutes == null || acceptingRideId != null) return@Button
-                    acceptingRideId = ride.id
-                    acceptanceError = null
-                    acceptanceMessage = null
-                    scope.launch {
-                        try {
-                            if (ride.broadcast) confirmBroadcast(ride.id, minutes) else confirmAssignment(ride.id, minutes)
-                            refs = false
-                            showScheduled = false
-                            focusedRideId = ride.id
-                            confirmedEta = confirmedEta + (ride.id to minutes)
-                            rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED, broadcast = false) else it }
-                            detailsForId = ride.id
-                            acceptanceMessage = if (isScheduledRide(ride, java.time.Instant.now()))
-                                "Carrera reservada. Estará disponible para iniciar a la hora programada."
-                            else "Carrera aceptada · ${minutes} min para llegar al origen."
-                            onAcceptedFromAnotherScreen?.invoke(ride.id)
-                        } catch (e: CancellationException) { throw e }
-                          catch (e: RideNoLongerAvailable) { rides = rides.filterNot { it.id == ride.id }; acceptanceError = e.message }
-                          catch (_: Exception) { acceptanceError = "No se pudo confirmar la aceptación. Revisa el estado antes de repetir." }
-                        finally { acceptingRideId = null; refresh++ }
-                    }
+                    if (minutes != null) commitAccept(ride, minutes)
                 }) { Text(if (accept) "Aceptar carrera" else "Confirmar rechazo") }
             }
         )
@@ -666,9 +670,13 @@ fun DispatchInbox(
                     }
                     if (ride.status == RideStatus.ACCEPTED) confirmedEta[ride.id]?.let { Text("Llegada al origen: $it min") }
                     if (!showScheduled && ride.status == RideStatus.PENDING && !fixedGpsPage) {
+                        val choice = inlineEta?.takeIf { it.first == ride.id }?.second
+                        val available = !occupied && !loading && acceptingRideId == null && error == null
+                        if (!occupied) ArrivalTimeChoices(choice, available) { inlineEta = ride.id to it }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RideNavButton("Aceptar", Modifier.weight(1f), active = !occupied, enabled = !occupied) { choose(ride, true) }
-                            RideNavButton("Rechazar", Modifier.weight(1f)) { choose(ride, false) }
+                            RideNavButton("Aceptar carrera", Modifier.weight(1f), active = available && choice != null,
+                                enabled = available && choice != null) { choice?.let { commitAccept(ride, it) } }
+                            RideNavButton("Rechazar", Modifier.weight(1f)) { chooseReject(ride) }
                         }
                     }
                 }
@@ -718,11 +726,26 @@ fun DispatchInbox(
         if (fixedGpsPage && !refs && !showScheduled && featuredRide == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
             DriverBottomAction("Aceptar", Modifier.weight(1f), tone = Color(0xFF166546), active = picker == "Aceptar" || decision?.second == true, enabled = ready && !occupied) {
-                if (queuedAssignments.size == 1 && freeOffers.isEmpty()) choose(queuedAssignments.single(), true)
-                else { offersTab = queuedAssignments.isEmpty(); picker = "Aceptar" }
+                offersTab = queuedAssignments.isEmpty()
+                picker = "Aceptar"
             }
             DriverBottomAction("Rechazar", Modifier.weight(1f), tone = Color(0xFF912C39), active = picker == "Rechazar" || decision?.second == false, enabled = ready) { offersTab = queuedAssignments.isEmpty(); picker = "Rechazar" }
             DriverBottomAction("Disponibles", Modifier.weight(1.15f), tone = navy, active = picker == "Disponibles" || (picker == null && decision == null), enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
+        }
+    }
+}
+
+@Composable
+private fun ArrivalTimeChoices(selected: Int?, enabled: Boolean, onChoose: (Int) -> Unit) {
+    val navy = Color(0xFF112A49)
+    Text("Minutos para llegar al origen", fontWeight = FontWeight.SemiBold)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(10, 15, 20).forEach { minutes ->
+            FilterChip(selected = selected == minutes, onClick = { onChoose(minutes) }, enabled = enabled,
+                modifier = Modifier.weight(1f),
+                colors = FilterChipDefaults.filterChipColors(
+                    labelColor = navy, selectedContainerColor = navy, selectedLabelColor = Color.White),
+                label = { Text("$minutes", fontWeight = FontWeight.Bold, maxLines = 1) })
         }
     }
 }
