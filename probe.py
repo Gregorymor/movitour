@@ -19,7 +19,7 @@ def find(label,tap=False):
    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
    continue
   for n in tree.iter('node'):
-   if n.get('text','').startswith(label):
+   if n.get('text','').startswith(label) or n.get('content-desc','')==label:
     if tap:
      a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
      adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
@@ -320,10 +320,10 @@ def test_map_and_navigation():
  find('← Volver al modo conductor',True)
  find('Menú',True)
  find('Chat',True)
- find('Elige una conversación')
+ find('Tus conversaciones por carrera')
  find('Sin conversaciones disponibles')
  shot('chat-solo-conversaciones')
- find('← Volver',True)
+ find('Volver',True)
  find('Menú',True)
  find('Cartera')
  find('Notificaciones')
@@ -417,3 +417,10 @@ for name,test in [("Aviso, aceptación y cierre",test_offer_and_checkout),("Cont
   adb('shell','am','force-stop',app)
 if errors:
  raise SystemExit("Pruebas pendientes: "+", ".join(errors))
+# Separate synthetic conversation to verify header and composer while the IME is open.
+adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
+try:
+ sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
+finally:
+ adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
+ adb('shell','am','force-stop',app)
