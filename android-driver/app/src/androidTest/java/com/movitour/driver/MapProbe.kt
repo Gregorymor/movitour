@@ -122,7 +122,7 @@ class MapProbe : Instrumentation() {
                                         packet = packet.copy(files = packet.files + slot.key)
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
-                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),showDispatchGpsSharing=true,driverPaused=paused,
+                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo",JsonPrimitive("105"))),showDispatchGpsSharing=true,driverPaused=paused,
                                     timedPauseUntil=pausedUntil, onTimedPause={ minutes ->
                                         paused=minutes>0
                                         pausedUntil=if(paused) java.time.Instant.now().plusSeconds(minutes*60L) else null
