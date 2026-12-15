@@ -217,6 +217,11 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         }).decodeAs<String>()
     }
 
+    suspend fun releaseAssignmentAsOffer(rideId: String): Boolean =
+        client.postgrest.rpc("viper_rechazar_asignacion_a_oferta", buildJsonObject {
+            put("p_operacion", rideId)
+        }).decodeAs<Boolean>()
+
     suspend fun acceptRide(rideId: String, minutes:Int, broadcast: Boolean = false) {
         if (broadcast) {
             if (!client.postgrest.rpc("viper_tomar_oferta", buildJsonObject { put("p_operacion",rideId); put("p_minutos",minutes) }).decodeAs<Boolean>())
