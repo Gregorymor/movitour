@@ -133,7 +133,7 @@ private fun DriverApp() {
                     OutlinedButton(onClick = {
                         val previous = accountClient
                         previous?.auth?.stopAutoRefreshForCurrentSession()
-                        session?.first?.let { DispatchLocationService.stop(availabilityContext,it) }
+                        val previousRepository = session?.first
                         session = null
                         accountClient = null
                         logoutAction = null
@@ -143,7 +143,10 @@ private fun DriverApp() {
                         reconnecting = false
                         error = "Ingresa tu contraseña para iniciar una nueva sesión."
                         goOnline()
-                        scope.launch { previous?.close() }
+                        scope.launch {
+                            previousRepository?.let { DispatchLocationService.stop(availabilityContext,it) }
+                            previous?.close()
+                        }
                     }) { Text("Volver a iniciar sesión") }
                 }
                 if (destination == DriverDestination.Home) {
