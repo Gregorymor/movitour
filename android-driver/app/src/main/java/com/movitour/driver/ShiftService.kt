@@ -40,7 +40,7 @@ fun notifyRide(ctx: Context, id: Int, seconds: Int) {
 
 @Composable
 fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>, deadlines: MutableMap<String,Long>,
-                paused: Boolean = false, sessionReady: Boolean = true,
+                paused: Boolean = false, sessionReady: Boolean = true, showPrompt: Boolean = true,
                 onAvailabilityError: (String?) -> Unit = {}) {
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -48,8 +48,8 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>
     var enabled by remember(repo) { mutableStateOf(false) }
     var prompt by remember(repo) { mutableStateOf(true) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { enabled = it }
-    if (prompt) AlertDialog(onDismissRequest={prompt=false}, title={ Text("Avisos de carreras") },
-        text={Text("¿Recibir avisos con sonido al minimizar Movitour? Mantén tu sesión abierta. El turno termina al salir de la cuenta o cerrar la app. No se consulta el GPS en segundo plano.")},
+    if (prompt && showPrompt) AlertDialog(onDismissRequest={prompt=false}, title={ Text("Avisos de carreras") },
+        text={Text("¿Recibir avisos con sonido al minimizar Movitour? Mantén tu sesión abierta. El turno termina al salir de la cuenta o cerrar la app. Este permiso es solo para avisos y no activa el GPS.")},
         confirmButton={Button(onClick={
             prompt=false
             if(Build.VERSION.SDK_INT>=33 && !nm.areNotificationsEnabled()) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
