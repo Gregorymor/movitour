@@ -129,6 +129,7 @@ fun DispatchInbox(
     var now by remember { mutableStateOf(java.time.Instant.now()) }
     LaunchedEffect(Unit) { while (true) { now = java.time.Instant.now(); kotlinx.coroutines.delay(1000) } }
     var refs by remember { mutableStateOf(false) }
+    var localWaitStarted by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, java.time.Instant>?>(null) }
     var detailsForId by remember(repository, authenticatedDriverId) { mutableStateOf<String?>(null) }
     var showScheduled by remember { mutableStateOf(false) }
     val returnToRides: () -> Unit = {
@@ -536,7 +537,11 @@ fun DispatchInbox(
             val actionEnabled = acceptingRideId == null && error == null
             val phase = if (featuredRide.checkout != null) "En destino" else if (waiting) "En espera" else if (boarding) "En camino" else "A bordo"
             TextButton(onClick={detailsForId=featuredRide.id},modifier=Modifier.fillMaxWidth()) {
-                Text(featuredRide.number + " · " + phase, color = navy, fontWeight = FontWeight.SemiBold)
+                val start = featuredRide.waitStartedAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+                    ?: localWaitStarted?.takeIf { it.first == featuredRide.id }?.second
+                val elapsed = if (waiting && start != null) java.time.Duration.between(start, now).seconds.coerceAtLeast(0L) else null
+                val clock = elapsed?.let { String.format(java.util.Locale.ROOT, " · %02d:%02d", it / 60, it % 60) }.orEmpty()
+                Text(featuredRide.number + " · " + phase + clock, color = navy, fontWeight = FontWeight.SemiBold)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (boarding) {
@@ -548,7 +553,10 @@ fun DispatchInbox(
                             acceptanceError = null
                             scope.launch {
                                 try {
-                                    if (waitAssignment(id)) rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
+                                    if (waitAssignment(id)) {
+                                        localWaitStarted = id to java.time.Instant.now()
+                                        rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
+                                    }
                                     else acceptanceError = "Central no confirmó el estado En espera."
                                 } catch (e: CancellationException) { throw e }
                                   catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
