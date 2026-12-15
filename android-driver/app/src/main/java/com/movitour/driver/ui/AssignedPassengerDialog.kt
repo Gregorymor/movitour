@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,12 +40,24 @@ internal fun AssignedPassengerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Carrera confirmada", fontWeight = FontWeight.Bold) },
+        containerColor = Color.White,
+        titleContentColor = Color(0xFF112A49),
+        textContentColor = Color(0xFF112A49),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Carrera confirmada", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                ride?.let {
+                    Surface(color = Color(0xFFE1F3EA), shape = MaterialTheme.shapes.small) {
+                        Text(it.number, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF125D3B), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ride?.let { current ->
-                    Text(current.number, style = MaterialTheme.typography.labelLarge)
                     val info = passenger
+                    PassengerDetailBlock(Color(0xFFF2F5FA)) {
                     if (loading) Text("Cargando datos del pasajero…")
                     else if (info == null) {
                         Text("No se pudieron cargar los datos de contacto. Puedes reintentar o consultar a Despacho.")
@@ -58,10 +71,8 @@ internal fun AssignedPassengerDialog(
                             OutlinedButton(onClick = { launch(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null), "No se pudo abrir el marcador.") }) { Text("Llamar al pasajero") }
                         }
                     }
+                    }
                     val origin = info?.origen?.takeIf { it.isNotBlank() } ?: current.origin
-                    Text("Dirección de recogida", fontWeight = FontWeight.Bold)
-                    Text(origin)
-                    info?.referencia?.takeIf { it.isNotBlank() }?.let { Text("Referencia: $it") }
                     val gps = info?.gps?.takeIf { it.isNotBlank() } ?: current.originGps
                     val coordinates = pickupCoordinates(gps)
                     val savedMap = gps?.trim()?.let(Uri::parse)?.takeIf {
@@ -72,10 +83,15 @@ internal fun AssignedPassengerDialog(
                         else savedMap ?: origin.takeIf { it.isNotBlank() }?.let {
                             Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode("$it, Ecuador"))
                         }
+                    PassengerDetailBlock(Color(0xFFEAF3FC)) {
+                    Text("Dirección de recogida", fontWeight = FontWeight.Bold)
+                    Text(origin)
+                    info?.referencia?.takeIf { it.isNotBlank() }?.let { Text("Referencia: $it") }
                     if (map != null) OutlinedButton(onClick = { launch(Intent.ACTION_VIEW, map, "No se pudo abrir el mapa.") }) {
                         Text(if (savedMap != null || coordinates != null) "Ver ubicación" else "Buscar dirección en mapa")
                     }
-                    if (current.destination.isNotBlank()) {
+                    }
+                    if (current.destination.isNotBlank()) PassengerDetailBlock(Color(0xFFEAF6EF)) {
                         Text("Destino", fontWeight = FontWeight.Bold)
                         Text(current.destination)
                         OutlinedButton(onClick = {
@@ -96,6 +112,14 @@ internal fun AssignedPassengerDialog(
                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Continuar carrera") } }
+        confirmButton = { Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF112A49), contentColor = Color.White)) { Text("Continuar carrera") } }
     )
+}
+
+@Composable
+private fun PassengerDetailBlock(color: Color, content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = color, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp), content = content)
+    }
 }

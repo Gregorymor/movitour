@@ -437,7 +437,6 @@ fun DispatchInbox(
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
-        val compactMap = if(maxHeight == Dp.Infinity) 144.dp else minOf(144.dp,maxHeight*0.21f)
         val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
             minOf(524.dp, maxHeight*0.80f, (maxHeight - (if(showDispatchGpsSharing) 142.dp else 94.dp)).coerceAtLeast(56.dp))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
@@ -483,8 +482,8 @@ fun DispatchInbox(
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
         if (fixedGpsPage) {
-            if (!refs) IntegratedDriverGps(vehicles, if (showScheduled) compactMap else mapHeight) { driverOfferFix = it }
-            if (showDispatchGpsSharing) DispatchGpsSharing(repository, driverOfferFix, foreground && !refs, showControls = !refs)
+            if (!refs && !showScheduled) IntegratedDriverGps(vehicles, mapHeight) { driverOfferFix = it }
+            if (showDispatchGpsSharing) DispatchGpsSharing(repository, driverOfferFix, foreground && !refs, showControls = !refs && !showScheduled)
         }
         }
         val panelScroll=rememberScrollState()
@@ -500,7 +499,7 @@ fun DispatchInbox(
             Text(error!!, color = MaterialTheme.colorScheme.error)
             OutlinedButton(onClick = { refresh++ }) { Text("Reintentar consulta") }
         }
-        acceptanceMessage?.let { Text(it) }
+        if (!showScheduled) acceptanceMessage?.let { Text(it) }
         acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (!fixedGpsPage || showScheduled) visibleRides.forEach { ride ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(ride.number))) {

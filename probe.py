@@ -361,7 +361,9 @@ def test_map_and_navigation():
  print('OK logo oficial centrado en encabezado',flush=True)
  find('En Línea')
  find('Programadas',True)
- find('Ubicación GPS')
+ find('Sin carreras programadas')
+ scheduled_xml=adb('exec-out','cat','/sdcard/ui.xml').decode()
+ assert 'Ubicación GPS' not in scheduled_xml and 'Compartir GPS con Despacho' not in scheduled_xml
  tabs=[find(x) for x in ['En Línea','Programadas','Referidos']]
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12
  shot('programadas-inline')
