@@ -216,14 +216,14 @@ def test_offer_and_checkout():
  adb('shell','cmd','statusbar','collapse')
 
 def test_compact_controls():
- # Exercise the production GPS sharing widget on a short phone viewport.
+ # Exercise the production map controls on a short phone viewport.
  adb('shell','am','force-stop',app)
  adb('shell','wm','size','720x1280')
  adb('shell','wm','density','320')
  adb('shell','settings','put','system','font_scale','1.20')
  try:
   adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
-  find('Compartir GPS con Despacho')
+  find('Ubicación GPS')
   for label in ['Aceptar','Rechazar','Disponibles']:
    bounds=find(label)
    assert bounds[1]<bounds[3] and bounds[3]<=1280,(label,bounds)
