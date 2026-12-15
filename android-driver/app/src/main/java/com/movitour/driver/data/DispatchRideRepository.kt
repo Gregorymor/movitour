@@ -101,6 +101,13 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             put("p_lat", lat); put("p_lng", lng); put("p_precision", precisionMeters); put("p_en_pausa", paused)
         }).decodeAs<Boolean>()
 
+    suspend fun timedPause(minutes: Int?): java.time.Instant? {
+        val result = client.postgrest.rpc("viper_pausa_conductor", buildJsonObject {
+            if (minutes == null) put("p_minutos", JsonNull) else put("p_minutos", minutes)
+        }).decodeAs<String?>()
+        return result?.let { java.time.OffsetDateTime.parse(it.replace(' ', 'T').replace(Regex("([+-]\\d{2})$"), "$1:00")).toInstant() }
+    }
+
     suspend fun clearDispatchGps(): Boolean =
         client.postgrest.rpc("viper_dejar_gps_unidad").decodeAs<Boolean>()
 
