@@ -14,6 +14,9 @@ import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
+internal fun chatConversationTitle(value: String?) =
+    value.orEmpty().substringBefore(" · Llegada en ").ifBlank { "Chat" }
+
 @Composable
 internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> Unit) {
     var room by remember { mutableStateOf<JsonObject?>(null) }
@@ -23,6 +26,16 @@ internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> U
     var text by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val window = remember(context) {
+        generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext?.takeUnless { base -> base === it } }
+            .filterIsInstance<android.app.Activity>().firstOrNull()?.window
+    }
+    DisposableEffect(window) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) window?.setHideOverlayWindows(true)
+        onDispose {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) window?.setHideOverlayWindows(false)
+        }
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val key = room?.label("sala")
     val scope = rememberCoroutineScope()
@@ -56,7 +69,7 @@ internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> U
     }
     Column(Modifier.fillMaxSize().imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { back() }, enabled = !sending) { Text(if (key == null) "← Volver" else "← Conversaciones") }
-        Text(room?.label("titulo") ?: "Chat", style = MaterialTheme.typography.headlineSmall)
+        Text(chatConversationTitle(room?.label("titulo")), style = MaterialTheme.typography.headlineSmall)
         Text(if (key == null) "Elige una conversación" else if (key.startsWith("d:")) "Solo conductor y Despacho" else "Visible para cliente, conductor asignado y Despacho", style = MaterialTheme.typography.bodySmall)
         if (error) TextButton(onClick = { retry++ }) { Text("No se pudo actualizar · Reintentar") }
         if (rows.isEmpty() && !error) Text(if (key == null) "Sin conversaciones disponibles" else "Todavía no hay mensajes")
@@ -64,7 +77,7 @@ internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> U
             items(rows) { row ->
                 if (key == null) {
                     OutlinedButton(onClick = { room = row; rows = emptyList() }, modifier = Modifier.fillMaxWidth()) {
-                        Text(row.label("titulo").orEmpty() + (row.label("pendientes")?.takeUnless { it=="0" }?.let { " · $it sin leer" } ?: ""))
+                        Text(chatConversationTitle(row.label("titulo")) + (row.label("pendientes")?.toIntOrNull()?.takeIf { it > 0 }?.let { " · $it sin leer" } ?: ""))
                     }
                 } else {
                     val mine = row.label("propio") == "true"

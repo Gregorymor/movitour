@@ -43,6 +43,10 @@ class MapProbe : Instrumentation() {
         check(!isUsableDispatchFix(android.location.Location(south).apply { accuracy=100f },6_000_000_000L))
         android.util.Log.i("MapProbe","dispatch GPS checks passed: recent, stale, low accuracy")
 
+        check(com.movitour.driver.ui.chatConversationTitle("Carrera TEST-001 · Llegada en 10 min desde 08:30") == "Carrera TEST-001")
+        check(com.movitour.driver.ui.chatConversationTitle("Despacho") == "Despacho")
+        if (android.os.Build.VERSION.SDK_INT >= 31) check(targetContext.packageManager.checkPermission(
+            android.Manifest.permission.HIDE_OVERLAY_WINDOWS, targetContext.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val client = createSupabaseClient("https://example.invalid","test") {
@@ -95,6 +99,8 @@ class MapProbe : Instrumentation() {
                             Column(pageModifier.padding(10.dp)) {
                                 if (page == DriverDestination.Referrals) {
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("Volver de referidos") }
+                                } else if (page == DriverDestination.Chat) {
+                                    TripChat(null,false) { page = DriverDestination.Online }
                                 } else if (page == DriverDestination.History) {
                                     for (number in listOf("TRI-001-2026","VEN-002-2026")) {
                                         val sample = AssignedRide("test", "Parque Centenario", "Malecón 2000", "", "8.00", RideStatus.ACCEPTED, number)
