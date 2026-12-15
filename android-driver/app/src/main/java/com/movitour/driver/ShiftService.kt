@@ -29,13 +29,35 @@ class ShiftService : Service() {
     }
 }
 
-fun notifyRide(ctx: Context, id: Int, seconds: Int, scheduled: Boolean = false) {
+internal const val OPEN_RIDE_ALERT = "com.movitour.driver.OPEN_RIDE_ALERT"
+internal data class RideAlertTarget(val id: String, val scheduled: Boolean, val expiresAt: Long) {
+    companion object {
+        fun from(intent: Intent?): RideAlertTarget? {
+            if (intent?.action != OPEN_RIDE_ALERT) return null
+            val id = intent.getStringExtra("rideId")?.takeIf { it.matches(Regex("[A-Za-z0-9-]{1,64}")) } ?: return null
+            val expires = intent.getLongExtra("expiry", 0)
+            if (expires - SystemClock.elapsedRealtime() !in 1L..60_000L) return null
+            return RideAlertTarget(id, intent.getBooleanExtra("scheduled", false), expires)
+        }
+    }
+}
+
+fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = false) {
+    val openOffer = PendingIntent.getActivity(ctx, id.hashCode(),
+        Intent(ctx, MainActivity::class.java).setAction(OPEN_RIDE_ALERT)
+            .setData(android.net.Uri.Builder().scheme("viper-driver").authority("alert").appendPath(id).build())
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra("rideId", id).putExtra("scheduled", scheduled)
+            .putExtra("expiry", SystemClock.elapsedRealtime() + seconds * 1000L),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
     val nm = ctx.getSystemService(NotificationManager::class.java)
     rideAlertChannel(ctx, nm)
-    nm.notify(id, Notification.Builder(ctx,RIDE_ALERT_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+    nm.notify(id.hashCode(), Notification.Builder(ctx,RIDE_ALERT_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(if (scheduled) "Tu carrera programada está próxima" else "Nueva carrera de Movitour")
         .setContentText(if (scheduled) "Toca para abrir la carrera ya asignada a tu unidad" else "Toca para responder o consultar Disponibles")
-        .setTimeoutAfter(seconds*1000L).setContentIntent(ctx.openApp()).setAutoCancel(true).setOnlyAlertOnce(true)
+        .setTimeoutAfter(seconds*1000L).setContentIntent(openOffer).setAutoCancel(true).setOnlyAlertOnce(true)
+        .addAction(Notification.Action.Builder(null, if (scheduled) "Ver carrera" else "Ver oferta", openOffer).build())
         .setVisibility(Notification.VISIBILITY_PRIVATE).build())
 }
 
@@ -46,8 +68,8 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(NotificationManager::class.java)
     val intent = remember(ctx) { Intent(ctx,ShiftService::class.java) }
-    var enabled by remember(repo) { mutableStateOf(false) }
-    var prompt by remember(repo) { mutableStateOf(true) }
+    var enabled by remember(repo) { mutableStateOf(nm.areNotificationsEnabled()) }
+    var prompt by remember(repo) { mutableStateOf(!nm.areNotificationsEnabled()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { enabled = it }
     if (prompt && showPrompt) AlertDialog(onDismissRequest={prompt=false}, title={ Text("Avisos de carreras") },
         text={Text("¿Recibir avisos con sonido al minimizar Movitour? Mantén tu sesión abierta. El turno termina al salir de la cuenta o cerrar la app. Este permiso es solo para avisos y no activa el GPS.")},
@@ -114,10 +136,10 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
                         deadlines.remove(id)
                     }
                     for (id in alerts.reserved) if (shown.add("programada:$id")) {
-                        notifyRide(ctx, id.hashCode(), 60, scheduled = true)
+                        notifyRide(ctx, id, 60, scheduled = true)
                     }
                     for(id in pending) if(id !in shown && id !in deadlines) {
-                        notifyRide(ctx,id.hashCode(),60)
+                        notifyRide(ctx,id,60)
                         deadlines[id]=SystemClock.elapsedRealtime()+60000L
                     }
                 } catch(e:CancellationException) {throw e}

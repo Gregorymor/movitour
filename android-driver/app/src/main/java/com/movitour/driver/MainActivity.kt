@@ -39,14 +39,29 @@ import kotlinx.serialization.Serializable
 private data class DriverAccess(@SerialName("id") val driverId: String, val vehiculos_asignados: List<Vehicle> = emptyList())
 
 class MainActivity : ComponentActivity() {
+    private var incomingRideAlert by mutableStateOf<RideAlertTarget?>(null)
+
+    private fun receiveRideAlert(intent: android.content.Intent?) {
+        val target = RideAlertTarget.from(intent) ?: return
+        incomingRideAlert = target
+        intent?.removeExtra("rideId")
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receiveRideAlert(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) { DriverApp() } }
+        receiveRideAlert(intent)
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) { DriverApp(incomingRideAlert) { incomingRideAlert = null } } }
     }
 }
 
 @Composable
-private fun DriverApp() {
+private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
     var emailAddress by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     val publicKey = BuildConfig.MOVITOUR_KEY.ifBlank { "sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61" }
@@ -98,6 +113,12 @@ private fun DriverApp() {
     LaunchedEffect(destination, session) { pageScroll.scrollTo(0) }
     var returnToMapRequest by remember(session) { mutableIntStateOf(0) }
     val goOnline = { destination = DriverDestination.Online }
+    LaunchedEffect(session, rideAlert) {
+        if (session != null && rideAlert != null) {
+            goOnline()
+            returnToMapRequest++
+        }
+    }
     androidx.activity.compose.BackHandler(session != null && destination != DriverDestination.Online, goOnline)
     var logoutAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -226,6 +247,10 @@ private fun DriverApp() {
                             onAcceptanceHandoffShown = { acceptedRideHandoff = null },
                             page = destination, vehicles = fleet, offeredRideIds = offeredRideIds, deadlines = deadlines,
                             returnToMapRequest = returnToMapRequest,
+                            alertRideId = rideAlert?.id?.takeIf { destination == DriverDestination.Online },
+                            alertExpiry = rideAlert?.expiresAt ?: 0L,
+                            alertWasScheduled = rideAlert?.scheduled == true,
+                            onAlertHandled = clearRideAlert,
                             checkoutSupported = checkoutSupported,
                             showDispatchGpsSharing = destination == DriverDestination.Online,
                             locationConsentManaged = true,

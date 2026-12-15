@@ -111,7 +111,11 @@ class MapProbe : Instrumentation() {
         if(testOffers) Thread {
             while (!java.io.File(targetContext.filesDir,"test-alert").exists()) Thread.sleep(500)
             java.io.File(targetContext.filesDir,"test-alert").delete()
-            notifyRide(targetContext,12345,60)
+            check(RideAlertTarget.from(Intent().setAction(OPEN_RIDE_ALERT).putExtra("rideId", "TEST-002")
+                .putExtra("expiry", android.os.SystemClock.elapsedRealtime() + 60_000))?.id == "TEST-002")
+            check(RideAlertTarget.from(Intent().setAction(OPEN_RIDE_ALERT).putExtra("rideId", "TEST-002")
+                .putExtra("expiry", 0L)) == null)
+            notifyRide(targetContext,"TEST-002",60)
         }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
             AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "8.00", RideStatus.PENDING, id, originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")

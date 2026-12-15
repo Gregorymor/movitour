@@ -64,6 +64,10 @@ fun DispatchInbox(
     timedPauseUntil: java.time.Instant? = null,
     timedPauseBusy: Boolean = false,
     returnToMapRequest: Int = 0,
+    alertRideId: String? = null,
+    alertExpiry: Long = 0L,
+    alertWasScheduled: Boolean = false,
+    onAlertHandled: () -> Unit = {},
     timedPauseError: String? = null,
     checkoutSupported: Boolean? = true,
     showDispatchGpsSharing: Boolean = false,
@@ -102,6 +106,7 @@ fun DispatchInbox(
         }
     }
     var loading by remember { mutableStateOf(false) }
+    var assignmentsLoaded by remember(repository, authenticatedDriverId) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var acceptingRideId by remember { mutableStateOf<String?>(null) }
     var acceptanceMessage by remember { mutableStateOf<String?>(null) }
@@ -134,7 +139,10 @@ fun DispatchInbox(
         while (true) {
             try {
                 val latest = readAssignments()
-                if (acceptingRideId == null) rides = latest
+                if (acceptingRideId == null) {
+                    rides = latest
+                    assignmentsLoaded = true
+                }
                 error = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -259,7 +267,8 @@ fun DispatchInbox(
             offer = null
         }
     }
-    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, scheduledNotice) {
+    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, scheduledNotice, alertRideId) {
+        if (alertRideId != null) return@LaunchedEffect
         if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null || scheduledNotice != null ||
             picker != null || acceptingRideId != null || offer != null) return@LaunchedEffect
         val ride = pendingRides.firstOrNull { it.id !in offeredIds && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && (it.scheduledRelease != null || rideLocalDay(it.requestedTime) == today) } ?: return@LaunchedEffect
@@ -272,6 +281,51 @@ fun DispatchInbox(
         val end = minOf(deadlines?.getOrPut(ride.id) { expiry } ?: expiry, expiry)
         context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
         if(end>SystemClock.elapsedRealtime()) offer=ride.id to end
+    }
+    LaunchedEffect(alertRideId, foreground, page, loading, assignmentsLoaded, error, rides, driverPaused, occupied) {
+        val id = alertRideId ?: return@LaunchedEffect
+        if (!foreground || page != DriverDestination.Online || loading || !assignmentsLoaded || error != null) return@LaunchedEffect
+        val nowMs = SystemClock.elapsedRealtime()
+        if (alertExpiry > nowMs && !driverPaused) {
+            val target = rides.firstOrNull { it.id == id }
+            if (alertWasScheduled && target != null && !target.broadcast && target.status == RideStatus.ACCEPTED &&
+                !isScheduledRide(target, java.time.Instant.now())) {
+                scheduledNotice = null
+                offer = null
+                refs = false
+                showScheduled = false
+                // If another trip is active, view the reservation without replacing it.
+                if (!occupied || featuredRide?.id == id) focusedRideId = id
+                detailsForId = id
+                onAlertHandled()
+                return@LaunchedEffect
+            }
+            val pending = pendingRides.firstOrNull { it.id == id }
+            if (!alertWasScheduled && pending != null && !occupied && (pending.noticeSeconds ?: 60) > 0) {
+                val end = minOf(alertExpiry, deadlines?.get(id) ?: alertExpiry,
+                    nowMs + (pending.noticeSeconds ?: OFFER_WINDOW_SECONDS) * 1000L)
+                if (end > nowMs) {
+                    scheduledNotice = null
+                    refs = false
+                    showScheduled = false
+                    detailsForId = null
+                    picker = null
+                    offeredIds.add(id)
+                    lastPresentedId = id
+                    offerSoundInForeground = false
+                    eta = null
+                    secondsLeft = ((end - nowMs + 999) / 1000).toInt()
+                    offer = id to end
+                    onAlertHandled()
+                    return@LaunchedEffect
+                }
+            }
+        }
+        offeredIds.add(id)
+        android.widget.Toast.makeText(context, if (driverPaused) "Estás en pausa."
+            else if (occupied && pendingRides.any { it.id == id }) "Ya tienes una carrera activa. Consulta Disponibles."
+            else "Esta oferta ya no está disponible.", android.widget.Toast.LENGTH_SHORT).show()
+        onAlertHandled()
     }
     LaunchedEffect(offer) {
         val active = offer ?: return@LaunchedEffect
