@@ -33,7 +33,8 @@ import androidx.compose.ui.unit.sp
 enum class DriverDestination(val title: String, val symbol: ImageVector) {
     Online("Carreras en línea", Icons.Outlined.DirectionsCar),
     Home("Inicio", Icons.Outlined.Home),
-    Assigned("Mis carreras", Icons.Outlined.Assignment),
+    Assigned("Carreras asignadas", Icons.Outlined.Assignment),
+    Completed("Mis carreras", Icons.Outlined.Assignment),
     History("Historial", Icons.Outlined.History),
     Profile("Mi perfil", Icons.Outlined.Badge),
     Account("Mi cuenta", Icons.Outlined.Person),
@@ -123,7 +124,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
         ModalDrawerSheet(drawerContainerColor = Color.White, drawerContentColor = navy,
             modifier = Modifier.fillMaxWidth(0.86f).widthIn(max = 360.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Row(Modifier.fillMaxWidth().clickable { go(DriverDestination.Profile) }
+                Row(Modifier.fillMaxWidth().semantics { selected = current == DriverDestination.Profile }.clickable { go(DriverDestination.Profile) }
                     .padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     val avatar = Modifier.size(54.dp).clip(CircleShape).background(navy)
                     photo?.let { Image(it, null, avatar, contentScale = ContentScale.Crop) }
@@ -141,10 +142,13 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                                     Icon(icon,null,tint=Color(0xFFE6A300),modifier=Modifier.size(16.dp))
                                 }
                                 Text("%.1f (%d)".format(java.util.Locale.US,stars,votes),fontSize=13.sp,color=Color(0xFF50647B))
-                            } ?: Text("Mi perfil",fontSize=13.sp)
+                            }
                         }
                     }
-                    Icon(Icons.Outlined.ChevronRight, "Ver perfil")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Outlined.ChevronRight, null)
+                        Text("Mi perfil", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = navy, maxLines = 1)
+                    }
                 }
                 HorizontalDivider()
                 @Composable fun entry(title: String, icon: ImageVector, dest: DriverDestination? = null,
@@ -161,8 +165,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                     }
                 }
                 entry("Ciudad · Carreras en línea", Icons.Outlined.DirectionsCar, DriverDestination.Online)
-                entry("Mis carreras", Icons.Outlined.Assignment, DriverDestination.Assigned)
-                entry("Mi perfil", Icons.Outlined.Badge, DriverDestination.Profile)
+                entry("Mis carreras", Icons.Outlined.Assignment, DriverDestination.Completed)
                 entry("Cartera · Mi cuenta", Icons.Outlined.AccountBalanceWallet, DriverDestination.Account)
                 entry("Chat", Icons.Outlined.Chat, DriverDestination.Chat)
                 entry("Notificaciones", Icons.Outlined.Notifications, DriverDestination.Alerts)
