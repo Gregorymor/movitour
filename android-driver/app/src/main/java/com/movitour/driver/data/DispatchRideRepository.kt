@@ -105,9 +105,18 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         }).decodeAs<Boolean>()
 
     suspend fun timedPause(minutes: Int?): java.time.Instant? {
-        val result = client.postgrest.rpc("viper_pausa_conductor", buildJsonObject {
+        val response = client.postgrest.rpc("viper_pausa_conductor", buildJsonObject {
             if (minutes == null) put("p_minutos", JsonNull) else put("p_minutos", minutes)
-        }).decodeAs<JsonElement>()
+        })
+        if (minutes == 0) {
+            // A successful resume can return SQL NULL or an empty body.
+            // Read state back so that the UI does not claim to be online prematurely.
+            val remainingPause = timedPause(null)
+            check(remainingPause == null || !remainingPause.isAfter(java.time.Instant.now()))
+            return null
+        }
+        if (minutes == null && response.data.isBlank()) return null
+        val result = response.decodeAs<JsonElement>()
         return (result as? JsonPrimitive)?.contentOrNull?.let { java.time.OffsetDateTime.parse(it.replace(' ', 'T').replace(Regex("([+-]\\d{2})$"), "$1:00")).toInstant() }
     }
 

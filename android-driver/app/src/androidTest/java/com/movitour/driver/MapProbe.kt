@@ -117,7 +117,13 @@ class MapProbe : Instrumentation() {
                     var paused by remember { mutableStateOf(false) }
                     var pausedUntil by remember { mutableStateOf<java.time.Instant?>(null) }
                     var page by remember { mutableStateOf(DriverDestination.Online) }
-                    DriverDrawer(page, true, null, null, { page = it }, dispatchEmergencyDialer = { intent ->
+                    var returnToMapRequest by remember { mutableIntStateOf(0) }
+                    DriverDrawer(page, true, null, null, {
+                        if (it == DriverDestination.Home || it == DriverDestination.Online) {
+                            page = DriverDestination.Online
+                            returnToMapRequest++
+                        } else page = it
+                    }, dispatchEmergencyDialer = { intent ->
                         check(intent.action == Intent.ACTION_DIAL && intent.dataString == "tel:911")
                         android.util.Log.i("MapProbe", "ECU 911 dialer intent intercepted; no call")
                         throw android.content.ActivityNotFoundException("Synthetic no-dialer test")
@@ -150,7 +156,7 @@ class MapProbe : Instrumentation() {
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo",JsonPrimitive("105"))),showDispatchGpsSharing=true,driverPaused=paused,
-                                    timedPauseUntil=pausedUntil, onTimedPause={ minutes ->
+                                    timedPauseUntil=pausedUntil, returnToMapRequest=returnToMapRequest, onTimedPause={ minutes ->
                                         paused=minutes>0
                                         pausedUntil=if(paused) java.time.Instant.now().plusSeconds(minutes*60L) else null
                                     },

@@ -68,6 +68,7 @@ private fun DriverApp() {
             ?.let { java.time.Instant.ofEpochMilli(it) })
     }
     var pauseBusy by remember(session) { mutableStateOf(false) }
+    var pauseRevision by remember(session) { mutableIntStateOf(0) }
     var pauseError by remember(session) { mutableStateOf<String?>(null) }
     fun savePause(paused: Boolean, until: java.time.Instant?) {
         driverPaused = paused
@@ -94,6 +95,7 @@ private fun DriverApp() {
     var fleet by remember { mutableStateOf(emptyList<Vehicle>()) }
     val pageScroll = rememberScrollState()
     LaunchedEffect(destination, session) { pageScroll.scrollTo(0) }
+    var returnToMapRequest by remember(session) { mutableIntStateOf(0) }
     val goOnline = { destination = DriverDestination.Online }
     androidx.activity.compose.BackHandler(session != null && destination != DriverDestination.Online, goOnline)
     var logoutAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
@@ -104,8 +106,9 @@ private fun DriverApp() {
         val active = session ?: return@LaunchedEffect
         if (!reconnecting) {
             try {
-                val end = active.first.timedPause(null)
-                if (session === active && !pauseBusy && end != null && end.isAfter(java.time.Instant.now())) savePause(true, end)
+                val revision = pauseRevision
+                val end = active.first.timedPause(null)?.takeIf { it.isAfter(java.time.Instant.now()) }
+                if (session === active && !pauseBusy && revision == pauseRevision) savePause(end != null, end)
             } catch (cancelled: CancellationException) { throw cancelled }
               catch (_: Exception) { /* Keep the confirmed local setting while reconnecting. */ }
         }
@@ -143,7 +146,14 @@ private fun DriverApp() {
     }
 
     DriverDrawer(destination, session != null, accountClient, session?.second, onSelect = {
-        if (it == DriverDestination.Logout) confirmLogout = true else destination = it
+        when (it) {
+            DriverDestination.Logout -> confirmLogout = true
+            DriverDestination.Home, DriverDestination.Online -> {
+                goOnline()
+                returnToMapRequest++
+            }
+            else -> destination = it
+        }
     }) { openMenu ->
     val chatPage = session != null && destination in listOf(DriverDestination.Chat, DriverDestination.PassengerChat)
     Scaffold(topBar = {
@@ -185,7 +195,7 @@ private fun DriverApp() {
                         }
                     }) { Text("Volver a iniciar sesión") }
                 }
-                if (destination == DriverDestination.Home) {
+                if (destination == DriverDestination.Assigned) {
                     OutlinedButton(onClick = { destination = DriverDestination.Profile }, modifier = Modifier.fillMaxWidth()) {
                         Text("Mi perfil")
                     }
@@ -208,6 +218,7 @@ private fun DriverApp() {
                             },
                             onAcceptanceHandoffShown = { acceptedRideHandoff = null },
                             page = destination, vehicles = fleet, offeredRideIds = offeredRideIds, deadlines = deadlines,
+                            returnToMapRequest = returnToMapRequest,
                             checkoutSupported = checkoutSupported,
                             showDispatchGpsSharing = destination == DriverDestination.Online,
                             locationConsentManaged = true,
@@ -218,13 +229,16 @@ private fun DriverApp() {
                             timedPauseError = pauseError,
                             onTimedPause = { minutes ->
                                 if (!pauseBusy) {
+                                    pauseRevision++
                                     pauseBusy = true
                                     pauseError = null
                                     scope.launch {
                                         try {
-                                            val end = current.first.timedPause(minutes)
+                                            val end = kotlinx.coroutines.withTimeout(9_000L) { current.first.timedPause(minutes) }
                                             if (minutes != 0 && end == null) kotlin.error("Pausa no confirmada")
                                             if (session === current) savePause(minutes != 0, end)
+                                        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                                            if (session === current) pauseError = "Despacho no respondió. Intenta de nuevo."
                                         } catch (cancelled: CancellationException) { throw cancelled }
                                           catch (_: Exception) {
                                             if (session === current) pauseError = "No se confirmó el cambio en Despacho. Inténtalo de nuevo."

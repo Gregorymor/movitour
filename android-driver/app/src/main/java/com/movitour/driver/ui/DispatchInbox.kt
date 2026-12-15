@@ -60,6 +60,7 @@ fun DispatchInbox(
     onTimedPause: ((Int) -> Unit)? = null,
     timedPauseUntil: java.time.Instant? = null,
     timedPauseBusy: Boolean = false,
+    returnToMapRequest: Int = 0,
     timedPauseError: String? = null,
     checkoutSupported: Boolean? = true,
     showDispatchGpsSharing: Boolean = false,
@@ -148,6 +149,12 @@ fun DispatchInbox(
     var localWaitStarted by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, java.time.Instant>?>(null) }
     var detailsForId by remember(repository, authenticatedDriverId) { mutableStateOf<String?>(null) }
     var showScheduled by remember { mutableStateOf(false) }
+    LaunchedEffect(returnToMapRequest) {
+        if (returnToMapRequest != 0) {
+            showScheduled = false
+            refs = false
+        }
+    }
     LaunchedEffect(acceptedFromAnotherScreen, rides) {
         val id = acceptedFromAnotherScreen ?: return@LaunchedEffect
         if (rides.any { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }) {
@@ -497,12 +504,23 @@ fun DispatchInbox(
     }
     val fixedGpsPage = page == DriverDestination.Online
     var showPausePicker by remember { mutableStateOf(false) }
-    LaunchedEffect(timedPauseBusy, timedPauseError, driverPaused) {
-        if (!timedPauseBusy && timedPauseError == null && !driverPaused) showPausePicker = false
+    var submittedPauseMinutes by remember { mutableStateOf<Int?>(null) }
+    val pauseActionConfirmed = submittedPauseMinutes?.let { requested ->
+        !timedPauseBusy && timedPauseError == null &&
+            (if (requested == 0) !driverPaused else driverPaused && timedPauseUntil != null)
+    } == true
+    LaunchedEffect(submittedPauseMinutes, timedPauseBusy, pauseActionConfirmed) {
+        if (submittedPauseMinutes != null && !timedPauseBusy) {
+            if (pauseActionConfirmed) showPausePicker = false
+            submittedPauseMinutes = null
+        }
     }
-    if (showPausePicker && onTimedPause != null) {
+    if (showPausePicker && !pauseActionConfirmed && onTimedPause != null) {
         DriverPausePicker(driverPaused, timedPauseUntil, timedPauseBusy, timedPauseError,
-            onDismiss = { showPausePicker = false }, onSubmit = onTimedPause)
+            onDismiss = { showPausePicker = false }, onSubmit = { requested ->
+                submittedPauseMinutes = requested
+                onTimedPause(requested)
+            })
     }
     Column(modifier = if (fixedGpsPage) modifier.fillMaxSize() else modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
@@ -522,7 +540,7 @@ fun DispatchInbox(
             }
         }
         if (!historyOnly) {
-        if (page == DriverDestination.Home) {
+        if (page == DriverDestination.Assigned) {
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MovitourLogo()
@@ -544,7 +562,14 @@ fun DispatchInbox(
         } else if (fixedGpsPage) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                RideNavButton("En Línea", active = !showScheduled && !refs && !driverPaused, modifier = Modifier.weight(0.96f)) { refs=false;showScheduled=false }
+                RideNavButton("En Línea", active = !showScheduled && !refs && !driverPaused,
+                    modifier = Modifier.weight(0.96f), enabled = !timedPauseBusy) {
+                    refs = false
+                    showScheduled = false
+                    if (driverPaused) {
+                        if (onTimedPause != null) onTimedPause(0) else onTogglePause?.invoke()
+                    }
+                }
                 RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1.22f)) { refs=false;showScheduled=true }
                 RideNavButton("Referidos", active = refs, modifier = Modifier.weight(1f)) { showScheduled=false;refs=true }
                 if (onTimedPause != null || onTogglePause != null) {
@@ -560,6 +585,10 @@ fun DispatchInbox(
             RideNavButton("Activas (${activeRides.size})", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
+        if (fixedGpsPage && !showPausePicker && timedPauseError != null) Text(timedPauseError,
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+        if (fixedGpsPage && !showPausePicker && timedPauseBusy) Text("Confirmando disponibilidad…",
+            style = MaterialTheme.typography.labelMedium)
         if (fixedGpsPage && offersSyncError != null) Text(offersSyncError, color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelMedium)
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {

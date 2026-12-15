@@ -155,7 +155,8 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 HorizontalDivider()
                 @Composable fun entry(title: String, icon: ImageVector, dest: DriverDestination? = null,
                                       action: () -> Unit = { dest?.let { go(it) } }) {
-                    val active = current == dest
+                    val active = current == dest && dest != DriverDestination.Online ||
+                        current == DriverDestination.Online && dest == DriverDestination.Home
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
                         .clip(RoundedCornerShape(12.dp)).background(if (active) navy else Color.White)
                         .semantics { selected = active }.clickable(onClick = action)
@@ -166,13 +167,13 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                         Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (active) gold else navy)
                     }
                 }
+                entry("Inicio", Icons.Outlined.Home, DriverDestination.Home)
                 entry("Ciudad · Carreras en línea", Icons.Outlined.DirectionsCar, DriverDestination.Online)
                 entry("Mis carreras", Icons.Outlined.Assignment, DriverDestination.Completed)
                 entry("Cartera · Mi cuenta", Icons.Outlined.AccountBalanceWallet, DriverDestination.Account)
                 entry("Chat", Icons.Outlined.Chat, DriverDestination.Chat)
                 entry("Notificaciones", Icons.Outlined.Notifications, DriverDestination.Alerts)
                 entry("Historial", Icons.Outlined.History, DriverDestination.History)
-                entry("Inicio", Icons.Outlined.Home, DriverDestination.Home)
                 HorizontalDivider(Modifier.padding(12.dp))
                 entry("Seguridad", Icons.Outlined.Security) {
                     showSafety = true
