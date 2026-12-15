@@ -181,7 +181,13 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Soporte", Icons.Outlined.HeadsetMic) {
                     launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://viper.moviturs.com/contacto-movitour.html")))
                 }
-                entry("Registro en línea", Icons.Outlined.Description) { go(DriverDestination.Profile) }
+                entry("Mi oficina digital", Icons.Outlined.Description) {
+                    scope.launch {
+                        drawer.close()
+                        launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://viper.moviturs.com/conductores"))
+                            .addCategory(Intent.CATEGORY_BROWSABLE))
+                    }
+                }
                 entry("Invitar a un amigo · Mis referidos", Icons.Outlined.CardGiftcard, DriverDestination.Referrals)
                 entry("Cerrar sesión", Icons.Outlined.Logout, DriverDestination.Logout)
             }
