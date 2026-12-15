@@ -63,12 +63,17 @@ internal fun AssignedPassengerDialog(
                         Text("No se pudieron cargar los datos de contacto. Puedes reintentar o consultar a Despacho.")
                         TextButton(onClick = { retry++ }) { Text("Recargar datos") }
                     } else {
-                        Text("Pasajero", fontWeight = FontWeight.Bold)
-                        Text(info.nombre?.takeIf { it.isNotBlank() } ?: "Nombre no registrado")
-                        Text(info.telefono?.takeIf { it.isNotBlank() } ?: "Teléfono no registrado")
+                        Text("Cliente", style = MaterialTheme.typography.labelLarge, color = Color(0xFF314D69), fontWeight = FontWeight.SemiBold)
+                        Text(info.nombre?.trim()?.takeIf { it.isNotBlank() } ?: "Nombre no registrado",
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF112A49))
+                        Text(info.telefono?.takeIf { it.isNotBlank() } ?: "Teléfono no registrado",
+                            style = MaterialTheme.typography.bodyLarge)
                         val phone = info.telefono.orEmpty().filter { it.isDigit() || it == '+' }
                         if (phone.matches(Regex("[+]?[0-9]{7,15}"))) {
-                            OutlinedButton(onClick = { launch(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null), "No se pudo abrir el marcador.") }) { Text("Llamar al pasajero") }
+                            Button(onClick = { launch(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null), "No se pudo abrir el marcador.") },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166546), contentColor = Color.White)) {
+                                Text("Llamar al pasajero", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                     }
