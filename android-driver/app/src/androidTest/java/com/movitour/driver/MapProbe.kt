@@ -23,7 +23,8 @@ import kotlinx.serialization.json.*
 class MapProbe : Instrumentation() {
     private var testOffers = false
     private var testChat = false
-    override fun onCreate(arguments: Bundle?) { testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; super.onCreate(arguments); start() }
+    private var testScheduled = false
+    override fun onCreate(arguments: Bundle?) { testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -77,6 +78,36 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client)
+        if (testScheduled) {
+            val now = java.time.Instant.now()
+            val requested = now.plusSeconds(53 * 60)
+            val release = checkNotNull(com.movitour.driver.data.DispatchSchedule.releaseAt(requested.toString(), now.toString()))
+            check(release == requested.minusSeconds(20 * 60))
+            check(!com.movitour.driver.data.DispatchSchedule.reminderDue(release, requested.toString(), release.minusSeconds(1)))
+            check(com.movitour.driver.data.DispatchSchedule.reminderDue(release, requested.toString(), release))
+            check(com.movitour.driver.data.DispatchSchedule.releaseAt(now.plusSeconds(49 * 60).toString(), now.toString()) == null
+                || requested.atZone(java.time.ZoneId.of("America/Guayaquil")).toLocalDate() != now.atZone(java.time.ZoneId.of("America/Guayaquil")).toLocalDate())
+            val future = AssignedRide("TEST-PROGRAMADA", "Origen ficticio", "Destino ficticio",
+                requested.toString(), "7.00", RideStatus.ACCEPTED, "TEST-PROGRAMADA", scheduledRelease = release)
+            runOnMainSync {
+                activity.setContent {
+                    MaterialTheme {
+                        var released by remember { mutableStateOf(false) }
+                        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                            DispatchInbox(repo, "simulado", modifier = Modifier.weight(1f),
+                                readAssignments = { if (released) emptyList() else listOf(future) },
+                                releaseScheduled = { id, reason ->
+                                    check(id == future.id && reason == "Cruce con otra carrera")
+                                    released = true
+                                    android.util.Log.i("MapProbe", "synthetic scheduled assignment released; no network write")
+                                    true
+                                })
+                        }
+                    }
+                }
+            }
+            return
+        }
         if(testOffers) Thread {
             while (!java.io.File(targetContext.filesDir,"test-alert").exists()) Thread.sleep(500)
             java.io.File(targetContext.filesDir,"test-alert").delete()

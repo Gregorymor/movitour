@@ -284,7 +284,10 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             (field(it,"estado") == "aceptada" && release(it)?.isAfter(now) != true) }
         val pending = if (active) emptySet() else (rows.filter {
             field(it,"estado") == "asignada" && release(it)?.isAfter(now) != true
-        }.mapNotNull { field(it,"id") } + sharedOffers().filter { it.noticeSeconds > 0 }.map { it.id }).toSet()
+        }.mapNotNull { field(it,"id") } + try {
+            sharedOffers().filter { it.noticeSeconds > 0 }.map { it.id }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+          catch (_: Exception) { emptyList() }).toSet()
         return RideAlerts(pending, reserved)
     }
     suspend fun referrals():List<String> {

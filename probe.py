@@ -3,7 +3,7 @@ def adb(*args):
  return sp.check_output(['adb',*args],timeout=25)
 def shot(name):
  open(name+'.png','wb').write(adb('exec-out','screencap','-p'))
-def find(label,tap=False):
+def find(label,tap=False,exact=False):
  for i in range(6):
   time.sleep(1)
   try:
@@ -19,7 +19,7 @@ def find(label,tap=False):
    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
    continue
   for n in tree.iter('node'):
-   if n.get('text','').startswith(label) or n.get('content-desc','')==label:
+   if (n.get('text','')==label if exact else n.get('text','').startswith(label)) or n.get('content-desc','')==label:
     if tap:
      a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
      adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
@@ -164,10 +164,7 @@ def test_offer_and_checkout():
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  assert before.encode() not in adb('exec-out','cat','/sdcard/ui.xml'), 'El contador de espera debe avanzar'
  def check_active_button(label):
-  adb('shell','uiautomator','dump','/sdcard/ui.xml')
-  rt=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
-  node=next(n for n in rt.iter('node') if n.get('text')==label)
-  left,top,right,bottom=map(int,re.findall(r'\d+',node.get('bounds')))
+  left,top,right,bottom=find(label,exact=True)
   raw=adb('exec-out','screencap')
   width,height,pixel_format=struct.unpack_from('<III',raw)
   offset=len(raw)-width*height*4
@@ -472,8 +469,26 @@ def test_map_and_navigation():
  assert b'GPS conectado' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert_no_driver_crash()
 
+def test_scheduled_assignment():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','scheduled','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Programadas',True,exact=True)
+ find('TEST-PROGRAMADA')
+ find('Estado: Reservada')
+ assert 'Nueva carrera de Movitour' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
+ find('Anular mi asignación',True,exact=True)
+ find('Seleccionar motivo',True)
+ find('Cruce con otra carrera',True,exact=True)
+ find('Liberar asignación',True,exact=True)
+ find('Mis programadas')
+ assert b'synthetic scheduled assignment released; no network write' in adb('logcat','-d','-s','MapProbe:I')
+ assert b'TEST-PROGRAMADA' not in adb('exec-out','cat','/sdcard/ui.xml')
+ assert_no_driver_crash()
+
+
 errors=[]
-for name,test in [("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
+for name,test in [("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
  try:
   test()
   print("PASS",name,flush=True)

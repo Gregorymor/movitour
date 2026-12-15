@@ -68,6 +68,7 @@ fun DispatchInbox(
     arriveAssignment: suspend (String) -> DriverCheckout = { repository.arriveAtDestination(it) },
     closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) },
     readPassenger: suspend (String) -> com.movitour.driver.data.AssignedPassenger? = repository::assignedPassenger,
+    releaseScheduled: suspend (String, String) -> Boolean = repository::cancelOwnScheduledRide,
     readHistory: suspend (java.time.LocalDate, java.time.LocalDate) -> List<com.movitour.driver.data.PortalRide> = { from, to -> repository.portalHistory(from, to) }
 ) {
     val completedOnly = page == DriverDestination.Completed
@@ -241,8 +242,8 @@ fun DispatchInbox(
             offer = null
         }
     }
-    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied) {
-        if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null ||
+    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, scheduledNotice) {
+        if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null || scheduledNotice != null ||
             picker != null || acceptingRideId != null || offer != null) return@LaunchedEffect
         val ride = pendingRides.firstOrNull { it.id !in offeredIds && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && (it.scheduledRelease != null || rideLocalDay(it.requestedTime) == today) } ?: return@LaunchedEffect
         offeredIds.add(ride.id)
@@ -688,7 +689,7 @@ fun DispatchInbox(
                     Text("Estado: $status")
                     if (showScheduled && isScheduledRide(ride, now)) {
                         ScheduledRideCancelAction(ride.id, ride.number,
-                            onCancel = repository::cancelOwnScheduledRide,
+                            onCancel = releaseScheduled,
                             onCancelled = {
                                 rides = rides.filterNot { it.id == ride.id }
                                 refresh++
