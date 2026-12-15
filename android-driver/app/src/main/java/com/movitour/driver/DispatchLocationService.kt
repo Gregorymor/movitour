@@ -122,7 +122,7 @@ class DispatchLocationService : Service() {
     }
     override fun onDestroy() {
         scope.cancel()
-        if (::manager.isInitialized) manager.removeUpdates(listener)
+        if (::manager.isInitialized) runCatching { manager.removeUpdates(listener) }
         val old = own
         if (old != null && sharing === old) {
             sharing = null
