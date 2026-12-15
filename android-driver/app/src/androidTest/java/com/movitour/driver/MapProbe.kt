@@ -90,6 +90,7 @@ class MapProbe : Instrumentation() {
         runOnMainSync {
             activity.setContent {
                 MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
+                    var released by remember { mutableStateOf<String?>(null) }
                     var paused by remember { mutableStateOf(false) }
                     var page by remember { mutableStateOf(DriverDestination.Online) }
                     DriverDrawer(page, true, null, null, { page = it }) { openMenu ->
@@ -121,13 +122,15 @@ class MapProbe : Instrumentation() {
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
                                 } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),showDispatchGpsSharing=true,driverPaused=paused, onTogglePause={paused=!paused},
-                                    readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting) else it } + earlier +
+                                    readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "", destination = "", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0) else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
                                         if (progress == RideStatus.COMPLETED) listOf(
                                             earlier.copy(id = "PEND-CIERRE-1", number = "TEST-CIERRE-1", status = RideStatus.ACCEPTED),
                                             earlier.copy(id = "PEND-CIERRE-2", number = "TEST-CIERRE-2", status = RideStatus.ACCEPTED)
                                         ) else emptyList() },
                                     confirmAssignment = { id,minutes -> check(minutes==10); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
+                                    rejectAssignment = { id -> check(testOffers && id == "TEST-001"); released = id; true },
+                                    confirmBroadcast = { id,minutes -> check(testOffers && released == id && minutes == 10 && accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
                                     readPassenger = { id ->
                                         check(testOffers && accepted == id && progress in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED))
                                         com.movitour.driver.data.AssignedPassenger("Pasajero Ejemplo", "0900000000", "Parque Centenario", "Puerta de prueba", "-2.178,-79.886")
