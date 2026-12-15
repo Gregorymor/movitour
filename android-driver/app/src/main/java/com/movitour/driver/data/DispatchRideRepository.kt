@@ -209,9 +209,13 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         }
         check(client.postgrest.rpc("mv_aceptar_eta",buildJsonObject { put("viaje",rideId); put("minutos",minutes) }).decodeAs<Boolean>())
     }
-    suspend fun pendingIds(driver:String) = (client.from("operaciones").select(Columns.list("id")) {
-        filter { eq("conductor_id",driver); eq("estado","asignada") }
-    }.decodeAs<JsonArray>().map { it.jsonObject.getValue("id").jsonPrimitive.content } + sharedOffers().filter { it.noticeSeconds > 0 }.map { it.id }).toSet()
+    suspend fun pendingIds(driver:String): Set<String> {
+        val rows = client.from("operaciones").select(Columns.list("id","estado")) {
+            filter { eq("conductor_id",driver); isIn("estado",listOf("asignada","aceptada","en_curso")) }
+        }.decodeAs<JsonArray>().map { it.jsonObject }
+        if (rows.any { it["estado"]?.jsonPrimitive?.contentOrNull in setOf("aceptada","en_curso") }) return emptySet()
+        return (rows.mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull } + sharedOffers().filter { it.noticeSeconds > 0 }.map { it.id }).toSet()
+    }
     suspend fun referrals():List<String> {
         val user=checkNotNull(client.auth.currentUserOrNull()).id
         return client.from("referidos").select(Columns.list("nombre","tipo","estado")) {
