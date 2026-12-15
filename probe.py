@@ -117,17 +117,14 @@ def test_offer_and_checkout():
  find('Ver ubicación')
  shot('pasajero-carrera-confirmada')
  find('Continuar carrera',True)
- find('TEST-001 · En camino')
- find('Disponibles', True)
- find('En cola')
- find('Termina tu carrera actual')
+ heading=find('TEST-001 · En camino')
+ boarding_button=find('A bordo')
+ assert find('En Línea')[3] <= heading[1] < boarding_button[1]
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
- queue=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
- assert not any(n.get('text')=='Aceptar carrera' and n.get('clickable')=='true' and n.get('enabled')=='true' for n in queue.iter('node'))
- find('En espera', True)
- find('TEST-OFERTA')
- shot('ofertas-en-espera')
- find('Cerrar', True)
+ active_xml=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ active_labels={n.get('text') for n in active_xml.iter('node')}
+ assert not {'Aceptar','Rechazar','Disponibles'} & active_labels, active_labels
+ shot('carrera-activa-controles-arriba')
  # The mock confirms ETA is exactly 10; the transient success caption can be missed.
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
  assert_no_driver_crash()

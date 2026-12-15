@@ -54,6 +54,7 @@ private fun DriverApp() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var session by remember { mutableStateOf<Pair<DispatchRideRepository, String>?>(null) }
+    var acceptedRideHandoff by remember(session) { mutableStateOf<String?>(null) }
     val offeredRideIds = remember(session) { mutableSetOf<String>() }
     val deadlines = remember(session) { mutableMapOf<String,Long>() }
     var sharedOffers by remember(session) { mutableStateOf(false) }
@@ -153,6 +154,12 @@ private fun DriverApp() {
                         DispatchInbox(current.first, current.second,
                             modifier = if (fixedInbox) Modifier.weight(1f) else Modifier,
                             onReturnToOnline = if (destination == DriverDestination.Online) null else goOnline,
+                            acceptedFromAnotherScreen = if (destination == DriverDestination.Online) acceptedRideHandoff else null,
+                            onAcceptedFromAnotherScreen = if (destination == DriverDestination.Online) null else { id ->
+                                acceptedRideHandoff = id
+                                goOnline()
+                            },
+                            onAcceptanceHandoffShown = { acceptedRideHandoff = null },
                             page = destination, vehicles = fleet, offeredRideIds = offeredRideIds, deadlines = deadlines,
                             checkoutSupported = checkoutSupported,
                             showDispatchGpsSharing = destination == DriverDestination.Online,

@@ -41,6 +41,9 @@ fun DispatchInbox(
     authenticatedDriverId: String,
     modifier: Modifier = Modifier,
     onReturnToOnline: (() -> Unit)? = null,
+    acceptedFromAnotherScreen: String? = null,
+    onAcceptedFromAnotherScreen: ((String) -> Unit)? = null,
+    onAcceptanceHandoffShown: (() -> Unit)? = null,
     page: DriverDestination = DriverDestination.Online,
     vehicles: List<Vehicle> = emptyList(),
     deadlines: MutableMap<String,Long>? = null,
@@ -134,6 +137,16 @@ fun DispatchInbox(
     var localWaitStarted by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, java.time.Instant>?>(null) }
     var detailsForId by remember(repository, authenticatedDriverId) { mutableStateOf<String?>(null) }
     var showScheduled by remember { mutableStateOf(false) }
+    LaunchedEffect(acceptedFromAnotherScreen, rides) {
+        val id = acceptedFromAnotherScreen ?: return@LaunchedEffect
+        if (rides.any { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }) {
+            refs = false
+            showScheduled = false
+            focusedRideId = id
+            detailsForId = id
+            onAcceptanceHandoffShown?.invoke()
+        }
+    }
     val returnToRides: () -> Unit = {
         refs = false
         showScheduled = false
@@ -313,12 +326,16 @@ fun DispatchInbox(
                     scope.launch {
                         try {
                             if (ride.broadcast) repository.acceptRide(ride.id, minutes, broadcast = true) else confirmAssignment(ride.id, minutes)
-                            if (!isScheduledRide(ride,java.time.Instant.now())) { refs=false;showScheduled=false }
+                            refs = false
+                            showScheduled = false
                             focusedRideId = ride.id
                             confirmedEta = confirmedEta + (ride.id to minutes)
-                            rides = if (ride.broadcast) rides.filterNot { it.id == ride.id } else rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED) else it }
+                            rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED, broadcast = false) else it }
                             detailsForId = ride.id
-                            acceptanceMessage = "Carrera aceptada · ${minutes} min para llegar al origen."
+                            acceptanceMessage = if (isScheduledRide(ride, java.time.Instant.now()))
+                                "Carrera reservada. Estará disponible para iniciar a la hora programada."
+                            else "Carrera aceptada · ${minutes} min para llegar al origen."
+                            onAcceptedFromAnotherScreen?.invoke(ride.id)
                         } catch (e: CancellationException) { throw e }
                           catch (e: RideNoLongerAvailable) { rides = rides.filterNot { it.id == ride.id }; acceptanceError = e.message }
                           catch (_: Exception) { acceptanceError = "No se pudo confirmar la aceptación. Revisa el estado antes de repetir." }
@@ -437,8 +454,9 @@ fun DispatchInbox(
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
+        val activeControlsHeight = if (featuredRide != null && !refs && !showScheduled) 108.dp else 0.dp
         val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
-            minOf(524.dp, maxHeight*0.80f, (maxHeight - (if(showDispatchGpsSharing) 142.dp else 94.dp)).coerceAtLeast(56.dp))
+            minOf(524.dp, maxHeight*0.80f, (maxHeight - activeControlsHeight - (if(showDispatchGpsSharing) 142.dp else 94.dp)).coerceAtLeast(56.dp))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         if (canReturn && (page == DriverDestination.History || page == DriverDestination.Alerts)) {
             Button(
@@ -480,6 +498,56 @@ fun DispatchInbox(
             RideNavButton("← En línea", modifier = Modifier.weight(0.85f), onClick = returnToRides)
             RideNavButton("Activas (${activeRides.size})", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
+        }
+        if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
+            val boarding = featuredRide.status == RideStatus.ACCEPTED
+            val waiting = boarding && featuredRide.waitingForPassenger
+            val actionEnabled = acceptingRideId == null && error == null
+            val phase = if (featuredRide.checkout != null) "En destino" else if (waiting) "En espera" else if (boarding) "En camino" else "A bordo"
+            TextButton(onClick={detailsForId=featuredRide.id},modifier=Modifier.fillMaxWidth()) {
+                val start = featuredRide.waitStartedAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+                    ?: localWaitStarted?.takeIf { it.first == featuredRide.id }?.second
+                val elapsed = if (waiting && start != null) java.time.Duration.between(start, now).seconds.coerceAtLeast(0L) else null
+                val clock = elapsed?.let { String.format(java.util.Locale.ROOT, " · %02d:%02d", it / 60, it % 60) }.orEmpty()
+                Text(featuredRide.number + " · " + phase + clock, color = navy, fontWeight = FontWeight.SemiBold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (boarding) {
+                    RideNavButton(if (waiting) "✓ En espera" else "En espera", Modifier.weight(1f),
+                        active = waiting, enabled = actionEnabled && !waiting) {
+                        if (acceptingRideId == null) {
+                            val id = featuredRide.id
+                            acceptingRideId = id
+                            acceptanceError = null
+                            scope.launch {
+                                try {
+                                    if (waitAssignment(id)) {
+                                        localWaitStarted = id to java.time.Instant.now()
+                                        rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
+                                    }
+                                    else acceptanceError = "Central no confirmó el estado En espera."
+                                } catch (e: CancellationException) { throw e }
+                                  catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                                      acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar En espera. Revisa la conexión."
+                                  } catch (_: Exception) { acceptanceError = "No se pudo sincronizar En espera. Revisa la conexión." }
+                                finally { acceptingRideId = null; refresh++ }
+                            }
+                        }
+                    }
+                } else {
+                    RideNavButton(if (featuredRide.checkout != null) "✓ En destino" else "✓ A bordo",
+                        Modifier.weight(1f), active = true, enabled = false) {}
+                }
+                val nextLabel = when {
+                    boarding -> "A bordo"
+                    featuredRide.checkout?.direct == true -> "Cobrar y cerrar"
+                    featuredRide.checkout != null -> "Cerrar carrera"
+                    else -> "Terminar carrera"
+                }
+                RideNavButton(nextLabel, Modifier.weight(1f), enabled = actionEnabled) {
+                    if (featuredRide.checkout != null) checkoutRide = featuredRide else progressRide = featuredRide
+                }
+            }
         }
         if (fixedGpsPage) {
             if (!refs && !showScheduled) IntegratedDriverGps(vehicles, mapHeight) { driverOfferFix = it }
@@ -570,56 +638,6 @@ fun DispatchInbox(
         }
         }
         }
-        if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
-            val boarding = featuredRide.status == RideStatus.ACCEPTED
-            val waiting = boarding && featuredRide.waitingForPassenger
-            val actionEnabled = acceptingRideId == null && error == null
-            val phase = if (featuredRide.checkout != null) "En destino" else if (waiting) "En espera" else if (boarding) "En camino" else "A bordo"
-            TextButton(onClick={detailsForId=featuredRide.id},modifier=Modifier.fillMaxWidth()) {
-                val start = featuredRide.waitStartedAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
-                    ?: localWaitStarted?.takeIf { it.first == featuredRide.id }?.second
-                val elapsed = if (waiting && start != null) java.time.Duration.between(start, now).seconds.coerceAtLeast(0L) else null
-                val clock = elapsed?.let { String.format(java.util.Locale.ROOT, " · %02d:%02d", it / 60, it % 60) }.orEmpty()
-                Text(featuredRide.number + " · " + phase + clock, color = navy, fontWeight = FontWeight.SemiBold)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (boarding) {
-                    RideNavButton(if (waiting) "✓ En espera" else "En espera", Modifier.weight(1f),
-                        active = waiting, enabled = actionEnabled && !waiting) {
-                        if (acceptingRideId == null) {
-                            val id = featuredRide.id
-                            acceptingRideId = id
-                            acceptanceError = null
-                            scope.launch {
-                                try {
-                                    if (waitAssignment(id)) {
-                                        localWaitStarted = id to java.time.Instant.now()
-                                        rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
-                                    }
-                                    else acceptanceError = "Central no confirmó el estado En espera."
-                                } catch (e: CancellationException) { throw e }
-                                  catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
-                                      acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar En espera. Revisa la conexión."
-                                  } catch (_: Exception) { acceptanceError = "No se pudo sincronizar En espera. Revisa la conexión." }
-                                finally { acceptingRideId = null; refresh++ }
-                            }
-                        }
-                    }
-                } else {
-                    RideNavButton(if (featuredRide.checkout != null) "✓ En destino" else "✓ A bordo",
-                        Modifier.weight(1f), active = true, enabled = false) {}
-                }
-                val nextLabel = when {
-                    boarding -> "A bordo"
-                    featuredRide.checkout?.direct == true -> "Cobrar y cerrar"
-                    featuredRide.checkout != null -> "Cerrar carrera"
-                    else -> "Terminar carrera"
-                }
-                RideNavButton(nextLabel, Modifier.weight(1f), enabled = actionEnabled) {
-                    if (featuredRide.checkout != null) checkoutRide = featuredRide else progressRide = featuredRide
-                }
-            }
-        }
         if (fixedGpsPage && !refs && !showScheduled && occupied && featuredRide == null) {
             Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
         }
@@ -628,7 +646,7 @@ fun DispatchInbox(
                 Text(if (sharedOffers) "Pausar ofertas" else "Activar ofertas", color = navy)
             }
         }
-        if (fixedGpsPage && !refs && !showScheduled) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (fixedGpsPage && !refs && !showScheduled && featuredRide == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
             DriverBottomAction("Aceptar", Modifier.weight(1f), tone = Color(0xFF166546), enabled = ready && !occupied) {
                 if (queuedAssignments.size == 1 && freeOffers.isEmpty()) choose(queuedAssignments.single(), true)
