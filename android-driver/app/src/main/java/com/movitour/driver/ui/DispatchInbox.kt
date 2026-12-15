@@ -57,6 +57,10 @@ fun DispatchInbox(
     driverPaused: Boolean = false,
     offersSyncError: String? = null,
     onTogglePause: (() -> Unit)? = null,
+    onTimedPause: ((Int) -> Unit)? = null,
+    timedPauseUntil: java.time.Instant? = null,
+    timedPauseBusy: Boolean = false,
+    timedPauseError: String? = null,
     checkoutSupported: Boolean? = true,
     showDispatchGpsSharing: Boolean = false,
     locationConsentManaged: Boolean = false,
@@ -489,6 +493,14 @@ fun DispatchInbox(
         }
     }
     val fixedGpsPage = page == DriverDestination.Online
+    var showPausePicker by remember { mutableStateOf(false) }
+    LaunchedEffect(timedPauseBusy, timedPauseError) {
+        if (!timedPauseBusy && timedPauseError == null && !driverPaused) showPausePicker = false
+    }
+    if (showPausePicker && onTimedPause != null) {
+        DriverPausePicker(driverPaused, timedPauseUntil, timedPauseBusy, timedPauseError,
+            onDismiss = { showPausePicker = false }, onSubmit = onTimedPause)
+    }
     Column(modifier = if (fixedGpsPage) modifier.fillMaxSize() else modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
@@ -529,15 +541,24 @@ fun DispatchInbox(
         } else if (fixedGpsPage) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                RideNavButton("En Línea", active = !showScheduled && !refs, modifier = Modifier.weight(1f)) { refs=false;showScheduled=false }
-                RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1f)) { refs=false;showScheduled=true }
+                RideNavButton("En Línea", active = !showScheduled && !refs && !driverPaused, modifier = Modifier.weight(0.96f)) { refs=false;showScheduled=false }
+                RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1.22f)) { refs=false;showScheduled=true }
                 RideNavButton("Referidos", active = refs, modifier = Modifier.weight(1f)) { showScheduled=false;refs=true }
+                if (onTimedPause != null || onTogglePause != null) {
+                    RideNavButton(if (driverPaused) "En pausa" else "Pausa",
+                        active = driverPaused || showPausePicker, modifier = Modifier.weight(0.90f),
+                        enabled = !timedPauseBusy) {
+                        if (onTimedPause != null) showPausePicker = true else onTogglePause?.invoke()
+                    }
+                }
             }
         } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             RideNavButton("← En línea", modifier = Modifier.weight(0.85f), onClick = returnToRides)
             RideNavButton("Activas (${activeRides.size})", active = !showScheduled, modifier = Modifier.weight(1f)) { showScheduled = false }
             RideNavButton("Programadas (${scheduledRides.size})", active = showScheduled, modifier = Modifier.weight(1.42f)) { showScheduled = true }
         }
+        if (fixedGpsPage && offersSyncError != null) Text(offersSyncError, color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelMedium)
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED
             val waiting = boarding && featuredRide.waitingForPassenger
@@ -693,13 +714,6 @@ fun DispatchInbox(
         }
         if (fixedGpsPage && !refs && !showScheduled && occupied && featuredRide == null) {
             Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
-        }
-        if (fixedGpsPage && !refs && !showScheduled && featuredRide == null && onTogglePause != null) {
-            if (offersSyncError != null) Text(offersSyncError, color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelMedium)
-            TextButton(onClick = onTogglePause, modifier = Modifier.fillMaxWidth()) {
-                Text(if (driverPaused) "Volver en línea" else "Pausa", color = navy)
-            }
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
