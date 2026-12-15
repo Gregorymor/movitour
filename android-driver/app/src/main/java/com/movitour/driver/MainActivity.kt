@@ -123,9 +123,9 @@ private fun DriverApp() {
         ) {
             val current = session
             if (current != null) {
-                com.movitour.driver.ui.DispatchGpsConsent(current.first, current.second, driverPaused, !reconnecting && !busy)
+                val gpsPermissionFlow = com.movitour.driver.ui.DispatchGpsConsent(current.first, current.second, driverPaused, !reconnecting && !busy)
                 ShiftAlerts(current.first, current.second, offeredRideIds, deadlines,
-                    paused = driverPaused, sessionReady = !reconnecting && !busy,
+                    paused = driverPaused, sessionReady = !reconnecting && !busy, showPrompt = !gpsPermissionFlow,
                     onAvailabilityError = { offersSyncError = it })
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
