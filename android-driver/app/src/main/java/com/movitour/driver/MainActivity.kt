@@ -145,15 +145,16 @@ private fun DriverApp() {
     DriverDrawer(destination, session != null, accountClient, session?.second, onSelect = {
         if (it == DriverDestination.Logout) confirmLogout = true else destination = it
     }) { openMenu ->
+    val chatPage = session != null && destination in listOf(DriverDestination.Chat, DriverDestination.PassengerChat)
     Scaffold(topBar = {
-        if (session != null) {
+        if (session != null && !chatPage) {
             DriverTopBar(openMenu, destination == DriverDestination.Passenger || destination == DriverDestination.PassengerChat)
         }
     }) { padding ->
         val fixedInbox = session != null && destination in listOf(DriverDestination.Online, DriverDestination.Chat, DriverDestination.PassengerChat)
         val scrollModifier = if (fixedInbox) Modifier.fillMaxHeight() else Modifier.verticalScroll(pageScroll)
         Column(
-            Modifier.padding(padding).fillMaxWidth().padding(if (session == null) 20.dp else 10.dp).then(scrollModifier),
+            Modifier.padding(padding).fillMaxWidth().padding(if (session == null) 20.dp else if (chatPage) 0.dp else 10.dp).then(scrollModifier),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val current = session
