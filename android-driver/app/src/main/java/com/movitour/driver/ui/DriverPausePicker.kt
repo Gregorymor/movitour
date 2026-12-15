@@ -20,7 +20,7 @@ internal fun DriverPausePicker(paused: Boolean, until: Instant?, busy: Boolean, 
     val clock = remember { DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("America/Guayaquil")) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (paused) "En pausa" else "Pausar disponibilidad") },
+        title = { Text(if (paused) "En pausa" else "Vuelvo") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (paused && until != null) Text("Hora de regreso: " + clock.format(until))
