@@ -57,6 +57,7 @@ fun DispatchInbox(
     onTogglePause: (() -> Unit)? = null,
     checkoutSupported: Boolean? = true,
     showDispatchGpsSharing: Boolean = false,
+    locationConsentManaged: Boolean = false,
     arriveAssignment: suspend (String) -> DriverCheckout = { repository.arriveAtDestination(it) },
     closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) },
     readPassenger: suspend (String) -> com.movitour.driver.data.AssignedPassenger? = repository::assignedPassenger
@@ -557,8 +558,9 @@ fun DispatchInbox(
             }
         }
         if (fixedGpsPage) {
-            if (!refs && !showScheduled) IntegratedDriverGps(vehicles, mapHeight) { driverOfferFix = it }
-            if (showDispatchGpsSharing) DispatchGpsSharing(repository, driverOfferFix, foreground && !refs, showControls = !refs && !showScheduled)
+            if (!refs && !showScheduled) IntegratedDriverGps(vehicles, mapHeight, autoRequestLocation = !locationConsentManaged) { driverOfferFix = it }
+            if (showDispatchGpsSharing && locationConsentManaged && !refs && !showScheduled && com.movitour.driver.DispatchLocationService.status.isNotEmpty())
+                Text(com.movitour.driver.DispatchLocationService.status, style = MaterialTheme.typography.labelSmall)
         }
         }
         val panelScroll=rememberScrollState()
@@ -785,7 +787,7 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
 }
 
 @Composable
-internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, onFreshFix: (android.location.Location?) -> Unit = {}) {
+internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoRequestLocation: Boolean = true, onFreshFix: (android.location.Location?) -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
@@ -799,7 +801,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, onFresh
     }
     LaunchedEffect(Unit) {
         if (permitted()) active = true
-        else launcher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+        else if (autoRequestLocation) launcher.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
     }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) }
