@@ -62,6 +62,31 @@ private fun DriverApp() {
         .getSharedPreferences("driver-availability", android.content.Context.MODE_PRIVATE)
     val pauseKey = session?.second?.let { "paused:" + it }
     var driverPaused by remember(pauseKey) { mutableStateOf(pauseKey?.let { availabilityPrefs.getBoolean(it, false) } ?: false) }
+    val pauseUntilKey = pauseKey?.let { "$it:until" }
+    var pauseUntil by remember(pauseUntilKey) {
+        mutableStateOf(pauseUntilKey?.let { availabilityPrefs.getLong(it, 0L).takeIf { value -> value > 0 } }
+            ?.let { java.time.Instant.ofEpochMilli(it) })
+    }
+    var pauseBusy by remember(session) { mutableStateOf(false) }
+    var pauseError by remember(session) { mutableStateOf<String?>(null) }
+    fun savePause(paused: Boolean, until: java.time.Instant?) {
+        driverPaused = paused
+        pauseUntil = until
+        pauseKey?.let { key ->
+            val edit = availabilityPrefs.edit().putBoolean(key, paused)
+            pauseUntilKey?.let { if (until == null) edit.remove(it) else edit.putLong(it, until.toEpochMilli()) }
+            edit.apply()
+        }
+    }
+    LaunchedEffect(session, pauseUntil) {
+        val end = pauseUntil ?: return@LaunchedEffect
+        while (true) {
+            val remaining = java.time.Duration.between(java.time.Instant.now(), end).toMillis()
+            if (remaining <= 0L) break
+            kotlinx.coroutines.delay(remaining.coerceAtMost(5000L))
+        }
+        savePause(false, null)
+    }
     var offersSyncError by remember(session) { mutableStateOf<String?>(null) }
     var checkoutSupported by remember(session) { mutableStateOf<Boolean?>(null) }
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
@@ -75,6 +100,16 @@ private fun DriverApp() {
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var reconnecting by remember { mutableStateOf(false) }
+    LaunchedEffect(session, reconnecting) {
+        val active = session ?: return@LaunchedEffect
+        if (!reconnecting) {
+            try {
+                val end = active.first.timedPause(null)
+                if (session === active && !pauseBusy && end != null && end.isAfter(java.time.Instant.now())) savePause(true, end)
+            } catch (cancelled: CancellationException) { throw cancelled }
+              catch (_: Exception) { /* Keep the confirmed local setting while reconnecting. */ }
+        }
+    }
     LaunchedEffect(session, reconnecting) {
         val active = session ?: return@LaunchedEffect
         if (reconnecting) return@LaunchedEffect
@@ -177,10 +212,26 @@ private fun DriverApp() {
                             locationConsentManaged = true,
                             driverPaused = driverPaused,
                             offersSyncError = offersSyncError,
-                            onTogglePause = {
-                                val next = !driverPaused
-                                driverPaused = next
-                                pauseKey?.let { availabilityPrefs.edit().putBoolean(it, next).apply() }
+                            timedPauseUntil = pauseUntil,
+                            timedPauseBusy = pauseBusy,
+                            timedPauseError = pauseError,
+                            onTimedPause = { minutes ->
+                                if (!pauseBusy) {
+                                    pauseBusy = true
+                                    pauseError = null
+                                    scope.launch {
+                                        try {
+                                            val end = current.first.timedPause(minutes)
+                                            if (minutes != 0 && end == null) kotlin.error("Pausa no confirmada")
+                                            if (session === current) savePause(minutes != 0, end)
+                                        } catch (cancelled: CancellationException) { throw cancelled }
+                                          catch (_: Exception) {
+                                            if (session === current) pauseError = "No se confirmó el cambio en Despacho. Inténtalo de nuevo."
+                                        } finally {
+                                            if (session === current) pauseBusy = false
+                                        }
+                                    }
+                                }
                             })
                     }
                 }
