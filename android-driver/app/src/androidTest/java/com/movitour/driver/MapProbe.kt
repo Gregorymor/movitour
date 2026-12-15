@@ -59,6 +59,15 @@ class MapProbe : Instrumentation() {
             AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "8.00", RideStatus.PENDING, id, originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")
         }
         if (testOffers) {
+            targetContext.resources.openRawResourceFd(com.movitour.driver.R.raw.aviso_carrera).use { source ->
+                val media = android.media.MediaMetadataRetriever()
+                try {
+                    media.setDataSource(source.fileDescriptor, source.startOffset, source.length)
+                    val length = media.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull()
+                    check(length != null && length in 12200..12600) { "Expected five official ride sounds: ${length} ms" }
+                } finally { media.release() }
+            }
+            android.util.Log.i("MapProbe", "official tone five repeats packaged")
             val gps = android.location.Location("prueba").apply {
                 latitude = -2.187; longitude = -79.886; accuracy = 8f
                 elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()

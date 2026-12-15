@@ -10,7 +10,7 @@ import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 
-internal const val RIDE_ALERT_CHANNEL = "dispatch_ride_alert_v3"
+internal const val RIDE_ALERT_CHANNEL = "dispatch_ride_alert_v4"
 private val rideAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_NOTIFICATION)
     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -18,7 +18,7 @@ private val rideAttributes = AudioAttributes.Builder()
 
 internal fun rideAlertChannel(context: Context, manager: NotificationManager): NotificationChannel {
     manager.getNotificationChannel(RIDE_ALERT_CHANNEL)?.let { return it }
-    val old = manager.getNotificationChannel("dispatch_ride_alert_v2") ?: manager.getNotificationChannel("dispatch")
+    val old = manager.getNotificationChannel("dispatch_ride_alert_v3") ?: manager.getNotificationChannel("dispatch_ride_alert_v2") ?: manager.getNotificationChannel("dispatch")
     val sound = Uri.Builder().scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
         .authority(context.packageName).appendPath("raw").appendPath("aviso_carrera").build()
     val previous = old?.sound

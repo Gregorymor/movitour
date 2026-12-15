@@ -53,6 +53,7 @@ def test_offer_and_checkout():
  assert b'TEST-001' in adb('exec-out','cat','/sdcard/ui.xml')
  assert b'0900000000' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert b'pickup distance checks passed' in adb('logcat','-d','-s','MapProbe:I')
+ assert b'official tone five repeats packaged' in adb('logcat','-d','-s','MapProbe:I')
  find('Responde en')
  shot('aviso-carrera')
  find('Rechazar',True)
@@ -164,7 +165,7 @@ def test_offer_and_checkout():
  time.sleep(3)
  notifications=adb('shell','dumpsys','notification','--noredact')
  assert b'Nueva carrera de Movitour' in notifications
- assert b'dispatch_ride_alert_v3' in notifications
+ assert b'dispatch_ride_alert_v4' in notifications
  adb('shell','cmd','statusbar','expand-notifications')
  time.sleep(2)
  shot('aviso-segundo-plano')
