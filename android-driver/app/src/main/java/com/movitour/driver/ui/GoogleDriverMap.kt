@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,7 +28,10 @@ import kotlinx.serialization.Serializable
 data class Vehicle(val placa: String? = null, val color: String? = null)
 
 @Composable
-fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, foreground: Boolean, hasFreshFix: Boolean) {
+fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, foreground: Boolean, hasFreshFix: Boolean,
+    locationControlDescription: String = "Centrar en mi ubicación",
+    onLocationUnavailable: (() -> Unit)? = null,
+    locationStatus: String? = null) {
     var index by remember(vehicles) { mutableIntStateOf(0) }
     val vehicle = vehicles.getOrNull(index) ?: Vehicle()
     var holder by remember { mutableStateOf<DriverCamera?>(null) }
@@ -72,19 +76,20 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url))) }
         }) { Text("Abrir Google Maps") }
         Column(Modifier.align(Alignment.TopEnd).padding(4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            DriverMapControl(null,"Centrar en mi ubicación") { holder?.recenter() }
+            DriverMapControl(null, locationControlDescription, state = locationStatus) {
+                if (onLocationUnavailable != null) onLocationUnavailable() else holder?.recenter()
+            }
             DriverMapControl(Icons.Outlined.Add,"Acercar mapa") { holder?.map?.animateCamera(CameraUpdateFactory.zoomIn()) }
             DriverMapControl(Icons.Outlined.Remove,"Alejar mapa") { holder?.map?.animateCamera(CameraUpdateFactory.zoomOut()) }
         }
     }
-    if(fix!=null)     Text((if (hasFreshFix) "Ubicación GPS · " else "Ubicación GPS · Última conocida · ") + (vehicle.placa ?: "Sin placa") + " · ±" + fix.accuracy.toInt() + " m",
-        style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-private fun DriverMapControl(icon: ImageVector?, description: String, action: () -> Unit) {
+private fun DriverMapControl(icon: ImageVector?, description: String, state: String? = null, action: () -> Unit) {
     IconButton(onClick = action, modifier = Modifier.size(48.dp).semantics {
         contentDescription = description
+        if (state != null) stateDescription = state
     }) {
         Surface(shape = CircleShape, color = Color.White, shadowElevation = 2.dp,
             modifier = Modifier.size(32.dp)) {
