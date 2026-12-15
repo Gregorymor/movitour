@@ -29,6 +29,12 @@ def find(label,tap=False,exact=False):
  shot('error')
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
 app='com.movitour.driver'
+def hide_keyboard_if_open():
+ # A hardware keyboard can prevent IME display. Back would then close the dialog.
+ state=adb('shell','dumpsys','input_method')
+ if re.search(rb'\bmInputShown=true\b',state):
+  adb('shell','input','keyevent','KEYCODE_BACK')
+
 def assert_no_driver_crash():
  # Android system processes share this buffer. Clear it at test start and
  # fail on this app/test process; also print the buffer on any test failure.
@@ -240,7 +246,11 @@ def test_offer_and_checkout():
  find('En espera',True)
  find('Tus carreras por cerrar (2)')
  find('Retomar TEST-CIERRE-1',True)
- find('TEST-CIERRE-1 · En camino')
+ find('En camino',exact=True)
+ find('Detalles de la carrera',True,exact=True)
+ find('Carrera confirmada')
+ find('TEST-CIERRE-1',exact=True)
+ find('Continuar carrera',True,exact=True)
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted')==1
  print('OK carreras antiguas aceptadas se pueden retomar sin aceptarlas otra vez',flush=True)
  adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
@@ -402,7 +412,7 @@ def test_map_and_navigation():
  b=find('Cambiar correo',True)
  find('Nuevo correo',True)
  adb('shell','input','text','nuevo@example.org')
- adb('shell','input','keyevent','KEYCODE_BACK')
+ hide_keyboard_if_open()
  find('Solicitar cambio',True)
  find('Solicitud iniciada.')
  assert b'synthetic email change requested; no mail sent' in adb('logcat','-d','-s','MapProbe:I')
@@ -412,7 +422,7 @@ def test_map_and_navigation():
  adb('shell','input','keyevent','KEYCODE_MOVE_END')
  adb('shell','input','keyevent',*(['KEYCODE_DEL']*15))
  adb('shell','input','text','0987654321')
- adb('shell','input','keyevent','KEYCODE_BACK')
+ hide_keyboard_if_open()
  find('Guardar teléfono',True)
  find('+593987654321')
  find('Teléfono guardado.')
