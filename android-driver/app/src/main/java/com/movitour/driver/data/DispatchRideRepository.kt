@@ -48,6 +48,7 @@ data class AssignedPassenger(
 )
 
 @Serializable private data class DriverStage(val id: String, val etapa: String, @SerialName("iniciada_en") val startedAt: String? = null)
+@Serializable private data class FleetSafetyAlert(val id: String)
 @Serializable private data class PendingCheckout(val id: String, val cobro: DriverCheckout)
 @Serializable private data class SharedOffer(
     val id: String,
@@ -119,6 +120,12 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         val result = response.decodeAs<JsonElement>()
         return (result as? JsonPrimitive)?.contentOrNull?.let { java.time.OffsetDateTime.parse(it.replace(' ', 'T').replace(Regex("([+-]\\d{2})$"), "$1:00")).toInstant() }
     }
+
+    suspend fun sendFleetSafetyAlert(): Boolean =
+        client.postgrest.rpc("viper_emitir_aviso_seguridad").decodeAs<Boolean>()
+
+    suspend fun fleetSafetyAlerts(): List<String> =
+        client.postgrest.rpc("viper_listar_avisos_seguridad").decodeList<FleetSafetyAlert>().map { it.id }
 
     suspend fun clearDispatchGps(): Boolean =
         client.postgrest.rpc("viper_dejar_gps_unidad").decodeAs<Boolean>()

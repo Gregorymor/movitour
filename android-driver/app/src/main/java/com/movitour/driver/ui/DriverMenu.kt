@@ -76,6 +76,7 @@ internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false) {
 internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: SupabaseClient?,
                          driverId: String?, onSelect: (DriverDestination) -> Unit,
                          dispatchEmergencyDialer: ((Intent) -> Unit)? = null,
+                         sendFleetSafetyAlert: (suspend () -> Boolean)? = null,
                          content: @Composable (() -> Unit) -> Unit) {
     if (!enabled) { content({}); return }
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -242,6 +243,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
             go(DriverDestination.Chat)
         },
         launchDialer = dispatchEmergencyDialer ?: { context.startActivity(it) },
+        sendFleetSafetyAlert = sendFleetSafetyAlert,
     )
 }
 

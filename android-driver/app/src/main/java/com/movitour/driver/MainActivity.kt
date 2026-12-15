@@ -145,6 +145,10 @@ private fun DriverApp() {
         }
     }
 
+    val fleetSafetySender: (suspend () -> Boolean)? = session?.first?.let { repo ->
+        val send: suspend () -> Boolean = { repo.sendFleetSafetyAlert() }
+        send
+    }
     DriverDrawer(destination, session != null, accountClient, session?.second, onSelect = {
         when (it) {
             DriverDestination.Logout -> confirmLogout = true
@@ -154,7 +158,7 @@ private fun DriverApp() {
             }
             else -> destination = it
         }
-    }) { openMenu ->
+    }, sendFleetSafetyAlert = fleetSafetySender) { openMenu ->
     val chatPage = session != null && destination in listOf(DriverDestination.Chat, DriverDestination.PassengerChat)
     Scaffold(topBar = {
         if (session != null && !chatPage) {
@@ -169,6 +173,7 @@ private fun DriverApp() {
         ) {
             val current = session
             if (current != null) {
+                FleetSafetyInbox(current.first, current.second, !reconnecting && !busy, showBanner = !chatPage)
                 val gpsPermissionFlow = com.movitour.driver.ui.DispatchGpsConsent(current.first, current.second, driverPaused, !reconnecting && !busy)
                 ShiftAlerts(current.first, current.second, offeredRideIds, deadlines,
                     paused = driverPaused, sessionReady = !reconnecting && !busy, showPrompt = !gpsPermissionFlow,

@@ -127,6 +127,9 @@ class MapProbe : Instrumentation() {
                         check(intent.action == Intent.ACTION_DIAL && intent.dataString == "tel:911")
                         android.util.Log.i("MapProbe", "ECU 911 dialer intent intercepted; no call")
                         throw android.content.ActivityNotFoundException("Synthetic no-dialer test")
+                    }, sendFleetSafetyAlert = {
+                        android.util.Log.i("MapProbe", "synthetic fleet alert confirmed; no network call")
+                        true
                     }) { openMenu ->
                     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                         DriverTopBar(openMenu)
