@@ -21,7 +21,8 @@ jobs:
         with:
           packages: 'platforms;android-36 build-tools;35.0.0'
       - name: Require configured Android Maps key for Viper release
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Viper Conductor 0.3.35: tono oficial'
+        if: >-
+          github.event_name == 'push' && github.event.head_commit.message == 'Viper Conductor 0.3.35: tono oficial'
         env:
           GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_KEY }}
         run: test -n "$GOOGLE_MAPS_ANDROID_KEY"
@@ -98,7 +99,8 @@ jobs:
 
   publish_viper_035:
     needs: assemble
-    if: github.event_name == 'push' && github.event.head_commit.message == 'Viper Conductor 0.3.35: tono oficial'
+    if: >-
+      github.event_name == 'push' && github.event.head_commit.message == 'Viper Conductor 0.3.35: tono oficial'
     runs-on: ubuntu-latest
     permissions:
       contents: write
