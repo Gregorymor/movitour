@@ -75,9 +75,11 @@ internal fun DriverTopBar(openMenu: () -> Unit, passenger: Boolean = false) {
 @Composable
 internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: SupabaseClient?,
                          driverId: String?, onSelect: (DriverDestination) -> Unit,
+                         dispatchEmergencyDialer: ((Intent) -> Unit)? = null,
                          content: @Composable (() -> Unit) -> Unit) {
     if (!enabled) { content({}); return }
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    var showSafety by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val navy = Color(0xFF112A49)
@@ -173,7 +175,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Inicio", Icons.Outlined.Home, DriverDestination.Home)
                 HorizontalDivider(Modifier.padding(12.dp))
                 entry("Seguridad", Icons.Outlined.Security) {
-                    launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://viper.moviturs.com/conductores.html")))
+                    showSafety = true
                 }
                 entry("Configuración", Icons.Outlined.Settings) {
                     launchIntent(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
@@ -231,6 +233,15 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
         content { scope.launch { drawer.open() } }
         androidx.activity.compose.BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
     }
+
+    if (showSafety) DriverSafetyDialog(
+        onDismiss = { showSafety = false },
+        onContactDispatch = {
+            showSafety = false
+            go(DriverDestination.Chat)
+        },
+        launchDialer = dispatchEmergencyDialer ?: { context.startActivity(it) },
+    )
 }
 
 

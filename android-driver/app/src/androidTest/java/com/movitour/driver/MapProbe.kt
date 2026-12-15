@@ -117,7 +117,11 @@ class MapProbe : Instrumentation() {
                     var paused by remember { mutableStateOf(false) }
                     var pausedUntil by remember { mutableStateOf<java.time.Instant?>(null) }
                     var page by remember { mutableStateOf(DriverDestination.Online) }
-                    DriverDrawer(page, true, null, null, { page = it }) { openMenu ->
+                    DriverDrawer(page, true, null, null, { page = it }, dispatchEmergencyDialer = { intent ->
+                        check(intent.action == Intent.ACTION_DIAL && intent.dataString == "tel:911")
+                        android.util.Log.i("MapProbe", "ECU 911 dialer intent intercepted; no call")
+                        throw android.content.ActivityNotFoundException("Synthetic no-dialer test")
+                    }) { openMenu ->
                     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                         DriverTopBar(openMenu)
                         key(page) {

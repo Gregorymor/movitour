@@ -44,6 +44,25 @@ adb('logcat','-c')
 adb('shell','am','start','-W','-n',app+'/.MainActivity')
 find('Bienvenido a Movitour')
 shot('inicio')
+def test_driver_safety():
+ # Use the actual driver drawer with a synthetic dialer; never launch/call 911.
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
+ find('Menú',True)
+ size=adb('shell','wm','size').decode()
+ width,height=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
+ adb('shell','input','swipe',str(width//4),str(height*65//100),str(width//4),str(height*35//100),'350')
+ find('Seguridad',True)
+ find('Seguridad y emergencias')
+ shot('seguridad-viper')
+ find('Llamar al 911',True)
+ find('No se pudo abrir el teléfono')
+ assert b'ECU 911 dialer intent intercepted; no call' in adb('logcat','-d','-s','MapProbe:I')
+ find('Avisar a Despacho',True)
+ find('Sin conversaciones disponibles')
+ assert b'Seguridad y emergencias' not in adb('exec-out','cat','/sdcard/ui.xml')
+ assert_no_driver_crash()
 def test_offer_and_checkout():
  # Test the real offer UI against fictional assignments without making any API calls.
  adb('shell','am','force-stop',app)
@@ -403,7 +422,7 @@ def test_map_and_navigation():
  assert_no_driver_crash()
 
 errors=[]
-for name,test in [("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
+for name,test in [("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
  try:
   test()
   print("PASS",name,flush=True)
