@@ -330,6 +330,9 @@ def test_map_and_navigation():
  adb('shell','input','keyevent','KEYCODE_BACK')
  find('En Línea')
  find('Menú',True)
+ find('Mi perfil')
+ menu_xml=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ assert sum(n.get('text')=='Mi perfil' for n in menu_xml.iter('node')) == 1
  find('Mi perfil',True)
  find('Conductor de prueba')
  find('Placa: ABC-0123')
@@ -350,11 +353,12 @@ def test_map_and_navigation():
  shot('tarjetas')
  find('Menú',True)
  find('Mis carreras',True)
- tabs=[find(x) for x in ['← En línea','Activas (','Programadas (']]
- assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12 and tabs[0][2]<tabs[1][0] and tabs[1][2]<tabs[2][0],tabs
- shot('tres-pestanas')
- find('Programadas',True)
- find('← En línea',True)
+ find('Mis carreras realizadas')
+ find('TEST-REALIZADA')
+ history_xml=adb('exec-out','cat','/sdcard/ui.xml')
+ assert b'TEST-ANULADA' not in history_xml and b'TEST-PENDIENTE' not in history_xml
+ shot('mis-carreras-realizadas')
+ find('← Volver a Carreras en línea',True)
  find('Conductor')
  header=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
  logo=next(n for n in header.iter('node') if n.get('content-desc')=='Movitour · Transporte ejecutivo y turismo')
