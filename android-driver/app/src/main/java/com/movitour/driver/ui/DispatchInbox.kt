@@ -436,7 +436,7 @@ fun DispatchInbox(
             val amountReady = !checkout.direct || (checkout.amount?.let { it.isFinite() && it > 0 && it <= 100_000 } == true)
             AlertDialog(onDismissRequest = { checkoutRide = null }, containerColor = Color.White,
                 titleContentColor = navy, textContentColor = navy,
-                title = { Text(if (checkout.direct) "Cobrar y cerrar" else "Cerrar carrera", fontWeight = FontWeight.Bold) },
+                title = { Text(if (checkout.direct && amountReady) "Cobrar y cerrar" else "Cerrar carrera", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(ride.number, fontWeight = FontWeight.SemiBold)
@@ -455,7 +455,7 @@ fun DispatchInbox(
                             if (amountReady) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = received, onCheckedChange = { received = it })
                                 Text("Confirma que recibiste el pago")
-                            } else Text("Central debe confirmar el importe. No uses tu tarifa como valor de cobro.")
+                            } else Text("Central no registró un precio al pasajero. Si cierras, no se registrará ningún cobro.")
                         } else Text("No cobres al pasajero. Conserva la forma de pago registrada.")
                         Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
@@ -467,13 +467,14 @@ fun DispatchInbox(
                 },
                 dismissButton = { TextButton(onClick = { checkoutRide = null }) { Text("Volver") } },
                 confirmButton = {
-                    Button(enabled = amountReady && (!checkout.direct || received) && acceptingRideId == null, onClick = {
+                    Button(enabled = (!checkout.direct || !amountReady || received) && acceptingRideId == null, onClick = {
                         if (acceptingRideId != null) return@Button
                         acceptingRideId = ride.id
                         acceptanceError = null
                         scope.launch {
                             try {
-                                closeAssignment(ride.id, checkout.direct && received, checkout.amount.takeIf { checkout.direct }, rating.takeIf { it > 0 })
+                                val collectDirect = checkout.direct && amountReady
+                                closeAssignment(ride.id, collectDirect && received, checkout.amount.takeIf { collectDirect }, rating.takeIf { it > 0 })
                                 checkoutRide = null
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.COMPLETED, checkout = null) else it }
                                 acceptanceMessage = ride.number + ": Terminada"
@@ -482,7 +483,11 @@ fun DispatchInbox(
                               catch (_: Exception) { checkoutRide = null; acceptanceError = "No se confirmó el cierre. Revisa la carrera antes de repetir." }
                             finally { acceptingRideId = null; refresh++ }
                         }
-                    }) { Text(if (checkout.direct) "Cobrar y cerrar" else "Cerrar carrera") }
+                    }) { Text(when {
+                        checkout.direct && amountReady -> "Cobrar y cerrar"
+                        checkout.direct -> "Cerrar sin registrar cobro"
+                        else -> "Cerrar carrera"
+                    }) }
                 })
         }
     }
@@ -706,7 +711,7 @@ fun DispatchInbox(
                 }
                 val nextLabel = when {
                     boarding -> "A bordo"
-                    featuredRide.checkout?.direct == true -> "Cobrar y cerrar"
+                    featuredRide.checkout?.let { it.direct && it.amount != null } == true -> "Cobrar y cerrar"
                     featuredRide.checkout != null -> "Cerrar carrera"
                     else -> "Terminar carrera"
                 }
