@@ -279,7 +279,7 @@ def test_map_and_navigation():
  tabs=[find(x) for x in ['En Línea','Programadas','Referidos','Pausa']]
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12, tabs
  find('Pausa',True)
- find('Pausar disponibilidad')
+ find('Vuelvo')
  find('Otro tiempo')
  find('20',True)
  # Match the action button exactly, not the title.
