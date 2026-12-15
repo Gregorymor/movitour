@@ -39,7 +39,9 @@ fun notifyRide(ctx: Context, id: Int, seconds: Int) {
 }
 
 @Composable
-fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>, deadlines: MutableMap<String,Long>, sharedOffers: Boolean = false) {
+fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>, deadlines: MutableMap<String,Long>,
+                paused: Boolean = false, sessionReady: Boolean = true,
+                onAvailabilityError: (String?) -> Unit = {}) {
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(NotificationManager::class.java)
     val intent = remember(ctx) { Intent(ctx,ShiftService::class.java) }
@@ -52,7 +54,7 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>
             prompt=false
             if(Build.VERSION.SDK_INT>=33 && !nm.areNotificationsEnabled()) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             else enabled=nm.areNotificationsEnabled()
-        }) { Text("Activar") }},
+        }) { Text("Permitir avisos en segundo plano") }},
         dismissButton={TextButton(onClick={prompt=false}){Text("Solo en pantalla")}})
     DisposableEffect(enabled,repo) {
         if(enabled) runCatching { ctx.startForegroundService(intent) }.onFailure {
@@ -62,22 +64,43 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: Set<String>
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(repo) { onDispose { deadlines.keys.forEach { nm.cancel(it.hashCode()) } } }
-    LaunchedEffect(repo, sharedOffers, enabled) {
-        if (!sharedOffers) {
-            if (repo.sharedOffersEnabled) try { repo.sharedOffersOnline(false) }
-            catch (e: CancellationException) { throw e } catch (_: Exception) { }
-            return@LaunchedEffect
-        }
+    val requestedPaused by rememberUpdatedState(paused)
+    val requestedReady by rememberUpdatedState(sessionReady)
+    val backgroundAllowed by rememberUpdatedState(enabled)
+    val reportAvailability by rememberUpdatedState(onAvailabilityError)
+    LaunchedEffect(repo) {
+        // Serialize presence changes: an in-flight heartbeat must finish before sending Pause.
+        var confirmed: Boolean? = null
+        var nextAttempt = 0L
+        var lastDesired: Boolean? = null
         while (isActive) {
-            val receiving = enabled || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-            try {
-                if (receiving) repo.sharedOffersOnline(true)
-                else if (repo.sharedOffersEnabled) repo.sharedOffersOnline(false)
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { }
-            delay(5000)
+            val desired = requestedReady && !requestedPaused &&
+                (backgroundAllowed || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+            val now = SystemClock.elapsedRealtime()
+            if (lastDesired != desired || now >= nextAttempt) {
+                lastDesired = desired
+                val ok = try {
+                    if (!desired && confirmed == false) true else repo.sharedOffersOnline(desired)
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+                if (ok) confirmed = desired
+                else confirmed = null
+                reportAvailability(when {
+                    ok || !requestedReady -> null
+                    desired -> "No se pudo conectar a Despacho. Reintentando…"
+                    requestedPaused -> "La pausa aún no se confirma en Despacho. Reintentando…"
+                    else -> null
+                })
+                nextAttempt = SystemClock.elapsedRealtime() + 5000L
+            }
+            delay(500)
         }
     }
-    LaunchedEffect(repo,enabled) {
+    LaunchedEffect(repo,enabled,paused,sessionReady) {
+        if (paused || !sessionReady) {
+            deadlines.keys.forEach { nm.cancel(it.hashCode()) }
+            deadlines.clear()
+            return@LaunchedEffect
+        }
         if (!enabled) return@LaunchedEffect
         while(isActive) {
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {

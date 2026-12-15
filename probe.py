@@ -284,6 +284,11 @@ def test_map_and_navigation():
  if caption[3]+15<gesture_start:
   adb('shell','input','swipe',str(w//2),str(gesture_start),str(w//2),str(caption[3]+8),'450')
   assert fixed_bounds()==map_bounds
+ find('Pausa', True)
+ find('Volver en línea', True)
+ find('Pausa')
+ assert 'Activar ofertas' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
+ shot('en-linea-pausa')
  bottom=[find(x) for x in ['Aceptar','Rechazar','Disponibles']]
  assert max(t[1] for t in bottom)-min(t[1] for t in bottom)<10
  find('Disponibles',True)

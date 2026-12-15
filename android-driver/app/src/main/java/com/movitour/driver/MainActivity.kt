@@ -57,8 +57,11 @@ private fun DriverApp() {
     var acceptedRideHandoff by remember(session) { mutableStateOf<String?>(null) }
     val offeredRideIds = remember(session) { mutableSetOf<String>() }
     val deadlines = remember(session) { mutableMapOf<String,Long>() }
-    var sharedOffers by remember(session) { mutableStateOf(false) }
-    var sharedOffersSupported by remember(session) { mutableStateOf(false) }
+    val availabilityPrefs = androidx.compose.ui.platform.LocalContext.current
+        .getSharedPreferences("driver-availability", android.content.Context.MODE_PRIVATE)
+    val pauseKey = session?.second?.let { "paused:" + it }
+    var driverPaused by remember(pauseKey) { mutableStateOf(pauseKey?.let { availabilityPrefs.getBoolean(it, false) } ?: false) }
+    var offersSyncError by remember(session) { mutableStateOf<String?>(null) }
     var checkoutSupported by remember(session) { mutableStateOf<Boolean?>(null) }
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
     var destination by remember { mutableStateOf(DriverDestination.Online) }
@@ -75,7 +78,6 @@ private fun DriverApp() {
         val active = session ?: return@LaunchedEffect
         if (reconnecting) return@LaunchedEffect
         while (true) {
-            sharedOffersSupported = active.first.supportsDispatchStep("viper_ofertas_disponibles") == true
             checkoutSupported = active.first.supportsDispatchStep("viper_cierres_pendientes")
             kotlinx.coroutines.delay(60_000)
         }
@@ -119,7 +121,9 @@ private fun DriverApp() {
         ) {
             val current = session
             if (current != null) {
-                ShiftAlerts(current.first,current.second,offeredRideIds,deadlines,sharedOffers)
+                ShiftAlerts(current.first, current.second, offeredRideIds, deadlines,
+                    paused = driverPaused, sessionReady = !reconnecting && !busy,
+                    onAvailabilityError = { offersSyncError = it })
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Intentando recuperar la sesión. Verifica tu conexión a Internet.", color = Color(0xFF52677E))
@@ -163,20 +167,17 @@ private fun DriverApp() {
                             page = destination, vehicles = fleet, offeredRideIds = offeredRideIds, deadlines = deadlines,
                             checkoutSupported = checkoutSupported,
                             showDispatchGpsSharing = destination == DriverDestination.Online,
-                            sharedOffers = sharedOffers, onToggleSharedOffers = if (!sharedOffersSupported) null else { {
-                                scope.launch {
-                                    try {
-                                        val next = !sharedOffers
-                                        if (current.first.sharedOffersOnline(next, force = true)) { sharedOffers = next; error = null }
-                                        else error = "No se pueden activar ofertas: verifica la unidad asignada."
-                                    } catch (cancelled: CancellationException) { throw cancelled }
-                                      catch (_: Exception) { error = "No se pudo cambiar la disponibilidad para ofertas." }
-                                }
-                            } })
+                            driverPaused = driverPaused,
+                            offersSyncError = offersSyncError,
+                            onTogglePause = {
+                                val next = !driverPaused
+                                driverPaused = next
+                                pauseKey?.let { availabilityPrefs.edit().putBoolean(it, next).apply() }
+                            })
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, containerColor = Color.White, titleContentColor = Color(0xFF112A49), textContentColor = Color(0xFF48566A), icon = { Surface(shape = androidx.compose.foundation.shape.CircleShape, color = Color(0xFFFFF1C0)) { Text("↪", modifier = Modifier.padding(14.dp), color = Color(0xFF112A49), style = MaterialTheme.typography.headlineMedium) } }, title = { Text("¿Cerrar sesión?", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, text = { Text("Estás a punto de salir de tu cuenta de conductor. Podrás volver a ingresar cuando lo necesites.") }, confirmButton = { Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF112A49), contentColor = Color.White), onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { if(current.first.sharedOffersEnabled) try { current.first.sharedOffersOnline(false) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) {} ; logoutAction?.invoke(); session = null; accountClient = null; goOnline(); fleet = emptyList(); logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { OutlinedButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
+                if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false }, containerColor = Color.White, titleContentColor = Color(0xFF112A49), textContentColor = Color(0xFF48566A), icon = { Surface(shape = androidx.compose.foundation.shape.CircleShape, color = Color(0xFFFFF1C0)) { Text("↪", modifier = Modifier.padding(14.dp), color = Color(0xFF112A49), style = MaterialTheme.typography.headlineMedium) } }, title = { Text("¿Cerrar sesión?", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, text = { Text("Estás a punto de salir de tu cuenta de conductor. Podrás volver a ingresar cuando lo necesites.") }, confirmButton = { Button(colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF112A49), contentColor = Color.White), onClick = { confirmLogout = false; busy = true; error = null; scope.launch { try { try { current.first.sharedOffersOnline(false) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) {} ; logoutAction?.invoke(); session = null; accountClient = null; goOnline(); fleet = emptyList(); logoutAction = null; secret = "" } catch (cancelled: CancellationException) { throw cancelled } catch (ex: Exception) { error = "No se pudo cerrar la sesión. Intenta nuevamente." } finally { busy = false } } }) { Text("Cerrar sesión") } }, dismissButton = { OutlinedButton(onClick = { confirmLogout = false }) { Text("Cancelar") } })
             } else {
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {

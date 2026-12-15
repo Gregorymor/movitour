@@ -90,6 +90,7 @@ class MapProbe : Instrumentation() {
         runOnMainSync {
             activity.setContent {
                 MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
+                    var paused by remember { mutableStateOf(false) }
                     var page by remember { mutableStateOf(DriverDestination.Online) }
                     DriverDrawer(page, true, null, null, { page = it }) { openMenu ->
                     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -119,7 +120,7 @@ class MapProbe : Instrumentation() {
                                         packet = packet.copy(files = packet.files + slot.key)
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
-                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),showDispatchGpsSharing=true,onToggleSharedOffers={},
+                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo")),showDispatchGpsSharing=true,driverPaused=paused, onTogglePause={paused=!paused},
                                     readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting) else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
                                         if (progress == RideStatus.COMPLETED) listOf(

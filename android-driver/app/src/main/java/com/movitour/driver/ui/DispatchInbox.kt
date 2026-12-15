@@ -52,8 +52,9 @@ fun DispatchInbox(
     confirmAssignment: suspend (String,Int) -> Unit = { id,m -> repository.acceptRide(id,m) },
     advanceAssignment: suspend (String, String) -> String = { id, action -> repository.advanceRide(id, action) },
     waitAssignment: suspend (String) -> Boolean = { id -> repository.markWaiting(id) },
-    sharedOffers: Boolean = false,
-    onToggleSharedOffers: (() -> Unit)? = null,
+    driverPaused: Boolean = false,
+    offersSyncError: String? = null,
+    onTogglePause: (() -> Unit)? = null,
     checkoutSupported: Boolean? = true,
     showDispatchGpsSharing: Boolean = false,
     arriveAssignment: suspend (String) -> DriverCheckout = { repository.arriveAtDestination(it) },
@@ -177,7 +178,7 @@ fun DispatchInbox(
     }.sortedByDescending { it.date }
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
-    val pendingRides = rides.filter { it.status == RideStatus.PENDING }
+    val pendingRides = rides.filter { it.status == RideStatus.PENDING && (!driverPaused || !it.broadcast) }
     val occupied = rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) }
     val queuedAssignments = pendingRides.filterNot { it.broadcast }.sortedBy { it.requestedTime }
     val freeOffers = pendingRides.filter { it.broadcast }
@@ -186,8 +187,14 @@ fun DispatchInbox(
     var decision by remember { mutableStateOf<Pair<AssignedRide,Boolean>?>(null) }
     var eta by remember { mutableStateOf<Int?>(null) }
     var confirmedEta by remember { mutableStateOf(mapOf<String, Int>()) }
-    LaunchedEffect(foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, decision, acceptingRideId, offer, detailsForId, occupied) {
-        if (!foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null ||
+    LaunchedEffect(driverPaused) {
+        if (driverPaused) {
+            offer = null
+            decision = null
+        }
+    }
+    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, decision, acceptingRideId, offer, detailsForId, occupied) {
+        if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null ||
             picker != null || decision != null || acceptingRideId != null || offer != null) return@LaunchedEffect
         val ride = pendingRides.firstOrNull { it.id !in offeredIds && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && rideLocalDay(it.requestedTime) == today } ?: return@LaunchedEffect
         offeredIds.add(ride.id)
@@ -641,9 +648,11 @@ fun DispatchInbox(
         if (fixedGpsPage && !refs && !showScheduled && occupied && featuredRide == null) {
             Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
         }
-        if (fixedGpsPage && !refs && !showScheduled && featuredRide == null && onToggleSharedOffers != null) {
-            TextButton(onClick = onToggleSharedOffers, modifier = Modifier.fillMaxWidth()) {
-                Text(if (sharedOffers) "Pausar ofertas" else "Activar ofertas", color = navy)
+        if (fixedGpsPage && !refs && !showScheduled && featuredRide == null && onTogglePause != null) {
+            if (offersSyncError != null) Text(offersSyncError, color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = onTogglePause, modifier = Modifier.fillMaxWidth()) {
+                Text(if (driverPaused) "Volver en línea" else "Pausa", color = navy)
             }
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {

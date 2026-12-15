@@ -1,5 +1,7 @@
 package com.movitour.driver.data
 
+import kotlinx.coroutines.sync.withLock
+
 import com.movitour.driver.ui.AssignedRide
 import com.movitour.driver.ui.RideStatus
 import io.github.jan.supabase.SupabaseClient
@@ -68,6 +70,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     internal suspend fun reserveScheduledOffer(rideId: String): Boolean =
         client.postgrest.rpc("viper_reservar_oferta_programada", buildJsonObject { put("p_operacion", rideId) }).decodeAs<Boolean>()
 
+    private val availabilityLock = kotlinx.coroutines.sync.Mutex()
     var sharedOffersEnabled = false
         private set
     private var shareHeartbeatAt = 0L
@@ -83,14 +86,14 @@ class DispatchRideRepository(private val client: SupabaseClient) {
       catch (e: PostgrestRestException) { if (e.code == "PGRST202") false else null }
       catch (_: Exception) { null }
 
-    suspend fun sharedOffersOnline(on: Boolean, force: Boolean = false): Boolean {
+    suspend fun sharedOffersOnline(on: Boolean, force: Boolean = false): Boolean = availabilityLock.withLock {
         if (!on) sharedOffersEnabled = false
         val now = android.os.SystemClock.elapsedRealtime()
-        if (on && sharedOffersEnabled && !force && now - shareHeartbeatAt < 25000L) return true
+        if (on && sharedOffersEnabled && !force && now - shareHeartbeatAt < 25000L) return@withLock true
         val result = client.postgrest.rpc("viper_ofertas_en_linea", buildJsonObject { put("p_activo", on) }).decodeAs<Boolean>()
         sharedOffersEnabled = on && result
         if (sharedOffersEnabled) shareHeartbeatAt = now
-        return result
+        result
     }
 
     suspend fun publishDispatchGps(lat: Double, lng: Double, precisionMeters: Int): Boolean =
