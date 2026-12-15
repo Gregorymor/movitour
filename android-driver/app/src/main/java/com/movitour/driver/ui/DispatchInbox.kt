@@ -495,7 +495,7 @@ fun DispatchInbox(
         BoxWithConstraints(bodySpace) {
         val activeControlsHeight = if (featuredRide != null && !refs && !showScheduled) 108.dp else 0.dp
         val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
-            minOf(524.dp, maxHeight*0.80f, (maxHeight - activeControlsHeight - (if(showDispatchGpsSharing) 142.dp else 94.dp)).coerceAtLeast(56.dp))
+            minOf(524.dp, maxHeight*0.80f, (maxHeight - activeControlsHeight - 30.dp).coerceAtLeast(56.dp))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         if (canReturn && (page == DriverDestination.History || page == DriverDestination.Alerts)) {
             Button(
@@ -589,9 +589,20 @@ fun DispatchInbox(
             }
         }
         if (fixedGpsPage) {
-            if (!refs && !showScheduled) IntegratedDriverGps(vehicles, mapHeight, autoRequestLocation = !locationConsentManaged) { driverOfferFix = it }
-            if (showDispatchGpsSharing && locationConsentManaged && !refs && !showScheduled && com.movitour.driver.DispatchLocationService.status.isNotEmpty())
-                Text(com.movitour.driver.DispatchLocationService.status, style = MaterialTheme.typography.labelSmall)
+            if (!refs && !showScheduled) {
+                if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (error != null) {
+                    Text(error!!, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = { refresh++ }) { Text("Reintentar consulta") }
+                }
+                acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                IntegratedDriverGps(vehicles, mapHeight, autoRequestLocation = !locationConsentManaged) { fix ->
+                    driverOfferFix = fix
+                    if (showDispatchGpsSharing && fix != null) {
+                        com.movitour.driver.DispatchLocationService.offerForegroundFix(repository, fix)
+                    }
+                }
+            }
         }
         }
         val panelScroll=rememberScrollState()
@@ -602,6 +613,7 @@ fun DispatchInbox(
         Column(Modifier.fillMaxWidth().then(ridesArea), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (refs) InlineReferrals(repository) else {
         if (page != DriverDestination.History) {
+        if (!fixedGpsPage || showScheduled) {
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (error != null) {
             Text(error!!, color = MaterialTheme.colorScheme.error)
@@ -609,6 +621,7 @@ fun DispatchInbox(
         }
         if (!showScheduled) acceptanceMessage?.let { Text(it) }
         acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
         if (showScheduled) {
             ScheduledOffersPanel(repository, onReserved = { refresh++ })
             Text("Mis programadas", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
@@ -898,20 +911,18 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
     val notifyFix by rememberUpdatedState(onFreshFix)
     LaunchedEffect(fix, foreground, hasFreshFix) { notifyFix(fix.takeIf { foreground && hasFreshFix }) }
     DisposableEffect(Unit) { onDispose { notifyFix(null) } }
-    val height = mapHeight
-    DriverGoogleMap(fix, vehicles, height, foreground, hasFreshFix)
-    if (!hasFreshFix) Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
-            Text(if (active && !foreground) "GPS en pausa" else message,Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,maxLines=2)
-            if (foreground && !hasFreshFix) {
-                TextButton(onClick = {
-                    val settings = if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
-                    else android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-                    try { context.startActivity(settings) }
-                    catch (_: android.content.ActivityNotFoundException) { message = "Abre Ajustes y revisa la ubicación y los permisos." }
-                }) { Text("Ajustes GPS") }
-            }
-    }
+    val needsLocationSettings = !active || !listOf(android.location.LocationManager.GPS_PROVIDER,
+        android.location.LocationManager.NETWORK_PROVIDER).any { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+    DriverGoogleMap(fix, vehicles, mapHeight, foreground, hasFreshFix,
+        locationControlDescription = if (needsLocationSettings) "Ajustes GPS" else "Centrar en mi ubicación",
+        onLocationUnavailable = if (needsLocationSettings) ({
+            val settings = if (!permitted())
+                android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + context.packageName))
+            else android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            runCatching { context.startActivity(settings) }
+            Unit
+        }) else null,
+        locationStatus = if (!hasFreshFix) message else null)
 }
 
 @Composable
