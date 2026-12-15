@@ -96,9 +96,9 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         result
     }
 
-    suspend fun publishDispatchGps(lat: Double, lng: Double, precisionMeters: Int): Boolean =
-        client.postgrest.rpc("viper_publicar_gps_unidad", buildJsonObject {
-            put("p_lat", lat); put("p_lng", lng); put("p_precision", precisionMeters)
+    suspend fun publishDispatchGps(lat: Double, lng: Double, precisionMeters: Int, paused: Boolean): Boolean =
+        client.postgrest.rpc("viper_publicar_gps_unidad_v2", buildJsonObject {
+            put("p_lat", lat); put("p_lng", lng); put("p_precision", precisionMeters); put("p_en_pausa", paused)
         }).decodeAs<Boolean>()
 
     suspend fun clearDispatchGps(): Boolean =
