@@ -153,6 +153,17 @@ class MapProbe : Instrumentation() {
                                     }
                                 } else if (page == DriverDestination.Passenger) PassengerScreen(null, { page = DriverDestination.Online }) else if (page == DriverDestination.Profile) {
                                     DriverProfileCard(Json.parseToJsonElement("""{"nombre":"Conductor de prueba","categoria":"socio_conductor","licencia_vence":"2028-01-15","vehiculos_asignados":[{"placa":"ABC-0123","unidad":105}]}""").jsonObject)
+                                    var testPhone by remember { mutableStateOf("+593900000000") }
+                                    DriverContactCard("conductor@example.org", testPhone, true,
+                                        onEmail = { next ->
+                                            check(next == "nuevo@example.org")
+                                            android.util.Log.i("MapProbe", "synthetic email change requested; no mail sent")
+                                            "Solicitud iniciada. Revisa tus correos para verificar el cambio."
+                                        },
+                                        onPhone = { next ->
+                                            check(next == "+593987654321")
+                                            testPhone = next
+                                        })
                                     var packet by remember { mutableStateOf(DriverDocumentPacket()) }
                                     DriverDocumentsForm(packet, false, onRetry = {}, onPick = { slot ->
                                         packet = packet.copy(files = packet.files + slot.key)

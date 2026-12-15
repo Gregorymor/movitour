@@ -17,6 +17,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.CancellationException
@@ -58,6 +62,7 @@ internal fun DriverProfileScreen(client: SupabaseClient, driverId: String, back:
     val data = profile
     if (data != null) {
         DriverProfileCard(data, portrait)
+        DriverProfileContact(client, driverId)
         DriverDocumentsScreen(client, driverId)
     } else {
         Text("Mi perfil", style = MaterialTheme.typography.headlineSmall)
@@ -83,7 +88,7 @@ internal fun DriverProfileCard(data: JsonObject, portrait: ImageBitmap? = null) 
         else -> "Por clasificar"
     }
     Text("Mi perfil", style = MaterialTheme.typography.headlineSmall, color = navy)
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F8FC))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -100,7 +105,10 @@ internal fun DriverProfileCard(data: JsonObject, portrait: ImageBitmap? = null) 
                 Column(Modifier.weight(1f)) {
                     Text(data.label("nombre") ?: "Conductor", color = navy,
                         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(kind, color = navy)
+                    Surface(color = Color(0xFFFFE9A4), shape = MaterialTheme.shapes.small) {
+                        Text(kind, color = navy, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
                 }
             }
             data.label("tipo_licencia")?.let { Text("Tipo de licencia: " + it) }
@@ -125,6 +133,46 @@ internal fun DriverProfileCard(data: JsonObject, portrait: ImageBitmap? = null) 
             }
         }
     }
+}
+
+@Composable
+private fun DriverProfileContact(client: SupabaseClient, driverId: String) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var email by remember(client, driverId) { mutableStateOf(client.auth.currentUserOrNull()?.email) }
+    var number by remember(client, driverId) { mutableStateOf<String?>(null) }
+    var phoneAvailable by remember(client, driverId) { mutableStateOf(false) }
+    suspend fun loadPhone(phone: String? = null): String? {
+        val payload = buildJsonObject { if (phone != null) put("p_telefono", phone) }
+        val result = client.postgrest.rpc("viper_mi_telefono_conductor", payload).decodeAs<JsonObject>()
+        check(result.label("conductor_id") == driverId)
+        return result.label("telefono")
+    }
+    LaunchedEffect(client, driverId, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                email = client.auth.retrieveUserForCurrentSession(updateSession = false).email
+            } catch (cancelled: CancellationException) { throw cancelled }
+              catch (_: Exception) { /* Keep the last known email in this session. */ }
+            try {
+                number = loadPhone()
+                phoneAvailable = true
+            } catch (cancelled: CancellationException) { throw cancelled }
+              catch (_: Exception) { phoneAvailable = false }
+        }
+    }
+    DriverContactCard(email, number, phoneAvailable,
+        onEmail = { next ->
+            val returned = client.auth.updateUser(redirectUrl = "https://viper.moviturs.com/conductores") { this.email = next }
+            val current = returned.email
+            email = current ?: email
+            if (current.equals(next, ignoreCase = true)) "Correo actualizado."
+            else "Solicitud iniciada. Revisa tus correos para verificar el cambio."
+        },
+        onPhone = { next ->
+            val saved = loadPhone(next)
+            check(saved == next)
+            number = saved
+        })
 }
 
 internal suspend fun loadPortrait(client: SupabaseClient, path: String): ImageBitmap? =

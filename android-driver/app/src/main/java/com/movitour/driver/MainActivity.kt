@@ -90,6 +90,7 @@ private fun DriverApp() {
     }
     var offersSyncError by remember(session) { mutableStateOf<String?>(null) }
     var checkoutSupported by remember(session) { mutableStateOf<Boolean?>(null) }
+    var fleetSafetySupported by remember(session) { mutableStateOf(false) }
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
     var destination by remember { mutableStateOf(DriverDestination.Online) }
     var fleet by remember { mutableStateOf(emptyList<Vehicle>()) }
@@ -118,6 +119,7 @@ private fun DriverApp() {
         if (reconnecting) return@LaunchedEffect
         while (true) {
             checkoutSupported = active.first.supportsDispatchStep("viper_cierres_pendientes_v2")
+            fleetSafetySupported = active.first.supportsDispatchStep("viper_listar_avisos_seguridad") == true
             kotlinx.coroutines.delay(60_000)
         }
     }
@@ -145,7 +147,7 @@ private fun DriverApp() {
         }
     }
 
-    val fleetSafetySender: (suspend () -> Boolean)? = session?.first?.let { repo ->
+    val fleetSafetySender: (suspend () -> Boolean)? = session?.first?.takeIf { fleetSafetySupported }?.let { repo ->
         val send: suspend () -> Boolean = { repo.sendFleetSafetyAlert() }
         send
     }
@@ -173,7 +175,7 @@ private fun DriverApp() {
         ) {
             val current = session
             if (current != null) {
-                FleetSafetyInbox(current.first, current.second, !reconnecting && !busy, showBanner = !chatPage)
+                if (fleetSafetySupported) FleetSafetyInbox(current.first, current.second, !reconnecting && !busy, showBanner = !chatPage)
                 val gpsPermissionFlow = com.movitour.driver.ui.DispatchGpsConsent(current.first, current.second, driverPaused, !reconnecting && !busy)
                 ShiftAlerts(current.first, current.second, offeredRideIds, deadlines,
                     paused = driverPaused, sessionReady = !reconnecting && !busy, showPrompt = !gpsPermissionFlow,
