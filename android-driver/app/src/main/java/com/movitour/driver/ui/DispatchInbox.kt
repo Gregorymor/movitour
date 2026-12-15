@@ -119,6 +119,17 @@ fun DispatchInbox(
     var secondsLeft by remember { mutableIntStateOf(OFFER_WINDOW_SECONDS) }
     var offerSoundInForeground by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val tripExtras = remember(context, authenticatedDriverId) {
+        TripAdditionStore(context.getSharedPreferences("trip_additions", android.content.Context.MODE_PRIVATE), authenticatedDriverId)
+    }
+    var extrasRevision by remember(tripExtras) { mutableIntStateOf(0) }
+    fun additions(id: String): TripAdditions {
+        @Suppress("UNUSED_VARIABLE") val revision = extrasRevision
+        return tripExtras.read(id)
+    }
+    fun saveAdditions(id: String, value: TripAdditions) { tripExtras.put(id, value); extrasRevision++ }
+    var extraStopRide by remember { mutableStateOf<String?>(null) }
+    var extraStopText by remember { mutableStateOf("") }
     var driverOfferFix by remember(authenticatedDriverId) { mutableStateOf<android.location.Location?>(null) }
     val owner = remember(context) {
         generateSequence(context) { ctx -> (ctx as? android.content.ContextWrapper)?.baseContext?.takeUnless { it === ctx } }
@@ -520,6 +531,8 @@ fun DispatchInbox(
                                 return@launch
                             }
                             val summary = arriveAssignment(ride.id)
+                            val extras = additions(ride.id)
+                            if (extras.startedAt != 0L) saveAdditions(ride.id, extras.resume(System.currentTimeMillis()))
                             val arrived = ride.copy(checkout = summary)
                             rides = rides.map { if (it.id == ride.id) arrived else it }
                             checkoutRide = arrived
@@ -541,12 +554,37 @@ fun DispatchInbox(
                 }
             }) { Text("Confirmar") } })
     }
+    extraStopRide?.let { id ->
+        val stops = additions(id)
+        val address = extraStopText.trim()
+        val proposed = stops.copy(stops = stops.stops + address)
+        val fits = proposed.stopNote().length <= 380 && proposed.stops.size <= 8
+        val writable = rides.any { it.id == id && it.status == RideStatus.BOARDED && it.checkout == null }
+        AlertDialog(onDismissRequest = { extraStopRide = null }, title = { Text("Direcciones adicionales") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                stops.stops.forEachIndexed { index, stop -> Text("${index + 1}. $stop") }
+                OutlinedTextField(extraStopText, { extraStopText = it.take(120) }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Nueva dirección o parada") }, minLines = 1, maxLines = 2)
+                Text("Se guarda en esta carrera y se envía a Central al cerrarla.")
+                if (!fits) Text("Llegaste al límite de direcciones de esta carrera.", color = MaterialTheme.colorScheme.error)
+            } },
+            confirmButton = { Button(enabled = address.isNotEmpty() && fits && writable, onClick = {
+                saveAdditions(id, proposed)
+                extraStopRide = null
+            }) { Text("Agregar dirección") } },
+            dismissButton = { TextButton(onClick = { extraStopRide = null }) { Text("Volver") } })
+    }
     checkoutRide?.let { ride ->
         val checkout = ride.checkout
         if (checkout != null) {
             var rating by remember(ride.id) { mutableIntStateOf(0) }
             var received by remember(ride.id) { mutableStateOf(false) }
-            var waitText by remember(ride.id) { mutableStateOf(checkout.waitMinutes?.toString().orEmpty()) }
+            val extras = additions(ride.id)
+            val extraMinutes = extras.minutes(System.currentTimeMillis())
+            val totalMinutes = if (extraMinutes > 0) ((checkout.waitMinutes ?: 0) + extraMinutes).coerceAtMost(1440) else checkout.waitMinutes
+            val stopNote = extras.stopNote()
+            val noteLimit = if (stopNote.isEmpty()) 500 else 499 - stopNote.length
+            var waitText by remember(ride.id) { mutableStateOf(totalMinutes?.toString().orEmpty()) }
             var note by remember(ride.id) { mutableStateOf("") }
             var closeError by remember(ride.id) { mutableStateOf<String?>(null) }
             val waitEdited = waitText.isNotEmpty() && waitText != checkout.waitMinutes?.toString()
@@ -588,9 +626,10 @@ fun DispatchInbox(
                             label = { Text("Tiempo de espera (minutos)") },
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             supportingText = { if (!waitValid) Text("Ingresa entre 0 y 1440 minutos.") })
-                        OutlinedTextField(note, { if (it.length <= 500) note = it }, modifier = Modifier.fillMaxWidth(),
+                        if (stopNote.isNotEmpty()) Text(stopNote, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedTextField(note, { if (it.length <= noteLimit) note = it }, modifier = Modifier.fillMaxWidth(),
                             enabled = !closing, minLines = 2, maxLines = 4, label = { Text("Comentario o novedades") },
-                            supportingText = { Text("${note.length}/500") })
+                            supportingText = { Text("${note.length}/$noteLimit") })
                         closeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 },
@@ -606,10 +645,12 @@ fun DispatchInbox(
                                 closeError = null
                                 val amount = checkout.amount.takeIf { collectDirect }
                                 val stars = rating.takeIf { it > 0 }
-                                val detail = note.trim().ifEmpty { null }
+                                val detail = listOf(stopNote, note.trim()).filter { it.isNotBlank() }.joinToString("\n").ifEmpty { null }
                                 if (waitEdited || detail != null)
                                     closeWithDetails(ride.id, collectDirect && received, amount, stars, waitValue.takeIf { waitEdited }, detail)
                                 else closeAssignment(ride.id, collectDirect && received, amount, stars)
+                                tripExtras.clear(ride.id)
+                                extrasRevision++
                                 checkoutRide = null
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.COMPLETED, checkout = null) else it }
                                 acceptanceMessage = ride.number + ": Terminada"
@@ -721,9 +762,11 @@ fun DispatchInbox(
             val phase = if (featuredRide.checkout != null) "En destino" else if (waiting) "En espera" else if (boarding) "En camino" else "A bordo"
             val start = featuredRide.waitStartedAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
                 ?: localWaitStarted?.takeIf { it.first == featuredRide.id }?.second
-            val elapsed = if (waiting && start != null) java.time.Duration.between(start, now).seconds.coerceAtLeast(0L) else null
+            val onboardWait = additions(featuredRide.id)
+            val elapsed = if (waiting && start != null) java.time.Duration.between(start, now).seconds.coerceAtLeast(0L)
+                else onboardWait.elapsed(now.toEpochMilli()).takeIf { it > 0 || onboardWait.startedAt != 0L }?.div(1000L)
             val clock = elapsed?.let { String.format(java.util.Locale.ROOT, " · %02d:%02d", it / 60, it % 60) }.orEmpty()
-            Text(phase + clock, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            Text(phase + if (!boarding && clock.isNotEmpty()) " · Espera" + clock else clock, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 textAlign = TextAlign.Center, color = navy, fontWeight = FontWeight.SemiBold)
         }
         if (fixedGpsPage) {
@@ -885,6 +928,23 @@ fun DispatchInbox(
                 }
                 RideNavButton("Detalles de la carrera", Modifier.weight(1.18f), maxLines = 2) {
                     detailsForId = featuredRide.id
+                }
+            }
+        }
+        if (fixedGpsPage && !refs && !showScheduled && checkoutSupported == true &&
+            featuredRide?.status == RideStatus.BOARDED && featuredRide.checkout == null) {
+            val ride = featuredRide
+            val extra = additions(ride.id)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RideNavButton(if (extra.stops.isEmpty()) "+ Direcciones" else "+ Direcciones (${extra.stops.size})", Modifier.weight(1f), maxLines = 2) {
+                    extraStopText = ""
+                    extraStopRide = ride.id
+                }
+                RideNavButton(if (extra.startedAt == 0L) "Espera" else "Reanudar viaje", Modifier.weight(1f),
+                    active = extra.startedAt != 0L, enabled = acceptingRideId == null) {
+                    val time = System.currentTimeMillis()
+                    val value = additions(ride.id)
+                    saveAdditions(ride.id, if (value.startedAt == 0L) value.copy(startedAt = time) else value.resume(time))
                 }
             }
         }

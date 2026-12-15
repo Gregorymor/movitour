@@ -140,6 +140,9 @@ class MapProbe : Instrumentation() {
             check(com.movitour.driver.ui.pickupCoordinates("https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886") == (-2.178 to -79.886))
             android.util.Log.i("MapProbe","pickup distance checks passed")
         }
+        val firstPause = com.movitour.driver.ui.TripAdditions(startedAt = 10_000L).resume(50_000L)
+        val secondPause = firstPause.copy(startedAt = 80_000L).resume(120_000L)
+        check(firstPause.waitMillis == 40_000L && secondPause.waitMillis == 80_000L && secondPause.minutes(200_000L) == 1)
         var accepted: String? = null
         var progress = RideStatus.ACCEPTED
         var waiting = false
@@ -244,7 +247,7 @@ class MapProbe : Instrumentation() {
                                     },
                                     closeWithDetails = { id, paid, amount, rating, minutes, comment ->
                                         check(testOffers && id == accepted && paid && amount == 5.5 && rating == 4)
-                                        check(progress == RideStatus.BOARDED && checkout != null && minutes == 7 && comment == "Prueba de cierre")
+                                        check(progress == RideStatus.BOARDED && checkout != null && minutes == 7 && comment == "Paradas: Parada de prueba\nPrueba de cierre")
                                         progress = RideStatus.COMPLETED
                                         checkout = null
                                         android.util.Log.i("MapProbe","mock closed " + id + " with wait and comment")
