@@ -140,8 +140,10 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
         val active = session ?: return@LaunchedEffect
         if (reconnecting) return@LaunchedEffect
         while (true) {
-            checkoutSupported = active.first.supportsDispatchStep("viper_cierres_pendientes_v2")
-            fleetSafetySupported = active.first.supportsDispatchStep("viper_listar_avisos_seguridad") == true
+            kotlinx.coroutines.withTimeoutOrNull(7_000L) { active.first.supportsDispatchStep("viper_cierres_pendientes_v2") }
+                ?.let { checkoutSupported = it }
+            kotlinx.coroutines.withTimeoutOrNull(7_000L) { active.first.supportsDispatchStep("viper_listar_avisos_seguridad") }
+                ?.let { fleetSafetySupported = it }
             kotlinx.coroutines.delay(60_000)
         }
     }

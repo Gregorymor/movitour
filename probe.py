@@ -253,8 +253,12 @@ def test_offer_and_checkout():
  find('Reanudar viaje',True,exact=True)
  find('Espera',exact=True)
  adb('shell','run-as',app,'touch','files/test-poll-unavailable')
- find('No se pudo actualizar la lista de carreras.',exact=True)
+ time.sleep(5)
+ find('✓ A bordo',exact=True)
+ state=adb('exec-out','cat','/sdcard/ui.xml').decode()
+ assert 'Reintentar consulta' not in state and 'No pudimos consultar' not in state
  find('Terminar carrera',True)
+ print('OK sincronización fallida no tapa la vista ni bloquea el cierre verificado',flush=True)
  find('Confirmar fin de la carrera')
  tap_exact('Confirmar')
  find('Total a pagar')

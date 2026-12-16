@@ -128,6 +128,7 @@ fun DispatchInbox(
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
 
+    val currentAssignmentsReader by rememberUpdatedState(readAssignments)
     val offeredIds = offeredRideIds ?: remember(repository, authenticatedDriverId) { mutableSetOf<String>() }
     var offer by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, Long>?>(null) }
     var secondsLeft by remember { mutableIntStateOf(OFFER_WINDOW_SECONDS) }
@@ -160,23 +161,41 @@ fun DispatchInbox(
     }
     LaunchedEffect(repository, authenticatedDriverId, refresh, foreground) {
         if (!foreground) return@LaunchedEffect
-        loading = true
+        var consecutiveFailures = 0
         while (true) {
+            loading = !assignmentsLoaded
             try {
-                val latest = readAssignments()
+                val latest = kotlinx.coroutines.withTimeout(12_000L) { currentAssignmentsReader() }
                 if (acceptingRideId == null) {
-                    rides = latest
+                    val previous = rides.associateBy { it.id }
+                    rides = latest.map { next ->
+                        val old = previous[next.id]?.takeIf { !it.broadcast && !next.broadcast && it.status == next.status }
+                        if (old == null) next else next.copy(
+                            checkout = next.checkout ?: old.checkout,
+                            waitingForPassenger = next.waitingForPassenger || old.waitingForPassenger,
+                            waitStartedAt = next.waitStartedAt ?: old.waitStartedAt)
+                    }
                     assignmentsLoaded = true
                 }
+                consecutiveFailures = 0
                 error = null
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                consecutiveFailures++
+                error = "No pudimos consultar las carreras de Despacho."
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                error = "No se pudo actualizar la lista de carreras."
+            } catch (_: Exception) {
+                consecutiveFailures++
+                error = "No pudimos consultar las carreras de Despacho."
             } finally {
                 loading = false
             }
-            kotlinx.coroutines.delay(if(error==null && page in listOf(DriverDestination.Online,DriverDestination.Alerts)) 3000L else 10000L)
+            kotlinx.coroutines.delay(when {
+                consecutiveFailures >= 3 -> 12_000L
+                consecutiveFailures > 0 -> 4_000L
+                page in listOf(DriverDestination.Online, DriverDestination.Alerts) -> 3_000L
+                else -> 10_000L
+            })
         }
     }
 
@@ -512,11 +531,12 @@ fun DispatchInbox(
         val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
         AssignedPassengerDialog(confirmedRide, readPassenger, onDismiss = { detailsForId = null })
     }
-    // A failed list refresh does not authorize a state change. For a known boarded
-    // assignment the checkout RPC still verifies ownership and status independently.
+    // Keep the last verified active ride usable during a read failure. The
+    // mutation RPCs still verify assignment and state; no optimistic completion.
     fun canProgressRide(ride: AssignedRide): Boolean =
         acceptingRideId == null && rides.any { it.id == ride.id && it.status == ride.status && !it.broadcast } &&
-            (error == null || (ride.status == RideStatus.BOARDED && (ride.checkout != null || checkoutSupported == true)))
+            (error == null || ride.status == RideStatus.ACCEPTED ||
+                (ride.status == RideStatus.BOARDED && (ride.checkout != null || checkoutSupported != false)))
 
     var checkoutRide by remember { mutableStateOf<AssignedRide?>(null) }
     var progressRide by remember { mutableStateOf<AssignedRide?>(null) }
@@ -557,11 +577,7 @@ fun DispatchInbox(
                 scope.launch {
                     try {
                         if (!boarding && !legacyClose) {
-                            if (checkoutSupported != true) {
-                                acceptanceError = "No se pudo verificar el nuevo cierre. Revisa la conexión antes de volver a intentar."
-                                return@launch
-                            }
-                            val summary = arriveAssignment(ride.id)
+                            val summary = kotlinx.coroutines.withTimeout(12_000L) { arriveAssignment(ride.id) }
                             val extras = additions(ride.id)
                             if (extras.startedAt != 0L) saveAdditions(ride.id, extras.resume(System.currentTimeMillis()))
                             val arrived = ride.copy(checkout = summary)
@@ -570,7 +586,7 @@ fun DispatchInbox(
                             acceptanceMessage = ride.number + ": Llegada registrada"
                             return@launch
                         }
-                        when (advanceAssignment(ride.id, action)) {
+                        when (kotlinx.coroutines.withTimeout(12_000L) { advanceAssignment(ride.id, action) }) {
                             expected -> {
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = next, waitingForPassenger = false) else it }
                                 acceptanceMessage = ride.number + if (boarding) ": Abordado" else ": Terminada"
@@ -579,6 +595,8 @@ fun DispatchInbox(
                             "avisos_pendientes" -> acceptanceError = "Central debe confirmar los avisos al conductor y al cliente antes de terminar la carrera."
                             else -> acceptanceError = "No se pudo cambiar el estado. Verifica la asignación con Central."
                         }
+                    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                        acceptanceError = "Despacho no confirmó el cambio. Revisa el estado antes de repetir."
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { acceptanceError = "No se pudo confirmar el cambio. Revisa la carrera antes de repetir." }
                     finally { acceptingRideId = null; refresh++ }
@@ -834,8 +852,8 @@ fun DispatchInbox(
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
         if (fixedGpsPage && !showPausePicker && timedPauseBusy) Text("Confirmando disponibilidad…",
             style = MaterialTheme.typography.labelMedium)
-        if (fixedGpsPage && offersSyncError != null) Text(offersSyncError, color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.labelMedium)
+        if (fixedGpsPage && featuredRide == null && error == null && offersSyncError != null)
+            Text(offersSyncError, color = Color(0xFF52677E), style = MaterialTheme.typography.labelMedium)
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED
             val waiting = boarding && featuredRide.waitingForPassenger
@@ -851,10 +869,9 @@ fun DispatchInbox(
         }
         if (fixedGpsPage) {
             if (!refs && !showScheduled) {
-                if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                if (error != null) {
-                    Text(error!!, color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = { refresh++ }) { Text("Reintentar consulta") }
+                if (error != null && !assignmentsLoaded) {
+                    Text("Las carreras aún no están disponibles.", color = Color(0xFF52677E),
+                        style = MaterialTheme.typography.labelMedium)
                 }
                 acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 IntegratedDriverGps(vehicles, mapHeight, autoRequestLocation = !locationConsentManaged) { fix ->

@@ -202,20 +202,25 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 scheduledRelease = DispatchSchedule.releaseAt(row.fechaServicio, row.creadoEn)
             )
         }
-        val offers = try { sharedOffers() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        val offers = try { kotlinx.coroutines.withTimeoutOrNull(1_500L) { sharedOffers() }.orEmpty() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
         val proposals = offers.map { offer ->
             AssignedRide(offer.id, "Se muestra al aceptar", "Se muestra al aceptar", offer.dispatchedAt,
                 offer.driverFare?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
                 RideStatus.PENDING, offer.numero ?: "Oferta de Central", broadcast = true, noticeSeconds = offer.noticeSeconds)
         }
         val waitingStages = try {
-            assigned.filter { it.status == RideStatus.ACCEPTED }.map { it.id }.chunked(70).flatMap { ids ->
-                client.postgrest.rpc("viper_etapas_carreras", buildJsonObject { put("p_ids", JsonArray(ids.map { JsonPrimitive(it) })) })
-                    .decodeList<DriverStage>()
-            }.filter { it.etapa == "en_espera" }.associateBy { it.id }
+            kotlinx.coroutines.withTimeoutOrNull(1_500L) {
+                assigned.filter { it.status == RideStatus.ACCEPTED }.map { it.id }.chunked(70).flatMap { ids ->
+                    client.postgrest.rpc("viper_etapas_carreras", buildJsonObject { put("p_ids", JsonArray(ids.map { JsonPrimitive(it) })) })
+                        .decodeList<DriverStage>()
+                }.filter { it.etapa == "en_espera" }.associateBy { it.id }
+            }.orEmpty()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
         val checkouts = if (assigned.any { it.status == RideStatus.BOARDED }) {
-            try { client.postgrest.rpc("viper_cierres_pendientes_v2").decodeList<PendingCheckout>().associate { it.id to it.cobro } }
+            try { kotlinx.coroutines.withTimeoutOrNull(1_500L) {
+                client.postgrest.rpc("viper_cierres_pendientes_v2").decodeList<PendingCheckout>().associate { it.id to it.cobro }
+            }.orEmpty() }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
         } else emptyMap()
         // Use only the already authorized driver portal, matching immutable service numbers.
@@ -225,7 +230,10 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         if(activeNumbers.isNotEmpty() && (now-passengerLabelsAt>=60_000L || !passengerLabelFetchedFor.containsAll(activeNumbers))) {
             passengerLabelsAt=now
             passengerLabelFetchedFor=activeNumbers
-            try { passengerLabels=portalHistory().filter { it.number != "—" }.associate { it.number to it.passenger } }
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(1_500L) { portalHistory().filter { it.number != "—" }.associate { it.number to it.passenger } }
+                    ?.let { passengerLabels = it }
+            }
             catch(e:kotlinx.coroutines.CancellationException) { throw e }
             catch(_:Exception) {}
         }

@@ -105,6 +105,7 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
         var confirmed: Boolean? = null
         var nextAttempt = 0L
         var lastDesired: Boolean? = null
+        var failures = 0
         while (isActive) {
             val desired = requestedReady && !requestedPaused &&
                 (backgroundAllowed || lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
@@ -112,14 +113,16 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
             if (lastDesired != desired || now >= nextAttempt) {
                 lastDesired = desired
                 val ok = try {
-                    if (!desired && confirmed == false) true else repo.sharedOffersOnline(desired)
+                    if (!desired && confirmed == false) true
+                    else kotlinx.coroutines.withTimeoutOrNull(8_000L) { repo.sharedOffersOnline(desired) } == true
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
                 if (ok) confirmed = desired
                 else confirmed = null
+                failures = if (ok || !requestedReady) 0 else failures + 1
                 reportAvailability(when {
-                    ok || !requestedReady -> null
-                    desired -> "No se pudo conectar a Despacho. Reintentando…"
-                    requestedPaused -> "La pausa aún no se confirma en Despacho. Reintentando…"
+                    failures < 3 -> null
+                    desired -> "Las ofertas nuevas no están disponibles por ahora."
+                    requestedPaused -> "Despacho todavía no ha confirmado la pausa."
                     else -> null
                 })
                 nextAttempt = SystemClock.elapsedRealtime() + 5000L
