@@ -43,22 +43,30 @@ internal data class RideAlertTarget(val id: String, val scheduled: Boolean, val 
 }
 
 fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = false) {
+    val expiry = SystemClock.elapsedRealtime() + seconds * 1000L
     val openOffer = PendingIntent.getActivity(ctx, id.hashCode(),
-        Intent(ctx, MainActivity::class.java).setAction(OPEN_RIDE_ALERT)
-            .setData(android.net.Uri.Builder().scheme("viper-driver").authority("alert").appendPath(id).build())
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra("rideId", id).putExtra("scheduled", scheduled)
-            .putExtra("expiry", SystemClock.elapsedRealtime() + seconds * 1000L),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
+        rideAlertIntent(ctx, MainActivity::class.java, id, scheduled, expiry), PendingIntent.FLAG_IMMUTABLE)
     val nm = ctx.getSystemService(NotificationManager::class.java)
-    rideAlertChannel(ctx, nm)
-    nm.notify(id.hashCode(), Notification.Builder(ctx,RIDE_ALERT_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+    val channel = rideAlertChannel(ctx, nm)
+    val publicNotice = Notification.Builder(ctx, RIDE_ALERT_CHANNEL)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Movitour · Aviso de Central")
+        .setContentText("Toca para abrir la carrera")
+        .setContentIntent(openOffer)
+        .build()
+    val notice = Notification.Builder(ctx,RIDE_ALERT_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(if (scheduled) "Tu carrera programada está próxima" else "Nueva carrera de Movitour")
         .setContentText(if (scheduled) "Toca para abrir la carrera ya asignada a tu unidad" else "Toca para responder o consultar Disponibles")
         .setTimeoutAfter(seconds*1000L).setContentIntent(openOffer).setAutoCancel(true).setOnlyAlertOnce(true)
         .addAction(Notification.Action.Builder(null, if (scheduled) "Ver carrera" else "Ver oferta", openOffer).build())
-        .setVisibility(Notification.VISIBILITY_PRIVATE).build())
+        .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
+    if (channel.importance >= NotificationManager.IMPORTANCE_HIGH && fullScreenRideAlertsAllowed(ctx, nm)) {
+        val lockedAlert = PendingIntent.getActivity(ctx, id.hashCode(),
+            rideAlertIntent(ctx, RideLockAlertActivity::class.java, id, scheduled, expiry).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE)
+        notice.setFullScreenIntent(lockedAlert, true)
+    }
+    nm.notify(id.hashCode(), notice.build())
 }
 
 @Composable

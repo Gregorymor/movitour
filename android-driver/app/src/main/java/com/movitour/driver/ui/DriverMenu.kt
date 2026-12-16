@@ -81,6 +81,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
     if (!enabled) { content({}); return }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var showSafety by remember { mutableStateOf(false) }
+    var showLockAlertSettings by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val navy = Color(0xFF112A49)
@@ -182,6 +183,10 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Configuración", Icons.Outlined.Settings) {
                     launchIntent(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
                 }
+                entry("Aviso con pantalla bloqueada", Icons.Outlined.Notifications) {
+                    showLockAlertSettings = true
+                }
+                if (showLockAlertSettings) com.movitour.driver.RideLockAlertSettings { showLockAlertSettings = false }
                 entry("Soporte", Icons.Outlined.HeadsetMic) {
                     launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://viper.moviturs.com/contacto-movitour.html")))
                 }

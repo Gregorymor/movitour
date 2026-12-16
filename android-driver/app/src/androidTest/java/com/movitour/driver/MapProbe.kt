@@ -115,6 +115,13 @@ class MapProbe : Instrumentation() {
                 .putExtra("expiry", android.os.SystemClock.elapsedRealtime() + 60_000))?.id == "TEST-002")
             check(RideAlertTarget.from(Intent().setAction(OPEN_RIDE_ALERT).putExtra("rideId", "TEST-002")
                 .putExtra("expiry", 0L)) == null)
+            val lockExpiry = android.os.SystemClock.elapsedRealtime() + 60_000
+            val lockIntent = rideAlertIntent(targetContext, RideLockAlertActivity::class.java, "TEST-002", false, lockExpiry)
+            check(lockIntent.component?.className == RideLockAlertActivity::class.java.name)
+            check(RideAlertTarget.from(lockIntent)?.id == "TEST-002")
+            check(!fullScreenRideAlertsAllowed(targetContext,
+                targetContext.getSystemService(android.app.NotificationManager::class.java)))
+            android.util.Log.i("MapProbe", "OK alerta de bloqueo apunta a la oferta exacta y requiere activación")
             notifyRide(targetContext,"TEST-002",60)
         }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
