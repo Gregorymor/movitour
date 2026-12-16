@@ -22,9 +22,10 @@ import kotlinx.serialization.json.*
 // Instrumentation only. No credentials or live dispatch data.
 class MapProbe : Instrumentation() {
     private var testOffers = false
+    private var compactActive = false
     private var testChat = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -182,7 +183,6 @@ class MapProbe : Instrumentation() {
         val firstPause = com.movitour.driver.ui.TripAdditions(startedAt = 10_000L).resume(50_000L)
         val secondPause = firstPause.copy(startedAt = 80_000L).resume(120_000L)
         check(firstPause.waitMillis == 40_000L && secondPause.waitMillis == 80_000L && secondPause.minutes(200_000L) == 1)
-        val compactActive = arguments.getString("compactActive") == "yes"
         var accepted: String? = if (compactActive) "TEST-001" else null
         var progress = if (compactActive) RideStatus.BOARDED else RideStatus.ACCEPTED
         var waiting = false
