@@ -10,8 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.movitour.driver.R
 import com.movitour.driver.data.AssignedPassenger
 import kotlinx.coroutines.CancellationException
 
@@ -69,11 +72,37 @@ internal fun AssignedPassengerDialog(
                         Text(info.telefono?.takeIf { it.isNotBlank() } ?: "Teléfono no registrado",
                             style = MaterialTheme.typography.bodyLarge)
                         val phone = info.telefono.orEmpty().filter { it.isDigit() || it == '+' }
+                        val whatsapp = normalizeDriverContactPhone(info.telefono.orEmpty())?.removePrefix("+")
                         if (phone.matches(Regex("[+]?[0-9]{7,15}"))) {
-                            Button(onClick = { launch(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null), "No se pudo abrir el marcador.") },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166546), contentColor = Color.White)) {
-                                Text("Llamar al pasajero", fontWeight = FontWeight.SemiBold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(
+                                    onClick = { launch(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null), "No se pudo abrir el marcador.") },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166546), contentColor = Color.White)
+                                ) {
+                                    Text("Llamar al pasajero", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                }
+                                if (whatsapp != null) OutlinedButton(
+                                    onClick = {
+                                        val uri = Uri.Builder().scheme("https").authority("wa.me").appendPath(whatsapp).build()
+                                        val opened = listOf("com.whatsapp", "com.whatsapp.w4b").any { pkg ->
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg)) }.isSuccess
+                                        }
+                                        actionError = if (opened) null else "No se pudo abrir WhatsApp. Puedes llamar al pasajero."
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF166546))
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_whatsapp_contact), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(3.dp))
+                                    Text("Escribir al cliente", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                }
                             }
+                        }
+                        actionError?.takeIf { it.startsWith("No se pudo abrir WhatsApp") }?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error)
                         }
                     }
                     }
@@ -101,7 +130,7 @@ internal fun AssignedPassengerDialog(
                         }
                     }) { Text(if (toPickup) "Navegar hacia recogida" else "Navegar hacia destino") }
                 } ?: Text("Cargando la carrera asignada…")
-                actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                actionError?.takeUnless { it.startsWith("No se pudo abrir WhatsApp") }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = { Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF112A49), contentColor = Color.White)) { Text("Continuar carrera") } }
