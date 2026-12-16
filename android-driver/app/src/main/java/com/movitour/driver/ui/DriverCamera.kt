@@ -11,6 +11,8 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
     private var previousFix: Location?=null
     private var shownAngle: Int?=null
     private var orientationDegrees = 0
+    private var orientation = DriverMapOrientation.COURSE
+    private var lastReliableCourse: Int? = null
     private fun screenAngle(course: Int?) = course?.let { (it - orientationDegrees + 360) % 360 }
     private var precisionCircle: Circle?=null
     init {
@@ -24,7 +26,7 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
         map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(-2.19,-79.89),12f))
     }
     fun update(fix: Location?,vehicle: Vehicle, fresh:Boolean) {
-        if(fix==null) { marker?.remove(); marker=null;precisionCircle?.remove();precisionCircle=null;previousFix=null;shownAngle=null;return }
+        if(fix==null) { marker?.remove(); marker=null;precisionCircle?.remove();precisionCircle=null;previousFix=null;shownAngle=null;lastReliableCourse=null;return }
         val p=LatLng(fix.latitude,fix.longitude)
         val first=marker==null
         val sameFix=previousFix?.elapsedRealtimeNanos==fix.elapsedRealtimeNanos
@@ -36,7 +38,11 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
                 .fillColor(0x203378C6).strokeColor(0xBB3378C6.toInt()).strokeWidth(2.5f)).also { precisionCircle=it }
             circle.center=p;circle.radius=radius
         }else{precisionCircle?.remove();precisionCircle=null}
-        if(first || lastVehicle!=vehicle || angle!=shownAngle) {
+        val priorOrientation = orientationDegrees
+        if (angle != null) lastReliableCourse = angle
+        if (follow) orientationDegrees = orientation.bearing(lastReliableCourse, orientationDegrees)
+        val changedOrientation = priorOrientation != orientationDegrees
+        if(first || lastVehicle!=vehicle || angle!=shownAngle || changedOrientation) {
             val icon=BitmapDescriptorFactory.fromBitmap(unitTaxiMarker(view.resources,vehicle.unidad,screenAngle(angle)))
             if(first) marker=map.addMarker(MarkerOptions().position(p).anchor(0.5f,CAR_ANCHOR_Y).icon(icon))
             else marker?.setIcon(icon)
@@ -44,15 +50,18 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
         }
         shownAngle=angle
         marker?.alpha=if(fresh) 1f else 0.6f
-        if(first) recenter()
-        else if(marker?.position!=p) {
-            marker?.position=p
-            if(follow) move(p)
-        }
+        val moved = marker?.position != p
+        if (moved) marker?.position = p
+        if (first) recenter()
+        else if (follow && (moved || changedOrientation)) move(p)
     }
-    fun orient(southUp: Boolean) {
-        orientationDegrees = if (southUp) 180 else 0
+    internal fun orient(mode: DriverMapOrientation) {
+        orientation = mode
+        orientationDegrees = mode.bearing(lastReliableCourse, 0)
         move()
+        refreshMarkerHeading()
+    }
+    private fun refreshMarkerHeading() {
         marker?.setIcon(BitmapDescriptorFactory.fromBitmap(
             unitTaxiMarker(view.resources, lastVehicle?.unidad, screenAngle(shownAngle))))
     }
@@ -62,6 +71,7 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
     }
     fun recenter() {
         follow=true
-        marker?.let { move(it.position, 18f) }
+        orientationDegrees = orientation.bearing(lastReliableCourse, orientationDegrees)
+        marker?.let { move(it.position, 18f); refreshMarkerHeading() }
     }
 }

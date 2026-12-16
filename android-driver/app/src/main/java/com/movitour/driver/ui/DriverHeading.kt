@@ -30,3 +30,19 @@ internal fun preferDriverMapFix(candidate: Location, previous: Location?, nowNan
         candidate.provider != "gps" && nowNanos - previous.elapsedRealtimeNanos in 0L..8_000_000_000L) return false
     return candidate.accuracy <= previous.accuracy * 2 || interval > 12_000_000_000L
 }
+
+internal enum class DriverMapOrientation {
+    COURSE, NORTH, SOUTH;
+
+    fun next(): DriverMapOrientation = when (this) {
+        COURSE -> NORTH
+        NORTH -> SOUTH
+        SOUTH -> COURSE
+    }
+
+    fun bearing(course: Int?, previous: Int): Int = when (this) {
+        COURSE -> course ?: previous
+        NORTH -> 0
+        SOUTH -> 180
+    }
+}

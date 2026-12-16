@@ -36,6 +36,13 @@ class MapProbe : Instrumentation() {
         check(com.movitour.driver.ui.preferDriverMapFix(network,south,14_000_000_000L))
         check(com.movitour.driver.ui.preferDriverMapFix(south,north,6_000_000_000L))
         check(!com.movitour.driver.ui.preferDriverMapFix(north,south,6_000_000_000L))
+        val mapCourse = com.movitour.driver.ui.DriverMapOrientation.COURSE
+        check(mapCourse.bearing(180, 0) == 180)
+        check(mapCourse.bearing(90, 180) == 90)
+        check(mapCourse.bearing(null, 90) == 90)
+        check(mapCourse.next().bearing(270, 90) == 0)
+        check(mapCourse.next().next().bearing(270, 90) == 180)
+        check(mapCourse.next().next().next() == mapCourse)
         val tiny = android.location.Location(south).apply { latitude=north.latitude-0.00002 }
         check(estimatedDriverHeading(tiny,north)==null)
         val course = android.location.Location(south).apply { speed=10f;bearing=180f;bearingAccuracyDegrees=5f }
@@ -323,6 +330,22 @@ class MapProbe : Instrumentation() {
                 val map = locate(activity.window.decorView) ?: return@runOnMainSync
                 val camera = map.tag as? DriverCamera ?: return@runOnMainSync
                 val pin = camera.marker ?: return@runOnMainSync
+                if (java.io.File(targetContext.filesDir, "test-camera-course").delete()) {
+                    val pos = pin.position
+                    val vehicle = Vehicle("ABC-0123", "Amarillo", JsonPrimitive("105"))
+                    fun sample(course: Float, secondsAgo: Long) = android.location.Location("gps").apply {
+                        latitude = pos.latitude; longitude = pos.longitude
+                        accuracy = 4f; speed = 8f; bearing = course; bearingAccuracyDegrees = 8f
+                        elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos() - secondsAgo * 1_000_000_000L
+                    }
+                    camera.recenter()
+                    camera.update(sample(180f, 1), vehicle, true)
+                    check(kotlin.math.abs(camera.map.cameraPosition.bearing - 180f) < 0.1f)
+                    camera.update(sample(90f, 0), vehicle, true)
+                    check(kotlin.math.abs(camera.map.cameraPosition.bearing - 90f) < 0.1f)
+                    check(camera.marker?.position == pos)
+                    android.util.Log.i("MapProbe", "synthetic camera follows course south and east without displacing marker")
+                }
                 val center = camera.map.cameraPosition.target
                 val screen = IntArray(2)
                 map.getLocationOnScreen(screen)

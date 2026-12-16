@@ -377,7 +377,8 @@ def test_map_and_navigation():
   raise ValueError('Map center or marker did not match GPS')
  verify_point(-2.179,-79.886,'mapa')
  verify_point(-2.186,-79.891,'movimiento')
- for requested, bearing in [('Orientar al sur', 180.0), ('Orientar al norte', 0.0)]:
+ find('Orientar al norte',exact=True)
+ for requested, bearing in [('Orientar al norte', 0.0), ('Orientar al sur', 180.0)]:
   find(requested,True,exact=True)
   for _ in range(6):
    time.sleep(1)
@@ -388,7 +389,14 @@ def test_map_and_navigation():
      break
   else:
    raise AssertionError(f'La brújula no giró a {bearing} o desplazó el marcador')
- print('OK brújula alterna norte/sur sin mover el GPS',flush=True)
+ find('Seguir rumbo',True,exact=True)
+ find('Orientar al norte',exact=True)
+ adb('shell','run-as',app,'touch','files/test-camera-course')
+ for _ in range(8):
+  time.sleep(1)
+  if b'synthetic camera follows course south and east without displacing marker' in adb('logcat','-d','-s','MapProbe:I'):break
+ else:raise AssertionError('Camera did not follow both synthetic headings')
+ print('OK sigue rumbo sur y este y permite norte/sur sin desplazar el GPS',flush=True)
  def fixed_bounds():
   lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
   top,bottom=map(int,[l for l in lines if 'mapBounds ' in l][-1].split('mapBounds ')[1].split())
