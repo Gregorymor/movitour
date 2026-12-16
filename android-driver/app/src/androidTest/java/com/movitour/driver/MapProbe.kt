@@ -40,6 +40,16 @@ class MapProbe : Instrumentation() {
         course.speed=10f;course.bearingAccuracyDegrees=95f
         check(estimatedDriverHeading(course,null)==null)
         android.util.Log.i("MapProbe","heading checks passed: south, stationary, noisy GPS")
+        fun arrowVisible(bitmap: android.graphics.Bitmap, y: Int) =
+            android.graphics.Color.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height * y / 64)) > 180
+        listOf(null, 0, 180).forEach { heading ->
+            unitTaxiMarker(targetContext.resources, "105", heading).let { bitmap ->
+                check(arrowVisible(bitmap, 8) == (heading == 0))
+                check(arrowVisible(bitmap, 56) == (heading == 180))
+                bitmap.recycle()
+            }
+        }
+        android.util.Log.i("MapProbe", "OK marcador muestra flecha norte/sur sin rotar la unidad y la oculta sin rumbo")
         check(isUsableDispatchFix(south,6_000_000_000L))
         check(!isUsableDispatchFix(south,30_000_000_000L))
         check(!isUsableDispatchFix(android.location.Location(south).apply { accuracy=100f },6_000_000_000L))

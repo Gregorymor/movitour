@@ -3,6 +3,7 @@ package com.movitour.driver.ui
 import android.location.Location
 import com.google.android.gms.maps.*
 import androidx.compose.foundation.background
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -73,10 +74,24 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
     LaunchedEffect(holder,fix,vehicle,hasFreshFix) { holder?.update(fix,vehicle,hasFreshFix) }
     Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.medium).clipToBounds()) {
         AndroidView(factory={view},modifier=Modifier.matchParentSize())
-        Surface(modifier=Modifier.align(Alignment.TopStart).padding(8.dp).semantics { contentDescription = "Norte arriba" },
-            shape=CircleShape,color=Color.White,shadowElevation=2.dp) {
-            Text("↑ N",modifier=Modifier.padding(horizontal=8.dp,vertical=4.dp),
-                color=Color(0xFF112A49),style=MaterialTheme.typography.labelSmall)
+        Column(Modifier.align(Alignment.TopStart).padding(6.dp)) {
+            Surface(onClick = { holder?.orientNorth() },
+                modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "Brújula: orientar al norte" },
+                shape = CircleShape, color = Color.White, shadowElevation = 2.dp) {
+                Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                    Text("↑ N", color = Color(0xFF112A49), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            val accuracy = fix?.takeIf { it.hasAccuracy() && it.accuracy.isFinite() && it.accuracy > 0f }
+                ?.accuracy?.roundToInt()?.coerceAtLeast(1)
+            if (accuracy != null) {
+                Spacer(Modifier.height(4.dp))
+                Surface(shape = CircleShape, color = Color.White, shadowElevation = 2.dp) {
+                    Text(if (hasFreshFix) "GPS ±$accuracy m" else "Última ubicación",
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        color = Color(0xFF112A49), style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
         if(!loaded && (timeout || !configured)) Button(modifier=Modifier.align(Alignment.Center),onClick={
             val url=if(fix==null) "https://www.google.com/maps" else "https://www.google.com/maps/@?api=1&map_action=map&center="+fix.latitude+","+fix.longitude+"&zoom=18"

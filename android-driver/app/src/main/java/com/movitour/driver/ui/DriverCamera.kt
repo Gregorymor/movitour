@@ -13,6 +13,7 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
     private var precisionCircle: Circle?=null
     init {
         map.uiSettings.isMapToolbarEnabled=false
+        map.uiSettings.isCompassEnabled=false
         map.uiSettings.isZoomControlsEnabled=false
         map.uiSettings.isRotateGesturesEnabled=false
         map.uiSettings.isTiltGesturesEnabled=false
@@ -30,11 +31,11 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
         val radius=fix.accuracy.toDouble().takeIf { fix.hasAccuracy() && it.isFinite() && it>0 }
         if(radius!=null){
             val circle=precisionCircle ?: map.addCircle(CircleOptions().center(p).radius(radius)
-                .fillColor(0x163378C6).strokeColor(0x993378C6.toInt()).strokeWidth(1.5f)).also { precisionCircle=it }
+                .fillColor(0x203378C6).strokeColor(0xBB3378C6.toInt()).strokeWidth(2.5f)).also { precisionCircle=it }
             circle.center=p;circle.radius=radius
         }else{precisionCircle?.remove();precisionCircle=null}
-        if(first || lastVehicle!=vehicle) {
-            val icon=BitmapDescriptorFactory.fromBitmap(unitTaxiMarker(view.resources,vehicle.unidad))
+        if(first || lastVehicle!=vehicle || angle!=shownAngle) {
+            val icon=BitmapDescriptorFactory.fromBitmap(unitTaxiMarker(view.resources,vehicle.unidad,angle))
             if(first) marker=map.addMarker(MarkerOptions().position(p).anchor(0.5f,CAR_ANCHOR_Y).icon(icon))
             else marker?.setIcon(icon)
             lastVehicle=vehicle
@@ -46,6 +47,11 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
             marker?.position=p
             if(follow) map.moveCamera(CameraUpdateFactory.newLatLng(p))
         }
+    }
+    fun orientNorth() {
+        val current = map.cameraPosition
+        map.moveCamera(CameraUpdateFactory.newCameraPosition(
+            CameraPosition.Builder(current).bearing(0f).tilt(0f).build()))
     }
     fun recenter() {
         follow=true

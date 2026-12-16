@@ -9,15 +9,39 @@ import android.graphics.Path
 import android.graphics.Typeface
 import kotlin.math.roundToInt
 
-/** Same 40×40 yellow taxi unit badge as Viper Despacho. */
-internal fun unitTaxiMarker(resources: Resources, unit: String?): Bitmap {
-    val size = (40f * resources.displayMetrics.density).roundToInt().coerceAtLeast(40)
+/** Same yellow taxi unit badge as Viper Despacho, with an independent GPS course arrow. */
+internal fun unitTaxiMarker(resources: Resources, unit: String?, heading: Int? = null): Bitmap {
+    val size = (64f * resources.displayMetrics.density).roundToInt().coerceAtLeast(64)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    canvas.scale(size / 40f, size / 40f)
+    canvas.scale(size / 64f, size / 64f)
+    canvas.translate(12f, 12f)
     val navy = Color.rgb(17, 42, 73)
     val yellow = Color.rgb(255, 207, 39)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    if (heading != null) {
+        canvas.save()
+        canvas.rotate(heading.toFloat(), 20f, 20f)
+        val arrow = Path().apply {
+            moveTo(20f, -10f)
+            lineTo(27f, -1f)
+            lineTo(23f, -1f)
+            lineTo(23f, 2f)
+            lineTo(17f, 2f)
+            lineTo(17f, -1f)
+            lineTo(13f, -1f)
+            close()
+        }
+        p.color = Color.WHITE
+        p.style = Paint.Style.STROKE
+        p.strokeJoin = Paint.Join.ROUND
+        p.strokeWidth = 2f
+        canvas.drawPath(arrow, p)
+        p.style = Paint.Style.FILL
+        p.color = navy
+        canvas.drawPath(arrow, p)
+        canvas.restore()
+    }
     p.color = yellow
     canvas.drawCircle(20f, 20f, 18.7f, p)
     p.color = navy
