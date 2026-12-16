@@ -48,6 +48,7 @@ find("Recibido, gracias.")
 top = find(LOGO)[1]
 composer = find("Mensaje")
 bottom_before = find("Enviar mensaje")[3]
+assert find("Dictar mensaje")[2] <= find("Enviar mensaje")[0], "El micrófono debe ir antes de Enviar"
 shot("chat-sin-teclado.png")
 tap(composer)
 adb("shell", "input", "text", "Mensaje%sde%sprueba")
@@ -57,4 +58,5 @@ assert abs(find(LOGO)[1] - top) <= 3, "El encabezado se desplazó al abrir el te
 find("Solo tú y Despacho")
 assert find("Enviar mensaje")[3] < bottom_before, "El compositor no se elevó sobre el teclado"
 shot("chat-con-teclado.png")
-print("OK: logo, encabezado, borrador y Enviar visibles con teclado; no se envió ningún mensaje.")
+find("Dictar mensaje")
+print("OK: logo, encabezado, borrador, Dictar mensaje y Enviar visibles con teclado; no se envió ningún mensaje.")

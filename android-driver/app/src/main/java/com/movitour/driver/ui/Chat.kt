@@ -1,5 +1,11 @@
 package com.movitour.driver.ui
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -71,6 +77,19 @@ internal fun TripChatScreen(
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val key = room?.label("sala")
+    var dictatingRoom by remember { mutableStateOf<String?>(null) }
+    var dictationStatus by remember(key) { mutableStateOf<String?>(null) }
+    val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val requested = dictatingRoom
+        dictatingRoom = null
+        if (key != null && key == requested && result.resultCode == Activity.RESULT_OK) {
+            val transcribed = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+            val draft = combineTripNote(text, transcribed)
+            if (transcribed.isBlank()) dictationStatus = "No se reconoció el dictado."
+            else if (draft.length > 1000) dictationStatus = "El dictado supera el espacio disponible del mensaje."
+            else { text = draft; dictationStatus = null }
+        }
+    }
     val scope = rememberCoroutineScope()
     val list = androidx.compose.runtime.key(key) { rememberLazyListState() }
     val navy = Color(0xFF112A49)
@@ -209,10 +228,34 @@ internal fun TripChatScreen(
             }
         }
         if (key != null) Surface(color = Color.White, shadowElevation = 3.dp) {
+            Column {
+            dictationStatus?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = muted,
+                style = MaterialTheme.typography.bodySmall) }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = text, onValueChange = { text = it.take(1000) },
                     modifier = Modifier.weight(1f), label = { Text("Mensaje") }, enabled = !sending,
                     shape = RoundedCornerShape(18.dp), maxLines = 3)
+                if (!passenger) IconButton(modifier = Modifier.size(48.dp),
+                    enabled = !sending && dictatingRoom == null && text.length < 1000, onClick = {
+                        dictatingRoom = key
+                        dictationStatus = null
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicta tu mensaje para revisarlo antes de enviar")
+                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                        }
+                        try { dictation.launch(intent) }
+                        catch (_: android.content.ActivityNotFoundException) {
+                            dictatingRoom = null
+                            dictationStatus = "Dictado no disponible en este teléfono. Puedes escribir el mensaje."
+                        } catch (_: SecurityException) {
+                            dictatingRoom = null
+                            dictationStatus = "No se pudo abrir el dictado. Revisa la configuración de voz."
+                        }
+                    }) {
+                    Icon(Icons.Outlined.Mic, contentDescription = "Dictar mensaje", tint = if (sending) muted else navy)
+                }
                 FilledIconButton(
                     modifier = Modifier.size(48.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = navy, contentColor = Color.White),
@@ -234,6 +277,7 @@ internal fun TripChatScreen(
                     if (sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = navy)
                     else Icon(Icons.Outlined.Send, contentDescription = "Enviar mensaje")
                 }
+            }
             }
         }
     }
