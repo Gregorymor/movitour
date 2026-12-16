@@ -13,7 +13,10 @@ android {
         testInstrumentationRunner = "com.movitour.driver.MapProbe"
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
-        versionName = "0.3.82"
+        versionName = "0.3.83"
+        val ownerRouter = System.getenv("VIPER_ANDROID_ROUTE_ENDPOINT").orEmpty().trimEnd('/')
+        require(ownerRouter.isBlank() || ownerRouter.matches(Regex("https://viper\\.moviturs\\.com/[A-Za-z0-9/_-]+")))
+        buildConfigField("String", "VIPER_ROUTE_ENDPOINT", "\"$ownerRouter\"")
         manifestPlaceholders["mapsAndroidKey"] = System.getenv("GOOGLE_MAPS_ANDROID_KEY").orEmpty().ifBlank { "unconfigured" }
         val key = providers.gradleProperty("movitourPublishableKey").orElse("").get()
         require(key.isEmpty() || key.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) {

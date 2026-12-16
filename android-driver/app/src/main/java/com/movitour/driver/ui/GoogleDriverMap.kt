@@ -40,7 +40,10 @@ data class Vehicle(val placa: String? = null, val color: String? = null,
 fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, foreground: Boolean, hasFreshFix: Boolean,
     locationControlDescription: String = "Centrar en mi ubicación",
     onLocationUnavailable: (() -> Unit)? = null,
-    locationStatus: String? = null) {
+    locationStatus: String? = null,
+    routePoint: com.movitour.driver.data.RoutePoint? = null,
+    roadRoute: com.movitour.driver.data.RoadRoute? = null,
+    embeddedRoute: Boolean = false) {
     var index by remember(vehicles) { mutableIntStateOf(0) }
     val vehicle = vehicles.getOrNull(index) ?: Vehicle()
     var holder by remember { mutableStateOf<DriverCamera?>(null) }
@@ -75,6 +78,18 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
         onDispose { if(foreground) view.onPause() }
     }
     LaunchedEffect(holder,fix,vehicle,hasFreshFix) { holder?.update(fix,vehicle,hasFreshFix) }
+    LaunchedEffect(holder, routePoint, roadRoute, fix != null) {
+        val camera = holder ?: return@LaunchedEffect
+        if (routePoint == null) return@LaunchedEffect
+        val point = com.google.android.gms.maps.model.LatLng(routePoint.latitude, routePoint.longitude)
+        val mark = camera.map.addMarker(com.google.android.gms.maps.model.MarkerOptions().position(point).title("Punto de llegada"))
+        val line = roadRoute?.let { route ->
+            val coords = route.points.map { com.google.android.gms.maps.model.LatLng(it.latitude, it.longitude) }
+            camera.map.addPolyline(com.google.android.gms.maps.model.PolylineOptions().addAll(coords).color(0xFF1964BA.toInt()).width(12f))
+        }
+        camera.previewRoute(point, roadRoute?.points.orEmpty())
+        try { kotlinx.coroutines.awaitCancellation() } finally { mark?.remove(); line?.remove() }
+    }
     Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.medium).clipToBounds()) {
         AndroidView(factory={view},modifier=Modifier.matchParentSize())
         Column(Modifier.align(Alignment.TopStart).padding(6.dp)) {
@@ -116,7 +131,11 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
                 }
             }
         }
-        if(!loaded && (timeout || !configured)) Button(modifier=Modifier.align(Alignment.Center),onClick={
+        if (!loaded && (timeout || !configured) && embeddedRoute) Surface(
+            modifier = Modifier.align(Alignment.Center), shape = MaterialTheme.shapes.medium, color = Color.White) {
+            Text("Mapa no disponible", Modifier.padding(10.dp))
+        }
+        if(!embeddedRoute && !loaded && (timeout || !configured)) Button(modifier=Modifier.align(Alignment.Center),onClick={
             val url=if(fix==null) "https://www.google.com/maps" else "https://www.google.com/maps/@?api=1&map_action=map&center="+fix.latitude+","+fix.longitude+"&zoom=18"
             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url))) }
         }) { Text("Abrir Google Maps") }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 internal fun AssignedPassengerDialog(
     ride: AssignedRide?,
     load: suspend (String) -> AssignedPassenger?,
+    onRoute: (TripRouteTarget) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -115,25 +116,15 @@ internal fun AssignedPassengerDialog(
                     val destination = info?.destino?.takeIf { it.isNotBlank() } ?: current.destination.takeUnless { current.broadcast || it == "Se muestra al aceptar" }.orEmpty()
                     val originGps = info?.gps?.takeIf { it.isNotBlank() } ?: current.originGps
                     val destinationGps = info?.gpsDestino
-                    RideRouteLocation("Origen", origin, info?.referencia, originGps, Color(0xFFEAF3FC)) {
-                        launch(Intent.ACTION_VIEW, it, "No se pudo abrir el origen.")
-                    }
-                    RideRouteLocation("Destino", destination, info?.referenciaDestino, destinationGps, Color(0xFFEAF6EF)) {
-                        launch(Intent.ACTION_VIEW, it, "No se pudo abrir el destino.")
-                    }
+                    val pickup = TripRouteTarget("Recogida", origin, originGps)
+                    val dropoff = TripRouteTarget("Destino", destination, destinationGps)
+                    RideRouteLocation("Origen", origin, info?.referencia, originGps, Color(0xFFEAF3FC)) { onRoute(pickup) }
+                    RideRouteLocation("Destino", destination, info?.referenciaDestino, destinationGps, Color(0xFFEAF6EF)) { onRoute(dropoff) }
                     val toPickup = current.status == RideStatus.ACCEPTED
-                    val navGps = if (toPickup) originGps else destinationGps
-                    val navAddress = if (toPickup) origin else destination
-                    val navCoordinates = pickupCoordinates(navGps)
-                    val saved = validRideMapLink(navGps)
-                    val navTarget = navCoordinates?.let { "${it.first},${it.second}" }
-                        ?: navAddress.takeIf(String::isNotBlank)?.plus(", Ecuador")
-                    if (navTarget != null || saved != null) OutlinedButton(onClick = {
-                        val webRoute = navTarget?.let { Uri.parse("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + Uri.encode(it)) }
-                        (if (navCoordinates != null) webRoute else saved ?: webRoute)?.let {
-                            launch(Intent.ACTION_VIEW, it, "No se pudo abrir la ruta.")
-                        }
-                    }) { Text(if (toPickup) "Navegar hacia recogida" else "Navegar hacia destino") }
+                    val target = if (toPickup) pickup else dropoff
+                    if (target.address.isNotBlank() || !target.gps.isNullOrBlank()) OutlinedButton(onClick = { onRoute(target) }) {
+                        Text(if (toPickup) "Navegar hacia recogida" else "Navegar hacia destino")
+                    }
                 } ?: Text("Cargando la carrera asignada…")
                 actionError?.takeUnless { it.startsWith("No se pudo abrir WhatsApp") }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -151,24 +142,14 @@ private fun PassengerDetailBlock(color: Color, content: @Composable ColumnScope.
 }
 
 
-private fun validRideMapLink(raw: String?): Uri? = raw?.trim()?.let(Uri::parse)?.takeIf {
-    it.scheme == "https" && it.userInfo == null && (it.host in setOf("maps.google.com", "maps.app.goo.gl") ||
-        (it.host in setOf("www.google.com", "google.com") && it.path.orEmpty().startsWith("/maps")))
-}
-
 @Composable
-private fun RideRouteLocation(label: String, address: String, reference: String?, gps: String?, tint: Color, open: (Uri) -> Unit) {
-    val coordinates = pickupCoordinates(gps)
-    val saved = validRideMapLink(gps)
-    val addressTarget = address.takeIf(String::isNotBlank)?.plus(", Ecuador")
-    val search = coordinates?.let { "${it.first},${it.second}" } ?: addressTarget
-    val map = saved ?: search?.let { Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(it)) }
+private fun RideRouteLocation(label: String, address: String, reference: String?, gps: String?, tint: Color, open: () -> Unit) {
     PassengerDetailBlock(tint) {
         Text(label, fontWeight = FontWeight.Bold)
         Text(address.ifBlank { "Dirección no disponible" })
         reference?.takeIf(String::isNotBlank)?.let { Text("Referencia: $it") }
-        if (map != null) OutlinedButton(onClick = { open(map) }) {
-            Text(if (saved != null || coordinates != null) "GPS $label" else "Buscar ${label.lowercase()} en el mapa")
+        if (address.isNotBlank() || !gps.isNullOrBlank()) OutlinedButton(onClick = open) {
+            Text(if (!gps.isNullOrBlank()) "GPS $label" else "Buscar ${label.lowercase()} en el mapa")
         }
     }
 }

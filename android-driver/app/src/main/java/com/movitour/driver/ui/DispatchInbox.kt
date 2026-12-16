@@ -527,9 +527,17 @@ fun DispatchInbox(
             }
         )
     }
+    var routeTarget by remember(authenticatedDriverId) { mutableStateOf<TripRouteTarget?>(null) }
     detailsForId?.let { id ->
         val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
-        AssignedPassengerDialog(confirmedRide, readPassenger, onDismiss = { detailsForId = null })
+        val target = routeTarget
+        if (target != null && confirmedRide != null) {
+            EmbeddedTripRouteDialog(target, driverOfferFix, vehicles, foreground,
+                onDismiss = { routeTarget = null })
+        } else {
+            AssignedPassengerDialog(confirmedRide, readPassenger, onRoute = { routeTarget = it },
+                onDismiss = { detailsForId = null; routeTarget = null })
+        }
     }
     // Keep the last verified active ride usable during a read failure. The
     // mutation RPCs still verify assignment and state; no optimistic completion.
@@ -1365,25 +1373,21 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
 
 @Composable
 internal fun IntegratedRideNavigation(ride: AssignedRide) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var error by remember(ride.id) { mutableStateOf(false) }
-    fun open(target: String, directions: Boolean) {
-        val query = android.net.Uri.encode(target + ", Ecuador")
-        val url = if (directions) "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + query else "https://www.google.com/maps/search/?api=1&query=" + query
-        error = runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure
-    }
+    var target by remember(ride.id) { mutableStateOf<TripRouteTarget?>(null) }
+    val pickup = TripRouteTarget("Recogida", ride.origin, ride.originGps)
+    val dropoff = TripRouteTarget("Destino", ride.destination, null)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RideNavButton("Mapa origen", Modifier.weight(1f), enabled = ride.origin.isNotBlank()) { open(ride.origin, false) }
-        RideNavButton("Mapa destino", Modifier.weight(1f), enabled = ride.destination.isNotBlank()) { open(ride.destination, false) }
+        RideNavButton("Mapa origen", Modifier.weight(1f), enabled = ride.origin.isNotBlank()) { target = pickup }
+        RideNavButton("Mapa destino", Modifier.weight(1f), enabled = ride.destination.isNotBlank()) { target = dropoff }
     }
     if (ride.status == RideStatus.ACCEPTED || ride.status == RideStatus.BOARDED) {
-        val target = if (ride.status == RideStatus.ACCEPTED) ride.origin else ride.destination
-        Button(onClick = { open(target, true) }, enabled = target.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(if (ride.status == RideStatus.ACCEPTED) "Navegar hacia recogida" else "Navegar hacia destino") }
+        val next = if (ride.status == RideStatus.ACCEPTED) pickup else dropoff
+        Button(onClick = { target = next }, enabled = next.address.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Text(if (ride.status == RideStatus.ACCEPTED) "Navegar hacia recogida" else "Navegar hacia destino")
+        }
     }
-    Text("Confirma el punto en Google Maps antes de iniciar el recorrido.", style = MaterialTheme.typography.bodySmall)
-    if (error) Text("No se pudo abrir el mapa.", color = MaterialTheme.colorScheme.error)
+    target?.let { EmbeddedTripRouteDialog(it, null, emptyList(), true, onDismiss = { target = null }) }
 }
-
 
 /** Embedded map is opt-in; location is sent to the map provider only after consent. */
 

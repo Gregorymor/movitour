@@ -61,6 +61,20 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
         move()
         refreshMarkerHeading()
     }
+    fun previewRoute(point: LatLng, route: List<com.movitour.driver.data.RoutePoint>) {
+        follow = false
+        if (route.size < 2) {
+            move(point, 17f)
+            return
+        }
+        val bounds = LatLngBounds.Builder().include(point)
+        route.forEach { bounds.include(LatLng(it.latitude, it.longitude)) }
+        val extent = bounds.build()
+        view.post {
+            if (view.isAttachedToWindow && view.width > 96 && view.height > 96)
+                map.moveCamera(CameraUpdateFactory.newLatLngBounds(extent, view.width, view.height, 35))
+        }
+    }
     private fun refreshMarkerHeading() {
         marker?.setIcon(BitmapDescriptorFactory.fromBitmap(
             unitTaxiMarker(view.resources, lastVehicle?.unidad, screenAngle(shownAngle))))
