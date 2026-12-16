@@ -140,7 +140,7 @@ class MapProbe : Instrumentation() {
             notifyRide(targetContext,"TEST-002",60)
         }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
-            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "8.00", RideStatus.PENDING, id, originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")
+            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "\$8.00", RideStatus.PENDING, id, originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")
         }
         if (testOffers) {
             targetContext.resources.openRawResourceFd(com.movitour.driver.R.raw.aviso_carrera).use { source ->
@@ -241,7 +241,7 @@ class MapProbe : Instrumentation() {
                                         if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "", destination = "", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0) else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
                                         if (progress == RideStatus.COMPLETED) listOf(
-                                            earlier.copy(id = "PEND-CIERRE-1", number = "TEST-CIERRE-1", status = RideStatus.ACCEPTED),
+                                            earlier.copy(id = "PEND-CIERRE-1", number = "TEST-CIERRE-1", status = RideStatus.ACCEPTED, driverFare = "Por confirmar"),
                                             earlier.copy(id = "PEND-CIERRE-2", number = "TEST-CIERRE-2", status = RideStatus.ACCEPTED)
                                         ) else emptyList() },
                                     confirmAssignment = { id,minutes -> check(minutes==10); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },

@@ -13,7 +13,7 @@ android {
         testInstrumentationRunner = "com.movitour.driver.MapProbe"
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
-        versionName = "0.3.76"
+        versionName = "0.3.77"
         manifestPlaceholders["mapsAndroidKey"] = System.getenv("GOOGLE_MAPS_ANDROID_KEY").orEmpty().ifBlank { "unconfigured" }
         val key = providers.gradleProperty("movitourPublishableKey").orElse("").get()
         require(key.isEmpty() || key.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) {

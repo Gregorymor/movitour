@@ -123,6 +123,7 @@ def test_offer_and_checkout():
  find('10',True)
  find('Aceptar carrera',True)
  find('Carrera confirmada')
+ find('Tu tarifa: $8.00',exact=True)
  find('Pasajero Ejemplo')
  find('0900000000')
  find('Parque Centenario')
@@ -167,6 +168,7 @@ def test_offer_and_checkout():
  find('Detalles de la carrera',True,exact=True)
  find('Carrera confirmada')
  find('TEST-001',exact=True)
+ find('Tu tarifa: $8.00',exact=True)
  call=find('Llamar al pasajero',exact=True)
  write=find('Escribir al cliente',exact=True)
  assert call[2] <= write[0] and call[1] < write[3] and write[1] < call[3], (call,write)
@@ -238,7 +240,7 @@ def test_offer_and_checkout():
  find('Confirmar fin de la carrera')
  tap_exact('Confirmar')
  find('Total a pagar')
- find('Tu tarifa: 8.00')
+ find('Tu tarifa: $8.00')
  find('$5.50')
  find('Confirma que recibiste el pago')
  # Checkbox and its label are separate semantics nodes in this Compose row.
@@ -285,6 +287,7 @@ def test_offer_and_checkout():
  find('Detalles de la carrera',True,exact=True)
  find('Carrera confirmada')
  find('TEST-CIERRE-1',exact=True)
+ find('Tu tarifa: Por confirmar',exact=True)
  find('Continuar carrera',True,exact=True)
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted')==1
  print('OK carreras antiguas aceptadas se pueden retomar sin aceptarlas otra vez',flush=True)

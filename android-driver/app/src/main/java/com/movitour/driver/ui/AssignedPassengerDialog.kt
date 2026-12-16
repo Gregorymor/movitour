@@ -59,6 +59,11 @@ internal fun AssignedPassengerDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ride?.let { current ->
+                    // This is the assigned driver amount, never the passenger fare or checkout total.
+                    PassengerDetailBlock(Color(0xFFFFF2CB)) {
+                        Text("Tu tarifa: ${current.driverFare.ifBlank { "Por confirmar" }}",
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
                     val info = passenger
                     PassengerDetailBlock(Color(0xFFF2F5FA)) {
                     if (loading) Text("Cargando datos del pasajero…")
