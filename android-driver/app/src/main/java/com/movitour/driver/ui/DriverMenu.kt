@@ -188,7 +188,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Mi oficina digital", Icons.Outlined.Description) {
                     scope.launch {
                         drawer.close()
-                        launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://viper.moviturs.com/conductores"))
+                        launchIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://conductor.moviturs.com/"))
                             .addCategory(Intent.CATEGORY_BROWSABLE))
                     }
                 }
