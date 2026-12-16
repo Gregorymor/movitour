@@ -82,6 +82,11 @@ def test_offer_and_checkout():
  assert b'pickup distance checks passed' in adb('logcat','-d','-s','MapProbe:I')
  assert b'official tone eight repeats packaged' in adb('logcat','-d','-s','MapProbe:I')
  find('Responde en')
+ adb('shell','input','tap','2','2')
+ adb('shell','input','keyevent','KEYCODE_BACK')
+ find('Responde en')
+ assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I')
+ print('OK tocar fuera o usar Atrás no cierra ni acepta la oferta',flush=True)
  shot('aviso-carrera')
  find('Rechazar',True)
  find('Nueva carrera')
@@ -299,6 +304,7 @@ def test_offer_and_checkout():
  assert b'Nueva carrera de Movitour' in notifications
  assert b'dispatch_ride_alert_v5' in notifications
  assert b'Ver oferta' in notifications
+ assert 'OK abrir la notificación no la cancela automáticamente' in adb('logcat','-d','-s','MapProbe:I').decode()
  adb('shell','cmd','statusbar','expand-notifications')
  time.sleep(2)
  shot('aviso-segundo-plano')

@@ -96,7 +96,7 @@ class RideLockAlertActivity : ComponentActivity() {
     private fun openOffer(alert: RideAlertTarget) {
         if (offer != alert || isFinishing || alert.expiresAt <= SystemClock.elapsedRealtime()) return
         startActivity(rideAlertIntent(this, MainActivity::class.java, alert.id, alert.scheduled, alert.expiresAt))
-        getSystemService(NotificationManager::class.java).cancel(alert.id.hashCode())
+        if (alert.scheduled) getSystemService(NotificationManager::class.java).cancel(alert.id.hashCode())
         finish()
     }
 }

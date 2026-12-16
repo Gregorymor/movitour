@@ -138,6 +138,14 @@ class MapProbe : Instrumentation() {
                 targetContext.getSystemService(android.app.NotificationManager::class.java)))
             android.util.Log.i("MapProbe", "OK alerta de bloqueo apunta a la oferta exacta y requiere activación")
             notifyRide(targetContext,"TEST-002",60)
+            val manager = targetContext.getSystemService(android.app.NotificationManager::class.java)
+            val posted = (1..10).firstNotNullOfOrNull {
+                manager.activeNotifications.firstOrNull { it.id == "TEST-002".hashCode() }
+                    ?: run { Thread.sleep(100); null }
+            }
+            checkNotNull(posted)
+            check(posted.notification.flags and android.app.Notification.FLAG_AUTO_CANCEL == 0)
+            android.util.Log.i("MapProbe", "OK abrir la notificación no la cancela automáticamente")
         }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
             AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "\$8.00", RideStatus.PENDING, id, originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")

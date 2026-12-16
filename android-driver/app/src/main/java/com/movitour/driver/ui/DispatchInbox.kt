@@ -297,7 +297,7 @@ fun DispatchInbox(
         secondsLeft = OFFER_WINDOW_SECONDS
         val expiry = SystemClock.elapsedRealtime() + (ride.noticeSeconds ?: OFFER_WINDOW_SECONDS) * 1000L
         val end = minOf(deadlines?.getOrPut(ride.id) { expiry } ?: expiry, expiry)
-        context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
+        // If Android already posted the alert, leave it and its sound running.
         if(end>SystemClock.elapsedRealtime()) offer=ride.id to end
     }
     LaunchedEffect(alertRideId, foreground, page, loading, assignmentsLoaded, error, rides, driverPaused, occupied) {
@@ -465,11 +465,10 @@ fun DispatchInbox(
     offeredRide?.let { ride ->
         val active = offer?.takeIf { it.first == ride.id }
         val valid = pendingRides.any { it.id == ride.id } && error == null && !loading && acceptingRideId == null && !occupied
-        fun closePrompt() {
-            if (active != null) offer = null
-        }
         AlertDialog(
-            onDismissRequest = { closePrompt() },
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false, dismissOnClickOutside = false),
             containerColor = Color.White,
             titleContentColor = navy,
             textContentColor = navy,
@@ -487,16 +486,17 @@ fun DispatchInbox(
                     if (!valid) Text("Verifica la disponibilidad de la carrera.", color = Color(0xFF9C2525))
                 }
             },
-            dismissButton = { TextButton(enabled = active == null || valid, onClick = { if (active != null && SystemClock.elapsedRealtime() < active.second) rejectRide(ride) else closePrompt() }, colors = ButtonDefaults.textButtonColors(contentColor = if (active != null) Color(0xFF912C39) else navy)) {
-                Text(if (active != null) "Rechazar" else "Volver")
+            dismissButton = { TextButton(enabled = active != null && valid, onClick = {
+                if (active != null && SystemClock.elapsedRealtime() < active.second) rejectRide(ride)
+            }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF912C39))) {
+                Text("Rechazar")
             } },
             confirmButton = {
                 Button(enabled = valid && eta != null,
                     colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White), onClick = {
-                    if (active != null && SystemClock.elapsedRealtime() >= active.second) { closePrompt(); return@Button }
-                    val minutes = eta
-                    closePrompt()
-                    if (minutes != null) commitAccept(ride, minutes)
+                    if (active != null && SystemClock.elapsedRealtime() < active.second) {
+                        eta?.let { commitAccept(ride, it) }
+                    }
                 }) { Text("Aceptar carrera") }
             }
         )
@@ -1237,7 +1237,8 @@ private fun RideOfferDetails(ride: AssignedRide, navy: Color, driverFix: android
     Surface(color = Color(0xFFEEF4FB), contentColor = navy, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(ride.number, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(ecuadorRideDate(ride.requestedTime), style = MaterialTheme.typography.bodySmall)
+            val timeLabel = if (ride.broadcast) "Enviada" else "Fecha y hora"
+            Text("$timeLabel: ${ecuadorRideDate(ride.requestedTime)}", style = MaterialTheme.typography.bodySmall)
             Column {
                 if (ride.broadcast) {
                     Text("Ruta disponible al aceptar", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)

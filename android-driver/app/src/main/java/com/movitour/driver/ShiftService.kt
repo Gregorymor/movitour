@@ -57,7 +57,8 @@ fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = fals
     val notice = Notification.Builder(ctx,RIDE_ALERT_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(if (scheduled) "Tu carrera programada está próxima" else "Nueva carrera de Movitour")
         .setContentText(if (scheduled) "Toca para abrir la carrera ya asignada a tu unidad" else "Toca para responder o consultar Disponibles")
-        .setTimeoutAfter(seconds*1000L).setContentIntent(openOffer).setAutoCancel(true).setOnlyAlertOnce(true)
+        // A tap opens the pending offer; only a response, withdrawal or timeout ends it.
+        .setTimeoutAfter(seconds*1000L).setContentIntent(openOffer).setAutoCancel(scheduled).setOnlyAlertOnce(true)
         .addAction(Notification.Action.Builder(null, if (scheduled) "Ver carrera" else "Ver oferta", openOffer).build())
         .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
     if (channel.importance >= NotificationManager.IMPORTANCE_HIGH && fullScreenRideAlertsAllowed(ctx, nm)) {
