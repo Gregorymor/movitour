@@ -165,7 +165,7 @@ fun DispatchInbox(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                error = "No se pudieron consultar las carreras. Verifica tu conexión y permisos."
+                error = "No se pudo actualizar la lista de carreras."
             } finally {
                 loading = false
             }
@@ -505,6 +505,12 @@ fun DispatchInbox(
         val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
         AssignedPassengerDialog(confirmedRide, readPassenger, onDismiss = { detailsForId = null })
     }
+    // A failed list refresh does not authorize a state change. For a known boarded
+    // assignment the checkout RPC still verifies ownership and status independently.
+    fun canProgressRide(ride: AssignedRide): Boolean =
+        acceptingRideId == null && rides.any { it.id == ride.id && it.status == ride.status && !it.broadcast } &&
+            (error == null || (ride.status == RideStatus.BOARDED && (ride.checkout != null || checkoutSupported == true)))
+
     var checkoutRide by remember { mutableStateOf<AssignedRide?>(null) }
     var progressRide by remember { mutableStateOf<AssignedRide?>(null) }
     progressRide?.let { ride ->
@@ -524,7 +530,7 @@ fun DispatchInbox(
                 })
             } },
             dismissButton = { TextButton(onClick = { progressRide = null }) { Text("Cancelar") } },
-            confirmButton = { Button(enabled = acceptingRideId == null && error == null && rides.any { it.id == ride.id && it.status == ride.status }, onClick = {
+            confirmButton = { Button(enabled = canProgressRide(ride), onClick = {
                 progressRide = null
                 if (acceptingRideId != null) return@Button
                 acceptingRideId = ride.id
@@ -693,7 +699,11 @@ fun DispatchInbox(
     } == true
     LaunchedEffect(submittedPauseMinutes, timedPauseBusy, pauseActionConfirmed) {
         if (submittedPauseMinutes != null && !timedPauseBusy) {
-            if (pauseActionConfirmed) showPausePicker = false
+            if (pauseActionConfirmed) {
+                showPausePicker = false
+                refs = false
+                showScheduled = false
+            }
             submittedPauseMinutes = null
         }
     }
@@ -744,7 +754,8 @@ fun DispatchInbox(
         } else if (fixedGpsPage) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                RideNavButton("En Línea", active = !showScheduled && !refs && !driverPaused,
+                val pauseSelected = showPausePicker || (driverPaused && !showScheduled && !refs)
+                RideNavButton("En Línea", active = !showScheduled && !refs && !pauseSelected,
                     modifier = Modifier.weight(0.96f), enabled = !timedPauseBusy) {
                     refs = false
                     showScheduled = false
@@ -752,11 +763,11 @@ fun DispatchInbox(
                         if (onTimedPause != null) onTimedPause(0) else onTogglePause?.invoke()
                     }
                 }
-                RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1.22f)) { refs=false;showScheduled=true }
-                RideNavButton("Referidos", active = refs, modifier = Modifier.weight(1f)) { showScheduled=false;refs=true }
+                RideNavButton("Programadas", active = showScheduled && !pauseSelected, modifier = Modifier.weight(1.22f)) { refs=false;showScheduled=true }
+                RideNavButton("Referidos", active = refs && !pauseSelected, modifier = Modifier.weight(1f)) { showScheduled=false;refs=true }
                 if (onTimedPause != null || onTogglePause != null) {
                     RideNavButton(if (driverPaused) "En pausa" else "Pausa",
-                        active = driverPaused || showPausePicker, modifier = Modifier.weight(0.90f),
+                        active = pauseSelected, modifier = Modifier.weight(0.90f),
                         enabled = !timedPauseBusy) {
                         if (onTimedPause != null) showPausePicker = true else onTogglePause?.invoke()
                     }
@@ -847,7 +858,7 @@ fun DispatchInbox(
                             })
                     }
                     if (!showScheduled && (!fixedGpsPage || ride.id != featuredRide?.id) && ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)) {
-                        RideNavButton(if (ride.status == RideStatus.ACCEPTED) "Marcar abordado" else "Terminar carrera", enabled = acceptingRideId == null && error == null) { progressRide = ride }
+                        RideNavButton(if (ride.status == RideStatus.ACCEPTED) "Marcar abordado" else "Terminar carrera", enabled = canProgressRide(ride)) { progressRide = ride }
                     }
                     if (ride.status == RideStatus.ACCEPTED) confirmedEta[ride.id]?.let { Text("Llegada al origen: $it min") }
                     if (!showScheduled && ride.status == RideStatus.PENDING && !fixedGpsPage) {
@@ -905,7 +916,7 @@ fun DispatchInbox(
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED
             val waiting = boarding && featuredRide.waitingForPassenger
-            val actionEnabled = acceptingRideId == null && error == null
+            val actionEnabled = canProgressRide(featuredRide)
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (boarding) {

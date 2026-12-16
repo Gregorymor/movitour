@@ -232,6 +232,8 @@ def test_offer_and_checkout():
  find('Espera',True,exact=True)
  find('Reanudar viaje',True,exact=True)
  find('Espera',exact=True)
+ adb('shell','run-as',app,'touch','files/test-poll-unavailable')
+ find('No se pudo actualizar la lista de carreras.',exact=True)
  find('Terminar carrera',True)
  find('Confirmar fin de la carrera')
  tap_exact('Confirmar')
@@ -269,6 +271,8 @@ def test_offer_and_checkout():
   if b'mock closed TEST-001' in adb('logcat','-d','-s','MapProbe:I'):break
   time.sleep(.3)
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock closed TEST-001 with wait and comment')==1
+ adb('shell','run-as',app,'rm','-f','files/test-poll-unavailable')
+ print('OK cierre confirmado por servidor pese al fallo de la lista',flush=True)
  find('Disponibles')
  assert not any('En destino' == (n.get('text') or '') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node'))
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
@@ -364,6 +368,8 @@ def test_map_and_navigation():
  print('OK mapa ampliado conserva su marco',flush=True)
  tabs=[find(x) for x in ['En Línea','Programadas','Referidos','Pausa']]
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12, tabs
+ find('Referidos',True,exact=True)
+ find('Mis referidos')
  find('Pausa',True)
  find('Vuelvo')
  find('Otro tiempo')
@@ -375,6 +381,8 @@ def test_map_and_navigation():
  adb('shell','input','tap',str((a+c)//2),str((t+d)//2))
  find('En pausa')
  assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Pausar no debe abrir una segunda ventana'
+ assert 'Mis referidos' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Confirmar la pausa debe devolver a la vista principal'
+ print('OK pausa desde Referidos sin mantener abierta la sección',flush=True)
  find('En pausa',True)
  find('Hora de regreso:')
  shot('pausa-con-hora')

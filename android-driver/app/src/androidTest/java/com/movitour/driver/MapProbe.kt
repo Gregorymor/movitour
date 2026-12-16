@@ -212,7 +212,11 @@ class MapProbe : Instrumentation() {
                                         paused=minutes>0
                                         pausedUntil=if(paused) java.time.Instant.now().plusSeconds(minutes*60L) else null
                                     },
-                                    readAssignments = { if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "", destination = "", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0) else it } + earlier +
+                                    readAssignments = {
+                                        if (testOffers && java.io.File(targetContext.filesDir, "test-poll-unavailable").exists()) {
+                                            throw java.io.IOException("Synthetic list refresh failure")
+                                        }
+                                        if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "", destination = "", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0) else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
                                         if (progress == RideStatus.COMPLETED) listOf(
                                             earlier.copy(id = "PEND-CIERRE-1", number = "TEST-CIERRE-1", status = RideStatus.ACCEPTED),
