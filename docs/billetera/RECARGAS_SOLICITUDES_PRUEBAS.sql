@@ -15,7 +15,7 @@ begin
  if p_clave_solicitud is null or p_clave_solicitud !~ '^[A-Za-z0-9_-]{12,80}$' then
    raise exception 'Identificador de solicitud inválido' using errcode='22023';
  end if;
- select count(*),min(conductor_id) into v_count,v_conductor
+ select count(*),(array_agg(conductor_id))[1] into v_count,v_conductor
  from public.accesos_conductores
  where usuario_id=v_uid and activo is true;
  if v_count<>1 then raise exception 'Conductor sin acceso activo único' using errcode='42501'; end if;
@@ -51,7 +51,7 @@ declare v_uid uuid := auth.uid();v_conductor uuid;v_vinculos int;v_cuenta uuid;
 v_pagado bigint:=0;v_promocional bigint:=0;v_movimientos jsonb:='[]'::jsonb;v_recargas jsonb:='[]'::jsonb;
 begin
  if v_uid is null then raise exception 'Sesión requerida' using errcode='42501'; end if;
- select count(*),min(conductor_id) into v_vinculos,v_conductor
+ select count(*),(array_agg(conductor_id))[1] into v_vinculos,v_conductor
  from public.accesos_conductores where usuario_id=v_uid and activo is true;
  if v_vinculos<>1 then raise exception 'Conductor no vinculado de forma única' using errcode='42501'; end if;
  if not exists(select 1 from public.conductores where id=v_conductor and activo is true)
