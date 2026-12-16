@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {centavos,comisionCentavos,saldoFinal} from './calculos.mjs';
+assert.equal(centavos('20'),2000);
+assert.equal(centavos('0.01'),1);
+assert.equal(centavos('10.50'),1050);
+assert.throws(()=>centavos('1.999'));
+assert.throws(()=>centavos('-1'));
+assert.equal(comisionCentavos(1000,10),100);
+assert.equal(comisionCentavos(105,10),11);
+assert.equal(comisionCentavos(0,10),0);
+assert.equal(saldoFinal(2000,100),1900);
+assert.throws(()=>saldoFinal(0,100));
+assert.throws(()=>comisionCentavos(-1,10));
+console.log('Pruebas de cálculos de billetera: OK');
