@@ -17,6 +17,7 @@ def find(label,tap=False,exact=False):
    wait=next(n for n in tree.iter('node') if n.get('text')=='Wait')
    a,b,c,d=map(int,re.findall(r'\d+',wait.get('bounds')))
    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+   time.sleep(2)
    continue
   for n in tree.iter('node'):
    if (n.get('text','')==label if exact else n.get('text','').startswith(label)) or n.get('content-desc','')==label:
@@ -40,6 +41,9 @@ adb('install','old.apk')
 adb('install','-r','android-driver/app/build/outputs/apk/debug/app-debug.apk')
 adb('install','-t','android-driver/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk')
 for perm in ['COARSE','FINE']:adb('shell','pm','grant',app,'android.permission.ACCESS_'+perm+'_LOCATION')
+# Do not interrupt the app test with ANR dialogs from unrelated background processes.
+# The kernel/Android still records crashes and the driver app remains under assertion.
+adb('shell','settings','put','secure','anr_show_background','0')
 adb('logcat','-c')
 adb('shell','am','start','-W','-n',app+'/.MainActivity')
 find('Bienvenido a Movitour')
@@ -470,9 +474,20 @@ def test_map_and_navigation():
  find('Unidad 105')
  find('Datos de contacto')
  find('conductor@example.org')
- b=find('Cambiar correo',True)
+ find('Cambiar correo',True)
  find('Nuevo correo',True)
- adb('shell','input','text','nuevo@example.org')
+ email='nuevo@example.org'
+ for _ in range(3):
+  adb('shell','input','keyevent','KEYCODE_MOVE_END')
+  adb('shell','input','keyevent',*(['KEYCODE_DEL']*24))
+  adb('shell','input','text',email)
+  path='/sdcard/viper-email.xml'
+  adb('shell','rm','-f',path)
+  adb('shell','uiautomator','dump',path)
+  if email in {n.get('text') for n in ET.fromstring(adb('exec-out','cat',path)).iter('node')}:
+   break
+ else:
+  raise AssertionError('El emulador no escribió el correo sintético completo')
  # Submit the dialog in place; Android Back can dismiss it.
  find('Solicitar cambio',True,exact=True)
  find('Solicitud iniciada.')
