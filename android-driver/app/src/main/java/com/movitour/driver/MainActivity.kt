@@ -108,6 +108,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
     var fleetSafetySupported by remember(session) { mutableStateOf(false) }
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
     var destination by remember { mutableStateOf(DriverDestination.Online) }
+    var assignmentCancellationDraft by remember { mutableStateOf<String?>(null) }
     var fleet by remember { mutableStateOf(emptyList<Vehicle>()) }
     val pageScroll = rememberScrollState()
     LaunchedEffect(destination, session) { pageScroll.scrollTo(0) }
@@ -230,7 +231,10 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                 }
                 when (destination) {
                     DriverDestination.Passenger -> PassengerScreen(accountClient, goOnline) { destination = DriverDestination.PassengerChat }
-                    DriverDestination.Chat -> TripChat(accountClient, false, goOnline)
+                    DriverDestination.Chat -> TripChat(accountClient, false, exit = {
+                        assignmentCancellationDraft = null
+                        goOnline()
+                    }, dispatchDraft = assignmentCancellationDraft)
                     DriverDestination.PassengerChat -> TripChat(accountClient, true) { destination = DriverDestination.Passenger }
                     DriverDestination.Profile -> accountClient?.let { DriverProfileScreen(it, current.second, goOnline) }
                     DriverDestination.Referrals -> DriverReferralsPanel()
@@ -252,6 +256,10 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                             alertWasScheduled = rideAlert?.scheduled == true,
                             onAlertHandled = clearRideAlert,
                             checkoutSupported = checkoutSupported,
+                            onRequestActiveCancellation = { draft ->
+                                assignmentCancellationDraft = draft
+                                destination = DriverDestination.Chat
+                            },
                             showDispatchGpsSharing = destination == DriverDestination.Online,
                             locationConsentManaged = true,
                             driverPaused = driverPaused,

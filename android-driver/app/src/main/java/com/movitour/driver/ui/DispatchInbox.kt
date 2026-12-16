@@ -1,6 +1,12 @@
 package com.movitour.driver.ui
 
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -83,6 +89,7 @@ fun DispatchInbox(
     closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) },
     readPassenger: suspend (String) -> com.movitour.driver.data.AssignedPassenger? = repository::assignedPassenger,
     closeWithDetails: suspend (String, Boolean, Double?, Int?, Int?, String?) -> Unit = repository::closeRideWithDetails,
+    onRequestActiveCancellation: ((String) -> Unit)? = null,
     releaseScheduled: suspend (String, String) -> Boolean = repository::cancelOwnScheduledRide,
     readHistory: suspend (java.time.LocalDate, java.time.LocalDate) -> List<com.movitour.driver.data.PortalRide> = { from, to -> repository.portalHistory(from, to) }
 ) {
@@ -513,6 +520,17 @@ fun DispatchInbox(
 
     var checkoutRide by remember { mutableStateOf<AssignedRide?>(null) }
     var progressRide by remember { mutableStateOf<AssignedRide?>(null) }
+    var cancellationForId by remember { mutableStateOf<String?>(null) }
+    cancellationForId?.let { id ->
+        val ride = rides.firstOrNull {
+            it.id == id && !it.broadcast && it.checkout == null &&
+                it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)
+        }
+        if (ride != null) ActiveCancellationDialog(ride.number, onDismiss = { cancellationForId = null }) { draft ->
+            cancellationForId = null
+            onRequestActiveCancellation?.invoke(draft)
+        }
+    }
     progressRide?.let { ride ->
         val boarding = ride.status == RideStatus.ACCEPTED
         val legacyClose = !boarding && checkoutSupported == false && ride.checkout == null
@@ -598,7 +616,23 @@ fun DispatchInbox(
             val stopNote = extras.stopNote()
             val noteLimit = if (stopNote.isEmpty()) 500 else 499 - stopNote.length
             var waitText by remember(ride.id) { mutableStateOf(totalMinutes?.toString().orEmpty()) }
-            var note by remember(ride.id) { mutableStateOf("") }
+            var note by rememberSaveable(ride.id) { mutableStateOf("") }
+            var dictationNotice by remember(ride.id) { mutableStateOf<String?>(null) }
+            val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                if (result.resultCode == Activity.RESULT_OK) {
+                    val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                    if (spoken.isNullOrBlank()) dictationNotice = "No se reconoció el dictado. Puedes intentar de nuevo."
+                    else {
+                        val combined = combineTripNote(note, spoken)
+                        if (combined.length > noteLimit) {
+                            dictationNotice = "El dictado supera el espacio disponible. Intenta con un comentario más corto."
+                        } else {
+                            note = combined
+                            dictationNotice = null
+                        }
+                    }
+                }
+            }
             var closeError by remember(ride.id) { mutableStateOf<String?>(null) }
             val waitEdited = waitText.isNotEmpty() && waitText != checkout.waitMinutes?.toString()
             val waitValue = waitText.toIntOrNull()
@@ -652,7 +686,25 @@ fun DispatchInbox(
                         if (stopNote.isNotEmpty()) Text(stopNote, style = MaterialTheme.typography.bodyMedium)
                         OutlinedTextField(note, { if (it.length <= noteLimit) note = it }, modifier = Modifier.fillMaxWidth(),
                             enabled = !closing, minLines = 2, maxLines = 4, label = { Text("Comentario o novedades") },
-                            supportingText = { Text("${note.length}/$noteLimit") })
+                            supportingText = { Text("${note.length}/$noteLimit") },
+                            trailingIcon = {
+                                IconButton(enabled = !closing && note.length < noteLimit, onClick = {
+                                    dictationNotice = null
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicta las novedades de la carrera")
+                                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                                    }
+                                    try { dictation.launch(intent) }
+                                    catch (_: android.content.ActivityNotFoundException) {
+                                        dictationNotice = "Este teléfono no tiene dictado disponible. Puedes escribir el comentario."
+                                    } catch (_: SecurityException) {
+                                        dictationNotice = "No se pudo iniciar el dictado. Revisa la configuración de voz del teléfono."
+                                    }
+                                }) { Icon(Icons.Outlined.Mic, contentDescription = "Dictar comentario") }
+                            })
+                        dictationNotice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         closeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 },
@@ -914,69 +966,103 @@ fun DispatchInbox(
         }
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
-            val boarding = featuredRide.status == RideStatus.ACCEPTED
-            val waiting = boarding && featuredRide.waitingForPassenger
-            val actionEnabled = canProgressRide(featuredRide)
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (boarding) {
-                    RideNavButton(if (waiting) "✓ En espera" else "En espera", Modifier.weight(1f),
-                        active = waiting, enabled = actionEnabled && !waiting) {
-                        if (acceptingRideId == null) {
-                            val id = featuredRide.id
-                            acceptingRideId = id
-                            acceptanceError = null
-                            scope.launch {
-                                try {
-                                    if (waitAssignment(id)) {
-                                        localWaitStarted = id to java.time.Instant.now()
-                                        rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
-                                    }
-                                    else acceptanceError = "Central no confirmó el estado En espera."
-                                } catch (e: CancellationException) { throw e }
-                                  catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
-                                      acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar En espera. Revisa la conexión."
-                                  } catch (_: Exception) { acceptanceError = "No se pudo sincronizar En espera. Revisa la conexión." }
-                                finally { acceptingRideId = null; refresh++ }
+        val ride = featuredRide
+        val boarding = ride.status == RideStatus.ACCEPTED
+        val waiting = boarding && ride.waitingForPassenger
+        val actionEnabled = canProgressRide(ride)
+        val extra = additions(ride.id)
+        val showTripExtras = checkoutSupported == true && ride.status == RideStatus.BOARDED && ride.checkout == null
+        val nextLabel = when {
+            boarding -> "A bordo"
+            ride.checkout?.let { it.direct && it.amount != null } == true -> "Cobrar y cerrar"
+            ride.checkout != null -> "Cerrar carrera"
+            else -> "Terminar carrera"
+        }
+        val stage: @Composable (Modifier) -> Unit = { size ->
+            if (boarding) {
+                TripAction(if (waiting) "✓ En espera" else "En espera", size,
+                    active = waiting, enabled = actionEnabled && !waiting) {
+                  if (acceptingRideId == null) {
+                      val id = ride.id
+                      acceptingRideId = id
+                      acceptanceError = null
+                      scope.launch {
+                          try {
+                              if (waitAssignment(id)) {
+                                  localWaitStarted = id to java.time.Instant.now()
+                                  rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
+                              }
+                              else acceptanceError = "Central no confirmó el estado En espera."
+                          } catch (e: CancellationException) { throw e }
+                            catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                                acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar En espera. Revisa la conexión."
+                            } catch (_: Exception) { acceptanceError = "No se pudo sincronizar En espera. Revisa la conexión." }
+                          finally { acceptingRideId = null; refresh++ }
+                      }
+                  }
+                }
+            } else {
+                TripAction(if (ride.checkout != null) "✓ En destino" else "✓ A bordo",
+                    size, active = true, enabled = false) {}
+            }
+        }
+        val advance: @Composable (Modifier) -> Unit = { size ->
+            TripAction(nextLabel, size, tone = Color(0xFF0D615B), enabled = actionEnabled) {
+                if (ride.checkout != null) checkoutRide = ride else progressRide = ride
+            }
+        }
+        val details: @Composable (Modifier) -> Unit = { size ->
+            TripAction("Detalles de la carrera", size) { detailsForId = ride.id }
+        }
+        val cancel: @Composable (Modifier) -> Unit = { size ->
+            TripAction("Anular mi asignación", size, tone = Color(0xFF9A283B), enabled = actionEnabled) {
+                cancellationForId = ride.id
+            }
+        }
+        val canRequestCancellation = onRequestActiveCancellation != null && ride.checkout == null
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+            color = Color(0xFFF1F5FA),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCCD9E7))
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val threeColumns = maxWidth.value >= 310f * fontScale
+                val oneColumn = maxWidth.value < 155f * fontScale
+                val actions = buildList<@Composable (Modifier) -> Unit> {
+                    add(stage); add(advance); add(details)
+                    if (showTripExtras) {
+                        add { size ->
+                            TripAction(if (extra.stops.isEmpty()) "+ Direcciones" else "+ Direcciones (${extra.stops.size})", size) {
+                                extraStopText = ""
+                                extraStopRide = ride.id
+                            }
+                        }
+                        add { size ->
+                            TripAction(if (extra.startedAt == 0L) "Espera" else "Reanudar viaje", size,
+                                active = extra.startedAt != 0L, enabled = acceptingRideId == null) {
+                                val time = System.currentTimeMillis()
+                                val value = additions(ride.id)
+                                saveAdditions(ride.id, if (value.startedAt == 0L) value.copy(startedAt = time) else value.resume(time))
                             }
                         }
                     }
-                } else {
-                    RideNavButton(if (featuredRide.checkout != null) "✓ En destino" else "✓ A bordo",
-                        Modifier.weight(1f), active = true, enabled = false) {}
+                    if (canRequestCancellation) add(cancel)
                 }
-                val nextLabel = when {
-                    boarding -> "A bordo"
-                    featuredRide.checkout?.let { it.direct && it.amount != null } == true -> "Cobrar y cerrar"
-                    featuredRide.checkout != null -> "Cerrar carrera"
-                    else -> "Terminar carrera"
-                }
-                RideNavButton(nextLabel, Modifier.weight(1f), enabled = actionEnabled) {
-                    if (featuredRide.checkout != null) checkoutRide = featuredRide else progressRide = featuredRide
-                }
-                RideNavButton("Detalles de la carrera", Modifier.weight(1.18f), maxLines = 2) {
-                    detailsForId = featuredRide.id
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val columns = if (threeColumns) 3 else if (oneColumn) 1 else 2
+                    actions.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            row.forEach { action -> action(Modifier.weight(1f)) }
+                        }
+                    }
                 }
             }
         }
-        if (fixedGpsPage && !refs && !showScheduled && checkoutSupported == true &&
-            featuredRide?.status == RideStatus.BOARDED && featuredRide.checkout == null) {
-            val ride = featuredRide
-            val extra = additions(ride.id)
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RideNavButton(if (extra.stops.isEmpty()) "+ Direcciones" else "+ Direcciones (${extra.stops.size})", Modifier.weight(1f), maxLines = 2) {
-                    extraStopText = ""
-                    extraStopRide = ride.id
-                }
-                RideNavButton(if (extra.startedAt == 0L) "Espera" else "Reanudar viaje", Modifier.weight(1f),
-                    active = extra.startedAt != 0L, enabled = acceptingRideId == null) {
-                    val time = System.currentTimeMillis()
-                    val value = additions(ride.id)
-                    saveAdditions(ride.id, if (value.startedAt == 0L) value.copy(startedAt = time) else value.resume(time))
-                }
-            }
-        }
-        if (fixedGpsPage && !refs && !showScheduled && occupied && featuredRide == null) {
+    }
+    if (fixedGpsPage && !refs && !showScheduled && occupied && featuredRide == null) {
             Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
         }
         if (fixedGpsPage && !refs && !showScheduled && featuredRide == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -991,6 +1077,58 @@ fun DispatchInbox(
             DriverBottomAction("Disponibles", Modifier.weight(1.15f), tone = navy, active = picker == "Disponibles" || picker == null, enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
         }
     }
+}
+
+internal fun combineTripNote(existing: String, spoken: String): String =
+    listOf(existing.trimEnd(), spoken.trim()).filter { it.isNotBlank() }.joinToString(" ")
+
+@Composable
+private fun TripAction(label: String, modifier: Modifier, tone: Color = Color(0xFF112A49),
+    enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, tone.copy(alpha = if (enabled || active) 0.65f else 0.25f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (active) tone else Color.White,
+            contentColor = if (active) Color.White else tone,
+            disabledContainerColor = if (active) tone else Color(0xFFE9EFF5),
+            disabledContentColor = if (active) Color.White else Color(0xFF52677E)),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+    ) {
+        Text(label, textAlign = TextAlign.Center, fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun ActiveCancellationDialog(number: String, onDismiss: () -> Unit, onDraft: (String) -> Unit) {
+    var expanded by remember(number) { mutableStateOf(false) }
+    var reason by remember(number) { mutableStateOf<String?>(null) }
+    val reasons = listOf("Pasajero no se presentó", "Problema con el vehículo",
+        "Emergencia personal", "El pasajero pidió cancelar", "Otro motivo")
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text("Anular mi asignación") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Envía el motivo a Despacho. La carrera sigue activa hasta que Central confirme el cambio.")
+                Box {
+                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(reason ?: "Seleccionar motivo")
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        reasons.forEach { option ->
+                            DropdownMenuItem(text = { Text(option) }, onClick = { reason = option; expanded = false })
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Volver") } },
+        confirmButton = {
+            Button(enabled = reason != null, onClick = {
+                reason?.let { onDraft("Solicito que liberen mi asignación de la carrera $number. Motivo: $it.") }
+            }) { Text("Abrir chat de Despacho") }
+        })
 }
 
 @Composable

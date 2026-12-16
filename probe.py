@@ -233,6 +233,15 @@ def test_offer_and_checkout():
  find('A bordo',exact=True)
  check_active_button('✓ A bordo')
  shot('carrera-abordado')
+ find('Anular mi asignación',True,exact=True)
+ find('Seleccionar motivo',True,exact=True)
+ find('Problema con el vehículo',True,exact=True)
+ find('Envía el motivo a Despacho.')
+ shot('anular-asignacion-activa')
+ find('Abrir chat de Despacho',True,exact=True)
+ find('✓ A bordo',exact=True)
+ assert b'synthetic cancellation draft; no status change and no message sent' in adb('logcat','-d','-s','MapProbe:I')
+ print('OK anulación activa prepara el motivo sin anular ni enviar automáticamente',flush=True)
  find('+ Direcciones',True,exact=True)
  find('Nueva dirección o parada',True)
  adb('shell','input','text','Parada%sde%sprueba')
@@ -252,6 +261,7 @@ def test_offer_and_checkout():
  find('Tu tarifa: $8.00')
  find('$5.50')
  find('Confirma que recibiste el pago')
+ find('Dictar comentario')
  # Checkbox and its label are separate semantics nodes in this Compose row.
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  page=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
@@ -328,6 +338,17 @@ def test_compact_controls():
    bounds=find(label)
    assert bounds[1]<bounds[3] and bounds[3]<=1280,(label,bounds)
   shot('controles-compactos')
+  adb('shell','am','force-stop',app)
+  adb('shell','wm','size','640x1280')
+  adb('shell','settings','put','system','font_scale','1.30')
+  adb('shell','am','instrument','-e','compactActive','yes',app+'.test/com.movitour.driver.MapProbe')
+  positions={label:find(label,exact=True) for label in
+      ['✓ A bordo','Terminar carrera','Detalles de la carrera','+ Direcciones','Espera','Anular mi asignación']}
+  for label,(l,t,r,b) in positions.items():
+   assert 0<l<r<640 and 0<t<b<1280,(label,l,t,r,b)
+  assert positions['Detalles de la carrera'][1]>positions['✓ A bordo'][1],positions
+  shot('botonera-activa-adaptable')
+  print('OK botonera activa completa a 320 dp y fuente ampliada',flush=True)
  finally:
   adb('shell','am','force-stop',app)
   adb('shell','wm','size','reset')

@@ -33,14 +33,15 @@ internal fun chatConversationTitle(value: String?) =
     value.orEmpty().substringBefore(" · Llegada en ").ifBlank { "Chat" }
 
 @Composable
-internal fun TripChat(client: SupabaseClient?, passenger: Boolean, exit: () -> Unit) =
-    TripChatScreen(client, passenger, exit)
+internal fun TripChat(client: SupabaseClient?, passenger: Boolean, dispatchDraft: String? = null, exit: () -> Unit) =
+    TripChatScreen(client, passenger, exit, dispatchDraft = dispatchDraft)
 
 @Composable
 internal fun TripChatScreen(
     client: SupabaseClient?,
     passenger: Boolean,
     exit: () -> Unit,
+    dispatchDraft: String? = null,
     fixture: (suspend (String?, String?) -> JsonArray)? = null
 ) {
     var room by remember { mutableStateOf<JsonObject?>(null) }
@@ -50,6 +51,7 @@ internal fun TripChatScreen(
     var sending by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
+    var unsentDispatchDraft by remember(dispatchDraft) { mutableStateOf(dispatchDraft.takeUnless { passenger }) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val window = remember(context) {
         generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext?.takeUnless { base -> base === it } }
@@ -92,7 +94,13 @@ internal fun TripChatScreen(
                 try {
                     val data = rpc()
                     ensureActive()
-                    if (!sending) { rows = data.map { it.jsonObject }; error = false }
+                    if (!sending) {
+                        val items = data.map { it.jsonObject }
+                        rows = if (key == null && dispatchDraft != null && !passenger)
+                            items.filter { it.label("sala")?.startsWith("d:") == true }
+                        else items
+                        error = false
+                    }
                 } catch (e: CancellationException) { throw e }
                   catch (_: Exception) { error = true }
             }
@@ -124,7 +132,7 @@ internal fun TripChatScreen(
                             Text(it, color = muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Text(if (key == null) "Tus conversaciones por carrera" else subtitle, color = muted, style = MaterialTheme.typography.bodySmall)
+                    Text(if (key == null && dispatchDraft != null) "Elige Despacho para revisar tu solicitud" else if (key == null) "Tus conversaciones por carrera" else subtitle, color = muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -156,7 +164,11 @@ internal fun TripChatScreen(
                     val row = rows[index]
                     if (key == null) {
                         val privateRoom = row.label("sala")?.startsWith("d:") == true
-                        Surface(onClick = { room = row; rows = emptyList(); error = false; loading = true }, color = Color.White, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(onClick = {
+                            room = row
+                            if (privateRoom) unsentDispatchDraft?.let { text = it }
+                            rows = emptyList(); error = false; loading = true
+                        }, color = Color.White, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 ChatAvatar(if (privateRoom) "Despacho" else "Chat", gold, navy)
                                 Column(Modifier.weight(1f)) {
@@ -210,6 +222,7 @@ internal fun TripChatScreen(
                         scope.launch {
                             try {
                                 rows = rpc(text.trim()).map { it.jsonObject }
+                                if (dispatchOnly) unsentDispatchDraft = null
                                 text = ""; error = false; retry++
                                 if (rows.isNotEmpty()) list.scrollToItem(0)
                             } catch (e: CancellationException) { throw e }

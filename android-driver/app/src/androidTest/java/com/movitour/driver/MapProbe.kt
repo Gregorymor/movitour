@@ -170,11 +170,14 @@ class MapProbe : Instrumentation() {
             check(com.movitour.driver.ui.pickupCoordinates("https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886") == (-2.178 to -79.886))
             android.util.Log.i("MapProbe","pickup distance checks passed")
         }
+        check(com.movitour.driver.ui.combineTripNote("Primera parada.", "  Pasajero esperó cinco minutos. ") == "Primera parada. Pasajero esperó cinco minutos.")
+        check(com.movitour.driver.ui.combineTripNote("", "Novedad de prueba") == "Novedad de prueba")
         val firstPause = com.movitour.driver.ui.TripAdditions(startedAt = 10_000L).resume(50_000L)
         val secondPause = firstPause.copy(startedAt = 80_000L).resume(120_000L)
         check(firstPause.waitMillis == 40_000L && secondPause.waitMillis == 80_000L && secondPause.minutes(200_000L) == 1)
-        var accepted: String? = null
-        var progress = RideStatus.ACCEPTED
+        val compactActive = arguments.getString("compactActive") == "yes"
+        var accepted: String? = if (compactActive) "TEST-001" else null
+        var progress = if (compactActive) RideStatus.BOARDED else RideStatus.ACCEPTED
         var waiting = false
         var checkout: com.movitour.driver.data.DriverCheckout? = null
         val earlier = AssignedRide("OLD", "Punto anterior ficticio", "Llegada anterior", java.time.Instant.now().minusSeconds(259200).toString(), "6.00", RideStatus.COMPLETED, "TEST-ANTERIOR")
@@ -242,11 +245,17 @@ class MapProbe : Instrumentation() {
                                         paused=minutes>0
                                         pausedUntil=if(paused) java.time.Instant.now().plusSeconds(minutes*60L) else null
                                     },
+                                    onRequestActiveCancellation = { draft ->
+                                        check("TEST-001" in draft && "Problema con el vehículo" in draft)
+                                        check(progress == RideStatus.BOARDED)
+                                        android.util.Log.i("MapProbe", "synthetic cancellation draft; no status change and no message sent")
+                                    },
                                     readAssignments = {
                                         if (testOffers && java.io.File(targetContext.filesDir, "test-poll-unavailable").exists()) {
                                             throw java.io.IOException("Synthetic list refresh failure")
                                         }
-                                        if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "", destination = "", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0) else it } + earlier +
+                                        if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED))
+                                        else if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "", destination = "", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0) else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
                                         if (progress == RideStatus.COMPLETED) listOf(
                                             earlier.copy(id = "PEND-CIERRE-1", number = "TEST-CIERRE-1", status = RideStatus.ACCEPTED, driverFare = "Por confirmar"),
