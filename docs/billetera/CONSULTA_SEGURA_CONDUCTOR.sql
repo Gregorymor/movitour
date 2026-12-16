@@ -19,7 +19,7 @@ begin
   if v_uid is null then
     raise exception 'Sesión requerida' using errcode='42501';
   end if;
-  select count(*), min(conductor_id)
+  select count(*), (array_agg(conductor_id))[1]
   into v_vinculos,v_conductor
   from public.accesos_conductores
   where usuario_id=v_uid and activo is true;
