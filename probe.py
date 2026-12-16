@@ -82,7 +82,11 @@ def test_offer_and_checkout():
  adb('shell','am','instrument','-e','offers','yes',app+'.test/com.movitour.driver.MapProbe')
  find('Nueva carrera')
  assert b'TEST-001' in adb('exec-out','cat','/sdcard/ui.xml')
- assert b'0900000000' not in adb('exec-out','cat','/sdcard/ui.xml')
+ first_offer=adb('exec-out','cat','/sdcard/ui.xml').decode()
+ assert '0900000000' not in first_offer and 'Pasajero Ejemplo' not in first_offer
+ for expected in ['Origen','Destino','Parque Centenario','Malecón 2000','Tu tarifa: $8.00']:
+  assert expected in first_offer,expected
+ print('OK primer aviso muestra origen, destino y tarifa sin datos de contacto',flush=True)
  assert b'pickup distance checks passed' in adb('logcat','-d','-s','MapProbe:I')
  assert b'official tone eight repeats packaged' in adb('logcat','-d','-s','MapProbe:I')
  find('Responde en')

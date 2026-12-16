@@ -498,7 +498,7 @@ fun DispatchInbox(
             containerColor = Color.White,
             titleContentColor = navy,
             textContentColor = navy,
-            title = { Text("Nueva carrera", fontWeight = FontWeight.Bold) },
+            title = { Text("Nueva carrera", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (active != null) {
@@ -1389,25 +1389,37 @@ internal fun IntegratedRideNavigation(ride: AssignedRide) {
 
 @Composable
 private fun RideOfferDetails(ride: AssignedRide, navy: Color, driverFix: android.location.Location?) {
-    Surface(color = Color(0xFFEEF4FB), contentColor = navy, shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(ride.number, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            val timeLabel = if (ride.broadcast) "Enviada" else "Fecha y hora"
-            Text("$timeLabel: ${ecuadorRideDate(ride.requestedTime)}", style = MaterialTheme.typography.bodySmall)
-            Column {
-                if (ride.broadcast) {
-                    Text("Ruta disponible al aceptar", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Origen", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    Text(pickupDistanceLabel(ride, driverFix) ?: "Distancia no disponible", style = MaterialTheme.typography.labelSmall)
-                }
-                if (!ride.broadcast) Text(ride.origin, style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(color = Color(0xFFE1F3EA), contentColor = Color(0xFF125D3B), shape = MaterialTheme.shapes.small) {
+            Text(ride.number, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        val timeLabel = if (ride.broadcast) "Enviada" else "Fecha y hora"
+        Text("$timeLabel: ${ecuadorRideDate(ride.requestedTime)}", color = navy,
+            style = MaterialTheme.typography.bodySmall)
+        Surface(Modifier.fillMaxWidth(), color = Color(0xFFFFF2CB), contentColor = navy, shape = MaterialTheme.shapes.medium) {
+            Text("Tu tarifa: ${ride.driverFare}", Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        if (ride.broadcast) {
+            Surface(Modifier.fillMaxWidth(), color = Color(0xFFF2F5FA), contentColor = navy, shape = MaterialTheme.shapes.medium) {
+                Text("Ruta disponible al aceptar", Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    style = MaterialTheme.typography.labelLarge)
             }
-            if (!ride.broadcast) Column {
-                Text("Destino", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Text(ride.destination, style = MaterialTheme.typography.bodyMedium)
-            }
-            Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        } else {
+            OfferRouteBlock("Origen", ride.origin, Color(0xFFEAF3FC), navy, pickupDistanceLabel(ride, driverFix))
+            OfferRouteBlock("Destino", ride.destination, Color(0xFFEAF6EF), navy)
+        }
+    }
+}
+
+@Composable
+private fun OfferRouteBlock(label: String, address: String, tint: Color, navy: Color, distance: String? = null) {
+    Surface(Modifier.fillMaxWidth(), color = tint, contentColor = navy, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(if (distance == null) label else "$label · $distance",
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(address.ifBlank { "Por confirmar" }, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
