@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
     val configured=remember(context) {
         context.packageManager.getApplicationInfo(context.packageName,android.content.pm.PackageManager.GET_META_DATA).metaData.getString("com.google.android.geo.API_KEY")!="unconfigured"
     }
+    var southUp by rememberSaveable { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
     var timeout by remember { mutableStateOf(false) }
     LaunchedEffect(view) { kotlinx.coroutines.delay(15000);timeout=true }
@@ -61,6 +63,7 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
         view.getMapAsync { map ->
             if(alive) {
                 holder=DriverCamera(map,view)
+                holder?.orient(southUp)
                 view.tag=holder
                 map.setOnMapLoadedCallback { if(alive) loaded=true }
             }
@@ -75,11 +78,19 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
     Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.medium).clipToBounds()) {
         AndroidView(factory={view},modifier=Modifier.matchParentSize())
         Column(Modifier.align(Alignment.TopStart).padding(6.dp)) {
-            Surface(onClick = { holder?.orientNorth() },
-                modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "Brújula: orientar al norte" },
+            Surface(onClick = {
+                holder?.let { camera ->
+                    southUp = !southUp
+                    camera.orient(southUp)
+                }
+            }, enabled = holder != null,
+                modifier = Modifier.heightIn(min = 48.dp).semantics {
+                    contentDescription = if (southUp) "Orientar al norte" else "Orientar al sur"
+                    stateDescription = if (southUp) "Sur arriba" else "Norte arriba"
+                },
                 shape = CircleShape, color = Color.White, shadowElevation = 2.dp) {
                 Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                    Text("↑ N", color = Color(0xFF112A49), style = MaterialTheme.typography.labelMedium)
+                    Text(if (southUp) "↑ S" else "↑ N", color = Color(0xFF112A49), style = MaterialTheme.typography.labelMedium)
                 }
             }
             val accuracy = fix?.takeIf { it.hasAccuracy() && it.accuracy.isFinite() && it.accuracy > 0f }

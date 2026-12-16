@@ -1154,11 +1154,8 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
     DisposableEffect(active, foreground, manager) {
         val listener = android.location.LocationListener { location ->
             if (!foreground || !active) return@LocationListener
-            val age = android.os.SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
             val previous = fix
-            if (age in 0L..15000000000L && location.hasAccuracy() && location.accuracy <= 75f &&
-                (previous == null || (location.elapsedRealtimeNanos >= previous.elapsedRealtimeNanos &&
-                  (location.accuracy <= previous.accuracy * 2 || location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos > 12000000000L)))) {
+            if (preferDriverMapFix(location, previous, android.os.SystemClock.elapsedRealtimeNanos())) {
                 fix = location
                 hasFreshFix = true
             } else if (previous == null) message = "Activa la ubicación precisa y espera una señal GPS más exacta."
@@ -1172,7 +1169,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
                     if (manager.isProviderEnabled(provider)) {
                         manager.requestLocationUpdates(provider, 4000L, 0f, listener, android.os.Looper.getMainLooper())
                         val recent = manager.getLastKnownLocation(provider)
-                        if (recent != null && recent.hasAccuracy() && recent.accuracy <= 50f && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0L..900000000000L &&
+                        if (!hasFreshFix && recent != null && recent.hasAccuracy() && recent.accuracy <= 50f && android.os.SystemClock.elapsedRealtimeNanos() - recent.elapsedRealtimeNanos in 0L..900000000000L &&
                             (fix == null || recent.elapsedRealtimeNanos > (fix?.elapsedRealtimeNanos ?: 0L))) {
                             fix = recent
                             message = "Posición reciente · Actualizando GPS"

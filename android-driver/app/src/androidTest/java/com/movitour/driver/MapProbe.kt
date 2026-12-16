@@ -31,6 +31,11 @@ class MapProbe : Instrumentation() {
         }
         val south = android.location.Location(north).apply { latitude=-2.17835;elapsedRealtimeNanos=5_000_000_000L }
         check(estimatedDriverHeading(south,north)?.let { it in 179f..181f } == true)
+        val network = android.location.Location("network").apply { accuracy=4f;elapsedRealtimeNanos=6_000_000_000L }
+        check(!com.movitour.driver.ui.preferDriverMapFix(network,south,6_000_000_000L))
+        check(com.movitour.driver.ui.preferDriverMapFix(network,south,14_000_000_000L))
+        check(com.movitour.driver.ui.preferDriverMapFix(south,north,6_000_000_000L))
+        check(!com.movitour.driver.ui.preferDriverMapFix(north,south,6_000_000_000L))
         val tiny = android.location.Location(south).apply { latitude=north.latitude-0.00002 }
         check(estimatedDriverHeading(tiny,north)==null)
         val course = android.location.Location(south).apply { speed=10f;bearing=180f;bearingAccuracyDegrees=5f }
@@ -305,6 +310,7 @@ class MapProbe : Instrumentation() {
                 val screen = IntArray(2)
                 map.getLocationOnScreen(screen)
                 android.util.Log.i("MapProbe", "mapBounds ${screen[1]} ${screen[1] + map.height}")
+                android.util.Log.i("MapProbe", "orientation ${camera.map.cameraPosition.bearing} ${pin.position.latitude} ${pin.position.longitude}")
                 android.util.Log.i("MapProbe", "coords ${center.latitude} ${center.longitude} ${pin.position.latitude} ${pin.position.longitude} ${camera.map.cameraPosition.zoom}")
             }
         }

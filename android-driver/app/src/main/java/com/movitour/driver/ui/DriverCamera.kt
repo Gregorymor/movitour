@@ -10,6 +10,8 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
     private var follow=true
     private var previousFix: Location?=null
     private var shownAngle: Int?=null
+    private var orientationDegrees = 0
+    private fun screenAngle(course: Int?) = course?.let { (it - orientationDegrees + 360) % 360 }
     private var precisionCircle: Circle?=null
     init {
         map.uiSettings.isMapToolbarEnabled=false
@@ -35,7 +37,7 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
             circle.center=p;circle.radius=radius
         }else{precisionCircle?.remove();precisionCircle=null}
         if(first || lastVehicle!=vehicle || angle!=shownAngle) {
-            val icon=BitmapDescriptorFactory.fromBitmap(unitTaxiMarker(view.resources,vehicle.unidad,angle))
+            val icon=BitmapDescriptorFactory.fromBitmap(unitTaxiMarker(view.resources,vehicle.unidad,screenAngle(angle)))
             if(first) marker=map.addMarker(MarkerOptions().position(p).anchor(0.5f,CAR_ANCHOR_Y).icon(icon))
             else marker?.setIcon(icon)
             lastVehicle=vehicle
@@ -45,16 +47,21 @@ class DriverCamera(val map:GoogleMap, private val view:MapView) {
         if(first) recenter()
         else if(marker?.position!=p) {
             marker?.position=p
-            if(follow) map.moveCamera(CameraUpdateFactory.newLatLng(p))
+            if(follow) move(p)
         }
     }
-    fun orientNorth() {
-        val current = map.cameraPosition
+    fun orient(southUp: Boolean) {
+        orientationDegrees = if (southUp) 180 else 0
+        move()
+        marker?.setIcon(BitmapDescriptorFactory.fromBitmap(
+            unitTaxiMarker(view.resources, lastVehicle?.unidad, screenAngle(shownAngle))))
+    }
+    private fun move(target: LatLng = map.cameraPosition.target, zoom: Float = map.cameraPosition.zoom) {
         map.moveCamera(CameraUpdateFactory.newCameraPosition(
-            CameraPosition.Builder(current).bearing(0f).tilt(0f).build()))
+            CameraPosition.Builder().target(target).zoom(zoom).bearing(orientationDegrees.toFloat()).tilt(0f).build()))
     }
     fun recenter() {
         follow=true
-        marker?.let { map.moveCamera(CameraUpdateFactory.newLatLngZoom(it.position,18f)) }
+        marker?.let { move(it.position, 18f) }
     }
 }

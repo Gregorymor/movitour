@@ -18,3 +18,15 @@ internal fun estimatedDriverHeading(fix: Location, previous: Location?): Float? 
     if (traveled < maxOf(15f, 2f * (fix.accuracy + previous.accuracy)) || traveled / dt !in 2.0..65.0) return null
     return (previous.bearingTo(fix)+360f)%360f
 }
+
+// A good recent satellite fix should not flicker between parallel roads when a network fix arrives.
+internal fun preferDriverMapFix(candidate: Location, previous: Location?, nowNanos: Long): Boolean {
+    if (!candidate.hasAccuracy() || !candidate.accuracy.isFinite() || candidate.accuracy !in 0.01f..75f ||
+        nowNanos - candidate.elapsedRealtimeNanos !in 0L..15_000_000_000L) return false
+    if (previous == null) return true
+    val interval = candidate.elapsedRealtimeNanos - previous.elapsedRealtimeNanos
+    if (interval < 0) return false
+    if (previous.provider == "gps" && previous.hasAccuracy() && previous.accuracy in 0.01f..15f &&
+        candidate.provider != "gps" && nowNanos - previous.elapsedRealtimeNanos in 0L..8_000_000_000L) return false
+    return candidate.accuracy <= previous.accuracy * 2 || interval > 12_000_000_000L
+}

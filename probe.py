@@ -343,6 +343,18 @@ def test_map_and_navigation():
   raise ValueError('Map center or marker did not match GPS')
  verify_point(-2.179,-79.886,'mapa')
  verify_point(-2.186,-79.891,'movimiento')
+ for requested, bearing in [('Orientar al sur', 180.0), ('Orientar al norte', 0.0)]:
+  find(requested,True,exact=True)
+  for _ in range(6):
+   time.sleep(1)
+   rows=[l for l in adb('logcat','-d','-s','MapProbe:I').decode().splitlines() if 'orientation ' in l]
+   if rows:
+    angle, lat, lon=map(float,rows[-1].split('orientation ')[1].split())
+    if abs(angle-bearing)<0.1 and abs(lat+2.186)<0.00001 and abs(lon+79.891)<0.00001:
+     break
+  else:
+   raise AssertionError(f'La brújula no giró a {bearing} o desplazó el marcador')
+ print('OK brújula alterna norte/sur sin mover el GPS',flush=True)
  def fixed_bounds():
   lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
   top,bottom=map(int,[l for l in lines if 'mapBounds ' in l][-1].split('mapBounds ')[1].split())
