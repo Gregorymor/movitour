@@ -121,6 +121,11 @@ def test_offer_and_checkout():
  find('TEST-002')
  find('En espera',True)
  find('TEST-001')
+ find('Ubicación GPS',exact=True)
+ find('Referencia: Puerta azul',exact=True)
+ find('Avenida de prueba',exact=True)
+ find('Referencia: Entrada lateral',exact=True)
+ assert b'maps.example/pickup' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I'), 'Dismissed offers must not write'
  find('Cerrar',True)
  adb('shell','input','keyevent','KEYCODE_HOME')

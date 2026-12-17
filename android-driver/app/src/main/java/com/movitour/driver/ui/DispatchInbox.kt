@@ -1446,25 +1446,31 @@ private fun RideOfferDetails(ride: AssignedRide, navy: Color, driverFix: android
             Text("Tu tarifa: ${ride.driverFare}", Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
-        if (ride.broadcast) {
-            Surface(Modifier.fillMaxWidth(), color = Color(0xFFF2F5FA), contentColor = navy, shape = MaterialTheme.shapes.medium) {
-                Text("Ruta disponible al aceptar", Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    style = MaterialTheme.typography.labelLarge)
-            }
-        } else {
-            OfferRouteBlock("Origen", ride.origin, Color(0xFFEAF3FC), navy, pickupDistanceLabel(ride, driverFix))
-            OfferRouteBlock("Destino", ride.destination, Color(0xFFEAF6EF), navy)
-        }
+        OfferRouteBlock("Origen", ride.origin, Color(0xFFEAF3FC), navy,
+            distance = pickupDistanceLabel(ride, driverFix), reference = ride.originReference, hasGps = ride.originHasGps)
+        OfferRouteBlock("Destino", ride.destination, Color(0xFFEAF6EF), navy,
+            reference = ride.destinationReference, hasGps = ride.destinationHasGps)
     }
 }
 
 @Composable
-private fun OfferRouteBlock(label: String, address: String, tint: Color, navy: Color, distance: String? = null) {
+private fun OfferRouteBlock(label: String, address: String, tint: Color, navy: Color,
+    distance: String? = null, reference: String? = null, hasGps: Boolean = false) {
+    val place = address.trim()
+    val location = hasGps || place.startsWith("https://", ignoreCase = true) ||
+        place.startsWith("http://", ignoreCase = true)
+    val description = place.takeUnless { it.startsWith("https://", ignoreCase = true) ||
+        it.startsWith("http://", ignoreCase = true) }.orEmpty()
+    val hint = reference?.trim()?.takeIf { it.isNotEmpty() && !it.equals(description, ignoreCase = true) }
     Surface(Modifier.fillMaxWidth(), color = tint, contentColor = navy, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(if (distance == null) label else "$label · $distance",
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            Text(address.ifBlank { "Por confirmar" }, style = MaterialTheme.typography.bodyMedium)
+            Text(description.ifBlank { if (location) "Ubicación GPS" else "Por confirmar" },
+                style = MaterialTheme.typography.bodyMedium)
+            if (hint != null) Text("Referencia: $hint", style = MaterialTheme.typography.bodySmall)
+            else if (location && description.isBlank()) Text("Sin referencia registrada",
+                style = MaterialTheme.typography.bodySmall)
         }
     }
 }

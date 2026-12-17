@@ -22,7 +22,11 @@ data class AssignedRide(
     val originGps: String? = null,
     val waitingForPassenger: Boolean = false,
     val waitStartedAt: String? = null,
-    val scheduledRelease: java.time.Instant? = null
+    val scheduledRelease: java.time.Instant? = null,
+    val originReference: String? = null,
+    val destinationReference: String? = null,
+    val originHasGps: Boolean = false,
+    val destinationHasGps: Boolean = false
 )
 
 enum class RideStatus { PENDING, ACCEPTED, BOARDED, COMPLETED, REJECTED }

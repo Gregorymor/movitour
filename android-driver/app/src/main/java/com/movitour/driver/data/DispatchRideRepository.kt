@@ -26,6 +26,9 @@ private data class OperationRow(
     val origen: String,
     @SerialName("gps_origen") val gpsOrigen: String? = null,
     val destino: String,
+    @SerialName("referencia_origen") val referenciaOrigen: String? = null,
+    @SerialName("referencia_destino") val referenciaDestino: String? = null,
+    @SerialName("gps_destino") val gpsDestino: String? = null,
     @SerialName("fecha_servicio") val fechaServicio: String,
     @SerialName("valor_conductor") val valorConductor: Double? = null,
     val estado: String,
@@ -57,7 +60,13 @@ data class AssignedPassenger(
     val numero: String? = null,
     @SerialName("lanzada_en") val dispatchedAt: String,
     @SerialName("valor_conductor") val driverFare: Double? = null,
-    @SerialName("segundos_aviso") val noticeSeconds: Int
+    @SerialName("segundos_aviso") val noticeSeconds: Int,
+    val origen: String? = null,
+    val destino: String? = null,
+    @SerialName("referencia_origen") val originReference: String? = null,
+    @SerialName("referencia_destino") val destinationReference: String? = null,
+    @SerialName("origen_con_gps") val originHasGps: Boolean = false,
+    @SerialName("destino_con_gps") val destinationHasGps: Boolean = false
 )
 @Serializable
 internal data class ScheduledDriverOffer(
@@ -144,8 +153,15 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     suspend fun clearDispatchGps(): Boolean =
         client.postgrest.rpc("viper_dejar_gps_unidad").decodeAs<Boolean>()
 
-    private suspend fun sharedOffers(): List<SharedOffer> {
+    private suspend fun sharedOffers(includeRoute: Boolean = false): List<SharedOffer> {
         if (!sharedOffersEnabled) return emptyList()
+        if (includeRoute) {
+            try {
+                return client.postgrest.rpc("viper_ofertas_disponibles_v2").decodeList<SharedOffer>()
+            } catch (e: PostgrestRestException) {
+                if (e.code != "PGRST202") throw e
+            }
+        }
         return client.postgrest.rpc("viper_ofertas_disponibles").decodeList<SharedOffer>()
     }
 
@@ -184,7 +200,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
-        val assigned = client.from("operaciones").select(Columns.list("id", "origen", "gps_origen", "destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio", "creado_en")) {
+        val assigned = client.from("operaciones").select(Columns.list("id", "origen", "gps_origen", "destino", "referencia_origen", "referencia_destino", "gps_destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio", "creado_en")) {
             filter { eq("conductor_id", driverId) }
             order("fecha_servicio", Order.ASCENDING)
         }.decodeList<OperationRow>().mapNotNull { row ->
@@ -201,6 +217,10 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 origin = row.origen,
                 originGps = row.gpsOrigen,
                 destination = row.destino,
+                originReference = row.referenciaOrigen,
+                destinationReference = row.referenciaDestino,
+                originHasGps = !row.gpsOrigen.isNullOrBlank(),
+                destinationHasGps = !row.gpsDestino.isNullOrBlank(),
                 requestedTime = row.fechaServicio,
                 driverFare = row.valorConductor?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
                 status = status,
@@ -208,12 +228,14 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 scheduledRelease = DispatchSchedule.releaseAt(row.fechaServicio, row.creadoEn)
             )
         }
-        val offers = try { kotlinx.coroutines.withTimeoutOrNull(1_500L) { sharedOffers() }.orEmpty() }
+        val offers = try { kotlinx.coroutines.withTimeoutOrNull(1_500L) { sharedOffers(includeRoute = true) }.orEmpty() }
         catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
         val proposals = offers.map { offer ->
-            AssignedRide(offer.id, "Se muestra al aceptar", "Se muestra al aceptar", offer.dispatchedAt,
+            AssignedRide(offer.id, offer.origen.orEmpty(), offer.destino.orEmpty(), offer.dispatchedAt,
                 offer.driverFare?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
-                RideStatus.PENDING, offer.numero ?: "Oferta de Central", broadcast = true, noticeSeconds = offer.noticeSeconds)
+                RideStatus.PENDING, offer.numero ?: "Oferta de Central", broadcast = true, noticeSeconds = offer.noticeSeconds,
+                originReference = offer.originReference, destinationReference = offer.destinationReference,
+                originHasGps = offer.originHasGps, destinationHasGps = offer.destinationHasGps)
         }
         val waitingStages = try {
             kotlinx.coroutines.withTimeoutOrNull(1_500L) {
