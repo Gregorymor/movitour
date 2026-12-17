@@ -82,6 +82,12 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             put("p_motivo", reason)
         }).decodeAs<Boolean>()
 
+    internal suspend fun releaseActiveAssignment(rideId: String, reason: String): Boolean =
+        client.postgrest.rpc("viper_liberar_mi_asignacion_activa", buildJsonObject {
+            put("p_viaje", rideId)
+            put("p_motivo", reason)
+        }).decodeAs<Boolean>()
+
     private val availabilityLock = kotlinx.coroutines.sync.Mutex()
     var sharedOffersEnabled = false
         private set

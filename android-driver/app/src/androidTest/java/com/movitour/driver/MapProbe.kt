@@ -23,9 +23,10 @@ import kotlinx.serialization.json.*
 class MapProbe : Instrumentation() {
     private var testOffers = false
     private var compactActive = false
+    private var testActiveRelease = false
     private var testChat = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -183,7 +184,7 @@ class MapProbe : Instrumentation() {
         val firstPause = com.movitour.driver.ui.TripAdditions(startedAt = 10_000L).resume(50_000L)
         val secondPause = firstPause.copy(startedAt = 80_000L).resume(120_000L)
         check(firstPause.waitMillis == 40_000L && secondPause.waitMillis == 80_000L && secondPause.minutes(200_000L) == 1)
-        var accepted: String? = if (compactActive) "TEST-001" else null
+        var accepted: String? = if (compactActive || testActiveRelease) "TEST-001" else null
         var progress = if (compactActive) RideStatus.BOARDED else RideStatus.ACCEPTED
         var waiting = false
         var checkout: com.movitour.driver.data.DriverCheckout? = null
@@ -257,11 +258,18 @@ class MapProbe : Instrumentation() {
                                         check(progress == RideStatus.BOARDED)
                                         android.util.Log.i("MapProbe", "synthetic cancellation draft; no status change and no message sent")
                                     },
+                                    releaseActive = { id, reason ->
+                                        check(testActiveRelease && id == "TEST-001" && reason == "Carrera equivocada")
+                                        accepted = null
+                                        android.util.Log.i("MapProbe", "synthetic active assignment released; no network write")
+                                        true
+                                    },
                                     readAssignments = {
                                         if (testOffers && java.io.File(targetContext.filesDir, "test-poll-unavailable").exists()) {
                                             throw java.io.IOException("Synthetic list refresh failure")
                                         }
-                                        if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED))
+                                        if (testActiveRelease) fixture.take(1).filter { accepted != null }.map { it.copy(status = RideStatus.ACCEPTED) }
+                                        else if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED))
                                         else if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "", destination = "", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0) else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
                                         if (progress == RideStatus.COMPLETED) listOf(

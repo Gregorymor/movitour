@@ -90,6 +90,7 @@ fun DispatchInbox(
     readPassenger: suspend (String) -> com.movitour.driver.data.AssignedPassenger? = repository::assignedPassenger,
     closeWithDetails: suspend (String, Boolean, Double?, Int?, Int?, String?) -> Unit = repository::closeRideWithDetails,
     onRequestActiveCancellation: ((String) -> Unit)? = null,
+    releaseActive: suspend (String, String) -> Boolean = repository::releaseActiveAssignment,
     releaseScheduled: suspend (String, String) -> Boolean = repository::cancelOwnScheduledRide,
     readHistory: suspend (java.time.LocalDate, java.time.LocalDate) -> List<com.movitour.driver.data.PortalRide> = { from, to -> repository.portalHistory(from, to) }
 ) {
@@ -124,6 +125,7 @@ fun DispatchInbox(
     var error by remember { mutableStateOf<String?>(null) }
     var acceptingRideId by remember { mutableStateOf<String?>(null) }
     var acceptanceMessage by remember { mutableStateOf<String?>(null) }
+    var releasedAssignmentNotice by remember { mutableStateOf(false) }
     var acceptanceError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
@@ -165,8 +167,9 @@ fun DispatchInbox(
         while (true) {
             loading = !assignmentsLoaded
             try {
+                val startedRefresh = refresh
                 val latest = kotlinx.coroutines.withTimeout(12_000L) { currentAssignmentsReader() }
-                if (acceptingRideId == null) {
+                if (acceptingRideId == null && refresh == startedRefresh) {
                     val previous = rides.associateBy { it.id }
                     rides = latest.map { next ->
                         val old = previous[next.id]?.takeIf { !it.broadcast && !next.broadcast && it.status == next.status }
@@ -415,6 +418,7 @@ fun DispatchInbox(
        acceptingRideId = ride.id
        acceptanceError = null
        acceptanceMessage = null
+       releasedAssignmentNotice = false
        scope.launch {
            try {
                if (ride.broadcast) confirmBroadcast(ride.id, minutes) else confirmAssignment(ride.id, minutes)
@@ -554,10 +558,41 @@ fun DispatchInbox(
             it.id == id && !it.broadcast && it.checkout == null &&
                 it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)
         }
-        if (ride != null) ActiveCancellationDialog(ride.number, onDismiss = { cancellationForId = null }) { draft ->
-            cancellationForId = null
-            onRequestActiveCancellation?.invoke(draft)
-        }
+        if (ride != null) {
+            val canReleaseNow = ride.status == RideStatus.ACCEPTED
+            ActiveCancellationDialog(ride.number, canReleaseNow, acceptingRideId == id,
+                onDismiss = { cancellationForId = null }) { reason ->
+                if (!canReleaseNow) {
+                    cancellationForId = null
+                    onRequestActiveCancellation?.invoke("Solicito que liberen mi asignación de la carrera ${ride.number}. Motivo: $reason.")
+                } else if (acceptingRideId == null) {
+                    acceptingRideId = id
+                    acceptanceError = null
+                    scope.launch {
+                        try {
+                            if (releaseActive(id, reason)) {
+                                offeredIds.add(id)
+                                if (offer?.first == id) offer = null
+                                context.getSystemService(android.app.NotificationManager::class.java).cancel(id.hashCode())
+                                rides = rides.filterNot { it.id == id }
+                                if (focusedRideId == id) focusedRideId = null
+                                if (detailsForId == id) detailsForId = null
+                                if (localWaitStarted?.first == id) localWaitStarted = null
+                                cancellationForId = null
+                                releasedAssignmentNotice = true
+                            } else {
+                                cancellationForId = null
+                                acceptanceError = "No se liberó tu asignación. Comprueba el estado de la carrera."
+                            }
+                        } catch (e: CancellationException) { throw e }
+                          catch (_: Exception) {
+                            cancellationForId = null
+                            acceptanceError = "No se pudo confirmar la liberación. Revisa la conexión y el estado de la carrera."
+                          } finally { acceptingRideId = null; refresh++ }
+                    }
+                }
+            }
+        } else SideEffect { cancellationForId = null }
     }
     progressRide?.let { ride ->
         val boarding = ride.status == RideStatus.ACCEPTED
@@ -881,6 +916,9 @@ fun DispatchInbox(
                     Text("Las carreras aún no están disponibles.", color = Color(0xFF52677E),
                         style = MaterialTheme.typography.labelMedium)
                 }
+                if (releasedAssignmentNotice && featuredRide == null) {
+                    Text("Asignación liberada. La carrera sigue en Despacho.", color = navy)
+                }
                 acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 IntegratedDriverGps(vehicles, mapHeight, autoRequestLocation = !locationConsentManaged) { fix ->
                     driverOfferFix = fix
@@ -1044,7 +1082,8 @@ fun DispatchInbox(
                 cancellationForId = ride.id
             }
         }
-        val canRequestCancellation = onRequestActiveCancellation != null && ride.checkout == null
+        val canRequestCancellation = ride.checkout == null &&
+            (ride.status == RideStatus.ACCEPTED || onRequestActiveCancellation != null)
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
@@ -1126,18 +1165,20 @@ private fun TripAction(label: String, modifier: Modifier, tone: Color = Color(0x
 }
 
 @Composable
-private fun ActiveCancellationDialog(number: String, onDismiss: () -> Unit, onDraft: (String) -> Unit) {
+private fun ActiveCancellationDialog(number: String, canReleaseNow: Boolean, busy: Boolean,
+    onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var expanded by remember(number) { mutableStateOf(false) }
     var reason by remember(number) { mutableStateOf<String?>(null) }
     val reasons = listOf("Pasajero no se presentó", "Problema con el vehículo",
-        "Emergencia personal", "El pasajero pidió cancelar", "Otro motivo")
-    AlertDialog(onDismissRequest = onDismiss,
+        "Emergencia personal", "El pasajero pidió cancelar", "Carrera equivocada", "Otro motivo")
+    AlertDialog(onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Anular mi asignación") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Envía el motivo a Despacho. La carrera sigue activa hasta que Central confirme el cambio.")
+                Text(if (canReleaseNow) "Se libera tu asignación. La carrera no se cancela y queda en Despacho."
+                    else "Envía el motivo a Despacho. La carrera sigue activa hasta que Central confirme el cambio.")
                 Box {
-                    OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { expanded = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Text(reason ?: "Seleccionar motivo")
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -1148,11 +1189,11 @@ private fun ActiveCancellationDialog(number: String, onDismiss: () -> Unit, onDr
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Volver") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Volver") } },
         confirmButton = {
-            Button(enabled = reason != null, onClick = {
-                reason?.let { onDraft("Solicito que liberen mi asignación de la carrera $number. Motivo: $it.") }
-            }) { Text("Abrir chat de Despacho") }
+            Button(enabled = reason != null && !busy, onClick = { reason?.let(onConfirm) }) {
+                Text(if (busy) "Liberando…" else if (canReleaseNow) "Liberar asignación" else "Abrir chat de Despacho")
+            }
         })
 }
 

@@ -634,8 +634,24 @@ def test_scheduled_assignment():
  assert_no_driver_crash()
 
 
+def test_active_assignment_release():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','activeRelease','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('En camino',exact=True)
+ find('Anular mi asignación',True,exact=True)
+ find('Seleccionar motivo',True,exact=True)
+ find('Carrera equivocada',True,exact=True)
+ shot('motivo-carrera-equivocada')
+ find('Liberar asignación',True,exact=True)
+ find('Asignación liberada. La carrera sigue en Despacho.',exact=True)
+ find('Disponibles',exact=True)
+ assert b'synthetic active assignment released; no network write' in adb('logcat','-d','-s','MapProbe:I')
+ assert_no_driver_crash()
+
+
 errors=[]
-for name,test in [("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
+for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
  try:
   test()
   print("PASS",name,flush=True)
