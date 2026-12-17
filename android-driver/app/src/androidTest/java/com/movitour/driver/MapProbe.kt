@@ -117,7 +117,7 @@ class MapProbe : Instrumentation() {
                 activity.setContent {
                     MaterialTheme {
                         var released by remember { mutableStateOf(false) }
-                        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                             DispatchInbox(repo, "simulado", modifier = Modifier.weight(1f),
                                 readAssignments = { if (released) emptyList() else listOf(future) },
                                 releaseScheduled = { id, reason ->
