@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import com.movitour.driver.R
 import kotlin.math.roundToInt
 
 /** Same yellow taxi unit badge as Viper Despacho, with an independent GPS course arrow. */
@@ -55,22 +56,14 @@ internal fun unitTaxiMarker(resources: Resources, unit: String?, heading: Int? =
     val label = unit?.take(12).orEmpty()
     val width = p.measureText(label)
     if (width > 25f) p.textScaleX = 25f / width
-    canvas.drawText(label, 20f, 16f, p)
+    canvas.drawText(label, 20f, 13.7f, p)
     canvas.save()
-    canvas.translate(10f, 18f)
-    val taxi = Path().apply {
-        fillType = Path.FillType.EVEN_ODD
-        moveTo(4.2f, 3.3f); lineTo(5.7f, 1f); lineTo(14.3f, 1f); lineTo(15.8f, 3.3f)
-        lineTo(17.2f, 6.4f); lineTo(18.7f, 7.8f); lineTo(18.7f, 11.9f)
-        lineTo(17.1f, 11.9f); lineTo(17.1f, 9.6f); lineTo(15.8f, 9.6f); lineTo(15.8f, 11.9f)
-        lineTo(4.2f, 11.9f); lineTo(4.2f, 9.6f); lineTo(2.9f, 9.6f); lineTo(2.9f, 11.9f)
-        lineTo(1.3f, 11.9f); lineTo(1.3f, 7.8f); close()
-        moveTo(6.7f, 3f); lineTo(5.4f, 6f); lineTo(14.6f, 6f); lineTo(13.3f, 3f); close()
+    canvas.translate(10.5f, 15.2f)
+    canvas.scale(.95f, .95f)
+    resources.getDrawable(R.drawable.viper_taxi_amarillo, null).apply {
+        setBounds(0, 0, 20, 20)
+        draw(canvas)
     }
-    canvas.drawPath(taxi, p)
-    p.color = yellow
-    canvas.drawCircle(4.9f, 9f, 1f, p)
-    canvas.drawCircle(15.1f, 9f, 1f, p)
     canvas.restore()
     return bitmap
 }
