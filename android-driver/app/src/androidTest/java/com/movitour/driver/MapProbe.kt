@@ -143,9 +143,23 @@ class MapProbe : Instrumentation() {
             val lockIntent = rideAlertIntent(targetContext, RideLockAlertActivity::class.java, "TEST-002", false, lockExpiry)
             check(lockIntent.component?.className == RideLockAlertActivity::class.java.name)
             check(RideAlertTarget.from(lockIntent)?.id == "TEST-002")
-            check(!fullScreenRideAlertsAllowed(targetContext,
-                targetContext.getSystemService(android.app.NotificationManager::class.java)))
-            android.util.Log.i("MapProbe", "OK alerta de bloqueo apunta a la oferta exacta y requiere activación")
+            val systemNotifications = targetContext.getSystemService(android.app.NotificationManager::class.java)
+            val alertPrefs = targetContext.getSharedPreferences("ride-lock-alerts", android.content.Context.MODE_PRIVATE)
+            val key = "full_screen_opt_in"
+            val previous = if (alertPrefs.contains(key)) alertPrefs.getBoolean(key, true) else null
+            try {
+                check(alertPrefs.edit().remove(key).commit())
+                check(fullScreenRideAlertsRequested(targetContext))
+                val allowed = android.os.Build.VERSION.SDK_INT < 34 || systemNotifications.canUseFullScreenIntent()
+                check(fullScreenRideAlertsAllowed(targetContext, systemNotifications) == allowed)
+                check(alertPrefs.edit().putBoolean(key, false).commit())
+                check(!fullScreenRideAlertsRequested(targetContext))
+                check(!fullScreenRideAlertsAllowed(targetContext, systemNotifications))
+            } finally {
+                val editor = alertPrefs.edit()
+                check((if (previous == null) editor.remove(key) else editor.putBoolean(key, previous)).commit())
+            }
+            android.util.Log.i("MapProbe", "OK alerta de bloqueo respeta permiso Android y desactivación del conductor")
             notifyRide(targetContext,"TEST-002",60)
             val manager = targetContext.getSystemService(android.app.NotificationManager::class.java)
             val posted = (1..10).firstNotNullOfOrNull {
