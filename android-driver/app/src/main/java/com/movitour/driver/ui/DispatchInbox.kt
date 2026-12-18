@@ -899,6 +899,11 @@ fun DispatchInbox(
             Text("Notificaciones", style = MaterialTheme.typography.headlineSmall)
             Text("Servicios pendientes de aceptación")
         } else if (fixedGpsPage) {
+            // No promotion may obstruct an offer or a ride in progress.
+            if (!refs && !showScheduled && !driverPaused && !showPausePicker &&
+                !occupied && offer == null && pendingRides.isEmpty() && maxHeight >= 320.dp) {
+                DriverPromotionBanner()
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 val pauseSelected = showPausePicker || (driverPaused && !showScheduled && !refs)
@@ -1194,6 +1199,33 @@ private fun TripAction(label: String, modifier: Modifier, tone: Color = Color(0x
     ) {
         Text(label, textAlign = TextAlign.Center, fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun DriverPromotionBanner() {
+    val navy = Color(0xFF112A49)
+    val gold = Color(0xFFFFCF27)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = navy,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(color = gold, contentColor = navy,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)) {
+                Text("PUBLICIDAD", Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                    maxLines = 1)
+            }
+            Text("Movitour · Transporte ejecutivo y turismo", Modifier.weight(1f),
+                color = Color.White, style = MaterialTheme.typography.labelMedium,
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }
 

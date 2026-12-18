@@ -259,6 +259,7 @@ def test_offer_and_checkout():
  tap_exact('Confirmar')
  find('A bordo',exact=True)
  check_active_button('✓ A bordo')
+ assert 'PUBLICIDAD' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Sin publicidad durante carrera'
  shot('carrera-abordado')
  assert 'Anular mi asignación' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'No liberar con pasajero a bordo'
  print('OK el pasajero a bordo bloquea la liberación unilateral',flush=True)
@@ -430,6 +431,9 @@ def test_map_and_navigation():
   assert 0 < tab[3] <= top < bottom <= footer[1],(tab,top,bottom,footer)
   return top,bottom
  map_bounds=fixed_bounds()
+ ad_bounds=find('PUBLICIDAD',exact=True)
+ line_bounds=find('En Línea',exact=True)
+ assert ad_bounds[3] <= line_bounds[1],(ad_bounds,line_bounds)
  current_tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
  labels={n.get('text','') for n in current_tree.iter('node')}
  assert not any(x.startswith(('Ubicación GPS','Actualizando señal GPS','Esperando GPS','Ubicación compartida con Despacho')) for x in labels),labels
