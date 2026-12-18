@@ -32,12 +32,15 @@ begin
  return found;
 end $$;
 create function public.viper_gps_turno_finalizar(p_turno uuid)
-returns boolean language plpgsql security definer set search_path to '' as $$
+returns boolean language plpgsql security definer set search_path to '' as $
+declare c uuid; v uuid;
 begin
  if auth.uid() is null or p_turno is null then return false; end if;
- delete from movitour_privado.viper_gps_turno where usuario_id=auth.uid() and turno=p_turno;
- return found;
-end $$;
+ delete from movitour_privado.viper_gps_turno s where s.usuario_id=auth.uid() and s.turno=p_turno returning s.conductor_id,s.vehiculo_id into c,v;
+ if c is null then return false; end if;
+ delete from movitour_privado.viper_ultima_posicion_unidad p where p.conductor_id=c and p.vehiculo_id=v;
+ return true;
+end $;
 create function public.viper_unidades_gps_v3()
 returns table(unidad text,servicio text,lat double precision,lng double precision,precision_m integer,recibido_en timestamptz,visible_hasta timestamptz)
 language plpgsql stable security definer set search_path to '' as $$
@@ -53,9 +56,10 @@ begin
  from public.vehiculos v join public.conductores c on c.id=v.conductor_id and c.activo and not coalesce(c.despacho_suspendido,false)
  left join movitour_privado.viper_gps_turno h on h.vehiculo_id=v.id and h.conductor_id=c.id and h.vence_en>statement_timestamp()
  and exists(select 1 from public.accesos_conductores ah where ah.usuario_id=h.usuario_id and ah.conductor_id=c.id and ah.activo)
+ left join movitour_privado.viper_gps_turno historial on historial.conductor_id=c.id and historial.vehiculo_id=v.id
  left join movitour_privado.viper_ultima_posicion_unidad p on p.vehiculo_id=v.id and p.conductor_id=c.id
  and p.recibido_en>statement_timestamp()-case when h.turno is not null then interval '4 minutes' else interval '90 seconds' end
- where (h.turno is not null or p.conductor_id is not null)
+ where (h.turno is not null or (p.conductor_id is not null and (historial.turno is null or p.recibido_en>historial.vence_en)))
  and v.estado in ('disponible','en_servicio') and nullif(btrim(v.numero_unidad),'') is not null and c.categoria_movitour is distinct from 'socio'
  and exists(select 1 from public.accesos_conductores a where a.conductor_id=c.id and a.activo)
  order by p.recibido_en desc nulls last limit 150;
