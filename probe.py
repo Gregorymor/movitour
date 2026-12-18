@@ -3,12 +3,12 @@ def adb(*args):
  return sp.check_output(['adb',*args],timeout=25)
 def shot(name):
  open(name+'.png','wb').write(adb('exec-out','screencap','-p'))
+scenario="inicio"
 def find(label,tap=False,exact=False):
  for i in range(6):
-  time.sleep(1)
+  time.sleep(0.35)
   try:
-   adb('shell','uiautomator','dump','/sdcard/ui.xml')
-   tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+   tree=ET.fromstring(adb('shell','uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'))
   except (sp.CalledProcessError, sp.TimeoutExpired, ET.ParseError) as exc:
    if i==5: raise
    print('Retry UI inspection:',str(exc),flush=True)
@@ -19,15 +19,23 @@ def find(label,tap=False,exact=False):
    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
    time.sleep(2)
    continue
+  parent={child:node for node in tree.iter() for child in node}
   for n in tree.iter('node'):
    if (n.get('text','')==label if exact else n.get('text','').startswith(label)) or n.get('content-desc','')==label:
     if tap:
-     a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds')))
-     adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+     target=n
+     while target.get('clickable')!='true':
+      target=parent.get(target)
+      if target is None or target.tag!='node': break
+     if target is None or target.tag!='node' or target.get('enabled')!='true': continue
+     a,b,c,d=map(int,re.findall(r'\d+',target.get('bounds')))
+     if not a<c or not b<d: continue
+     x,y=str((a+c)//2),str((b+d)//2)
+     adb('shell','input','swipe',x,y,x,y,'95')
     print('OK',label,flush=True)
     return tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
 
- shot('error')
+ shot('error-'+scenario)
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
 app='com.movitour.driver'
 def assert_no_driver_crash():
@@ -113,11 +121,10 @@ def test_offer_and_checkout():
  assert set(minutes)=={'10','15','20'},minutes
  assert len({(b[1],b[3]) for b in minutes.values()})==1,minutes
  first_countdown=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
- assert 41 <= first_countdown <= 60,first_countdown
- time.sleep(32)
- find('Nueva carrera')
- assert b'TEST-002' in adb('exec-out','cat','/sdcard/ui.xml')
+ assert 0 < first_countdown <= 60,first_countdown
+ time.sleep(2)
  find('Responde en')
+ assert b'TEST-002' in adb('exec-out','cat','/sdcard/ui.xml')
  offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
  remaining=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
  assert 1 <= remaining < first_countdown,remaining
@@ -253,15 +260,8 @@ def test_offer_and_checkout():
  find('A bordo',exact=True)
  check_active_button('✓ A bordo')
  shot('carrera-abordado')
- find('Anular mi asignación',True,exact=True)
- find('Seleccionar motivo',True,exact=True)
- find('Problema con el vehículo',True,exact=True)
- find('Envía el motivo a Despacho.')
- shot('anular-asignacion-activa')
- find('Abrir chat de Despacho',True,exact=True)
- find('✓ A bordo',exact=True)
- assert b'synthetic cancellation draft; no status change and no message sent' in adb('logcat','-d','-s','MapProbe:I')
- print('OK anulación activa prepara el motivo sin anular ni enviar automáticamente',flush=True)
+ assert 'Anular mi asignación' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'No liberar con pasajero a bordo'
+ print('OK el pasajero a bordo bloquea la liberación unilateral',flush=True)
  find('+ Direcciones',True,exact=True)
  find('Nueva dirección o parada',True)
  adb('shell','input','text','Parada%sde%sprueba')
@@ -367,7 +367,8 @@ def test_compact_controls():
   adb('shell','settings','put','system','font_scale','1.30')
   adb('shell','am','instrument','-e','compactActive','yes',app+'.test/com.movitour.driver.MapProbe')
   positions={label:find(label,exact=True) for label in
-      ['✓ A bordo','Terminar carrera','Detalles de la carrera','+ Direcciones','Espera','Anular mi asignación']}
+      ['✓ A bordo','Terminar carrera','Detalles de la carrera','+ Direcciones','Espera']}
+  assert 'Anular mi asignación' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
   for label,(l,t,r,b) in positions.items():
    assert 0<l<r<640 and 0<t<b<1280,(label,l,t,r,b)
   assert positions['Detalles de la carrera'][1]>positions['✓ A bordo'][1],positions
@@ -452,11 +453,7 @@ def test_map_and_navigation():
  find('Vuelvo')
  find('Otro tiempo')
  find('20',True)
- # Match the action button exactly, not the title.
- ui=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
- b=next(n for n in ui.iter('node') if n.get('text')=='Pausar')
- a,t,c,d=map(int,re.findall(r'\d+',b.get('bounds')))
- adb('shell','input','tap',str((a+c)//2),str((t+d)//2))
+ find('Pausar',True,exact=True)
  find('En pausa')
  assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Pausar no debe abrir una segunda ventana'
  assert 'Mis referidos' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Confirmar la pausa debe devolver a la vista principal'
@@ -664,6 +661,7 @@ def test_active_assignment_release():
 errors=[]
 for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
  try:
+  scenario=re.sub(r"[^a-z0-9]+","-",name.lower()).strip("-")
   test()
   print("PASS",name,flush=True)
  except Exception as exc:

@@ -838,9 +838,10 @@ fun DispatchInbox(
     val fixedGpsPage = page == DriverDestination.Online
     var showPausePicker by remember { mutableStateOf(false) }
     var submittedPauseMinutes by remember { mutableStateOf<Int?>(null) }
+    var previousPauseUntil by remember { mutableStateOf<java.time.Instant?>(null) }
     val pauseActionConfirmed = submittedPauseMinutes?.let { requested ->
         !timedPauseBusy && timedPauseError == null &&
-            (if (requested == 0) !driverPaused else driverPaused && timedPauseUntil != null)
+            (if (requested == 0) !driverPaused else driverPaused && timedPauseUntil != null && timedPauseUntil != previousPauseUntil)
     } == true
     LaunchedEffect(submittedPauseMinutes, timedPauseBusy, pauseActionConfirmed) {
         if (submittedPauseMinutes != null && !timedPauseBusy) {
@@ -855,6 +856,7 @@ fun DispatchInbox(
     if (showPausePicker && !pauseActionConfirmed && onTimedPause != null) {
         DriverPausePicker(driverPaused, timedPauseUntil, timedPauseBusy, timedPauseError,
             onDismiss = { showPausePicker = false }, onSubmit = { requested ->
+                previousPauseUntil = timedPauseUntil
                 submittedPauseMinutes = requested
                 onTimedPause(requested)
             })
@@ -1232,9 +1234,15 @@ private fun ActiveCancellationDialog(number: String, busy: Boolean, error: Strin
                         Text(reason ?: "Seleccionar motivo", Modifier.weight(1f))
                         Text("▾")
                     }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                }
+                if (expanded) {
+                    Column(Modifier.fillMaxWidth()) {
                         reasons.forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = { reason = option; expanded = false })
+                            TextButton(onClick = { reason = option; expanded = false },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(option, color = navy, modifier = Modifier.fillMaxWidth())
+                            }
                         }
                     }
                 }
