@@ -69,6 +69,25 @@ class DispatchLocationService : Service() {
     private var own: Sharing? = null
     private var fix: Location? = null
     private lateinit var manager: LocationManager
+    private val refreshSignals = mutableListOf<CancellationSignal>()
+    private var lastRefresh = -15_000L
+    private fun refreshWhenFixIsStale(now: Long) {
+        if (Build.VERSION.SDK_INT < 30 || now - lastRefresh < 15_000L) return
+        lastRefresh = now
+        refreshSignals.forEach { it.cancel() }
+        refreshSignals.clear()
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            if (provider !in manager.allProviders || !manager.isProviderEnabled(provider)) continue
+            val signal = CancellationSignal()
+            try {
+                manager.getCurrentLocation(provider, signal, mainExecutor) { location ->
+                    if (!signal.isCanceled && location != null) consider(location)
+                }
+                refreshSignals.add(signal)
+            } catch (_: IllegalArgumentException) { }
+              catch (_: SecurityException) { }
+        }
+    }
     private fun consider(location: Location) {
         if (isUsableDispatchFix(location, SystemClock.elapsedRealtimeNanos()) &&
             location.elapsedRealtimeNanos >= (fix?.elapsedRealtimeNanos ?: 0L)) fix = Location(location)
@@ -115,6 +134,9 @@ class DispatchLocationService : Service() {
                 val current = fix
                 val now = SystemClock.elapsedRealtime()
                 val pause = paused
+                // A foreground service can lose a provider callback with the screen off.
+                // Ask for a fresh fix directly; never resend an old position as live.
+                if (!isUsableDispatchFix(current, SystemClock.elapsedRealtimeNanos())) refreshWhenFixIsStale(now)
                 if (current != null && isUsableDispatchFix(current,SystemClock.elapsedRealtimeNanos()) &&
                     (now - last >= 12_000L || lastPaused != pause)) {
                     val sent = try {
@@ -140,6 +162,8 @@ class DispatchLocationService : Service() {
     }
     override fun onDestroy() {
         scope.cancel()
+        refreshSignals.forEach { it.cancel() }
+        refreshSignals.clear()
         if (::manager.isInitialized) runCatching { manager.removeUpdates(listener) }
         val old = own
         if (old != null && sharing === old) {
