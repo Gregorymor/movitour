@@ -11,13 +11,32 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.movitour.driver.data.DispatchRideRepository
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.json.*
 
 private fun Context.openApp() = PendingIntent.getActivity(this,0,
     Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
     PendingIntent.FLAG_IMMUTABLE)
 
+/**
+ * Memory-only state: never put the driver credentials on an Intent or store them on disk.
+ * All mutations happen on the main dispatcher, shared with the in-app offer coordinator.
+ */
+internal data class ShiftAlertSession(
+    val repo: DispatchRideRepository,
+    val driver: String,
+    val shown: MutableSet<String>,
+    val deadlines: MutableMap<String, Long>,
+    val lifecycle: androidx.lifecycle.Lifecycle,
+    val ready: Boolean
+)
+
 class ShiftService : Service() {
+    companion object {
+        internal val session = kotlinx.coroutines.flow.MutableStateFlow<ShiftAlertSession?>(null)
+    }
+    private val worker = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var alertsJob: Job? = null
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -25,7 +44,46 @@ class ShiftService : Service() {
         startForeground(60,Notification.Builder(this,"shift").setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Movitour · Avisos de despacho").setContentText("Cierra sesión para finalizar el turno")
             .setContentIntent(openApp()).setOngoing(true).build())
+        if (alertsJob == null) alertsJob = worker.launch {
+            val power = getSystemService(PowerManager::class.java)
+            val keyguard = getSystemService(KeyguardManager::class.java)
+            session.collectLatest { state ->
+                if (state == null || !state.ready) return@collectLatest
+                while (isActive) {
+                    fun visible() = state.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                        power.isInteractive && !keyguard.isKeyguardLocked
+                    if (!visible() && nm.areNotificationsEnabled()) {
+                        try {
+                            val alerts = withTimeoutOrNull(6_000L) { state.repo.rideAlerts(state.driver) }
+                            ensureActive()
+                            if (alerts != null && session.value === state && !visible() && nm.areNotificationsEnabled()) {
+                                for (id in state.deadlines.keys.toList() - alerts.pending) {
+                                    nm.cancel(id.hashCode())
+                                    state.deadlines.remove(id)
+                                }
+                                for (id in alerts.reserved) if (state.shown.add("programada:$id")) {
+                                    notifyRide(this@ShiftService, id, 60, scheduled = true)
+                                }
+                                for (id in alerts.pending) if (id !in state.shown && id !in state.deadlines) {
+                                    notifyRide(this@ShiftService, id, 60)
+                                    state.deadlines[id] = SystemClock.elapsedRealtime() + 60_000L
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            delay(4_000L)
+                        }
+                    }
+                    delay(3_000L)
+                }
+            }
+        }
         return START_NOT_STICKY
+    }
+    override fun onDestroy() {
+        worker.cancel()
+        super.onDestroy()
     }
 }
 
@@ -88,13 +146,20 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
             else enabled=nm.areNotificationsEnabled()
         }) { Text("Permitir avisos en segundo plano") }},
         dismissButton={TextButton(onClick={prompt=false}){Text("Solo en pantalla")}})
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(enabled,repo) {
         if(enabled) runCatching { ctx.startForegroundService(intent) }.onFailure {
             android.widget.Toast.makeText(ctx,"No se pudo activar el turno",1).show()
         }
-        onDispose { if(enabled) ctx.stopService(intent) }
+        onDispose {
+            if (ShiftService.session.value?.repo === repo) ShiftService.session.value = null
+            if (enabled) ctx.stopService(intent)
+        }
     }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    SideEffect {
+        if (enabled) ShiftService.session.value =
+            ShiftAlertSession(repo, driver, shown, deadlines, lifecycle, sessionReady && !paused)
+    }
     DisposableEffect(repo) { onDispose { deadlines.keys.forEach { nm.cancel(it.hashCode()) } } }
     val requestedPaused by rememberUpdatedState(paused)
     val requestedReady by rememberUpdatedState(sessionReady)
@@ -130,34 +195,10 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
             delay(500)
         }
     }
-    LaunchedEffect(repo,enabled,paused,sessionReady) {
+    LaunchedEffect(paused, sessionReady) {
         if (paused || !sessionReady) {
             deadlines.keys.forEach { nm.cancel(it.hashCode()) }
             deadlines.clear()
-            return@LaunchedEffect
-        }
-        if (!enabled) return@LaunchedEffect
-        while(isActive) {
-            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                try {
-                    val alerts=repo.rideAlerts(driver)
-                    val pending=alerts.pending
-                    ensureActive()
-                    for(id in deadlines.keys.toList()-pending) {
-                        nm.cancel(id.hashCode())
-                        deadlines.remove(id)
-                    }
-                    for (id in alerts.reserved) if (shown.add("programada:$id")) {
-                        notifyRide(ctx, id, 60, scheduled = true)
-                    }
-                    for(id in pending) if(id !in shown && id !in deadlines) {
-                        notifyRide(ctx,id,60)
-                        deadlines[id]=SystemClock.elapsedRealtime()+60000L
-                    }
-                } catch(e:CancellationException) {throw e}
-                  catch(_:Exception) { delay(4000) }
-            }
-            delay(3000)
         }
     }
 }
