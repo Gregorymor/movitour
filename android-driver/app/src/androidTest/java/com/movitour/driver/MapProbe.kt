@@ -55,11 +55,12 @@ class MapProbe : Instrumentation() {
         check(estimatedDriverHeading(course,null)==null)
         android.util.Log.i("MapProbe","heading checks passed: south, stationary, noisy GPS")
         fun arrowVisible(bitmap: android.graphics.Bitmap, y: Int) =
-            android.graphics.Color.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height * y / 64)) > 180
+            android.graphics.Color.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height * y / 72)) > 180
+        // Sample inside the independent arrow, clear of the label and taxi artwork.
         listOf(null, 0, 180).forEach { heading ->
             unitTaxiMarker(targetContext.resources, "105", heading).let { bitmap ->
-                check(arrowVisible(bitmap, 8) == (heading == 0))
-                check(arrowVisible(bitmap, 56) == (heading == 180))
+                check(arrowVisible(bitmap, 5) == (heading == 0))
+                check(arrowVisible(bitmap, 67) == (heading == 180))
                 bitmap.recycle()
             }
         }
