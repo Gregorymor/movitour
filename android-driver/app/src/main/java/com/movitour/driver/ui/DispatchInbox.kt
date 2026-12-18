@@ -553,20 +553,17 @@ fun DispatchInbox(
     var checkoutRide by remember { mutableStateOf<AssignedRide?>(null) }
     var progressRide by remember { mutableStateOf<AssignedRide?>(null) }
     var cancellationForId by remember { mutableStateOf<String?>(null) }
+    var cancellationError by remember(cancellationForId) { mutableStateOf<String?>(null) }
     cancellationForId?.let { id ->
         val ride = rides.firstOrNull {
-            it.id == id && !it.broadcast && it.checkout == null &&
-                it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)
+            it.id == id && !it.broadcast && it.checkout == null && it.status == RideStatus.ACCEPTED
         }
         if (ride != null) {
-            val canReleaseNow = ride.status == RideStatus.ACCEPTED
-            ActiveCancellationDialog(ride.number, canReleaseNow, acceptingRideId == id,
+            ActiveCancellationDialog(ride.number, acceptingRideId != null, cancellationError,
                 onDismiss = { cancellationForId = null }) { reason ->
-                if (!canReleaseNow) {
-                    cancellationForId = null
-                    onRequestActiveCancellation?.invoke("Solicito que liberen mi asignación de la carrera ${ride.number}. Motivo: $reason.")
-                } else if (acceptingRideId == null) {
+                if (acceptingRideId == null) {
                     acceptingRideId = id
+                    cancellationError = null
                     acceptanceError = null
                     scope.launch {
                         try {
@@ -581,18 +578,23 @@ fun DispatchInbox(
                                 cancellationForId = null
                                 releasedAssignmentNotice = true
                             } else {
-                                cancellationForId = null
-                                acceptanceError = "No se liberó tu asignación. Comprueba el estado de la carrera."
+                                cancellationError = "La asignación no se liberó. Puede que el estado de la carrera haya cambiado."
                             }
                         } catch (e: CancellationException) { throw e }
-                          catch (_: Exception) {
-                            cancellationForId = null
-                            acceptanceError = "No se pudo confirmar la liberación. Revisa la conexión y el estado de la carrera."
+                          catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                            cancellationError = if (e.code == "PGRST202")
+                                "La liberación todavía no está habilitada en Despacho. Tu asignación sigue activa."
+                            else "No se pudo confirmar la liberación. Tu asignación no se quitó de esta pantalla."
+                          } catch (_: Exception) {
+                            cancellationError = "No se pudo confirmar la liberación. Revisa la conexión antes de intentarlo de nuevo."
                           } finally { acceptingRideId = null; refresh++ }
                     }
                 }
             }
-        } else SideEffect { cancellationForId = null }
+        } else SideEffect {
+            cancellationForId = null
+            acceptanceError = "Esta asignación ya no está disponible para liberarla antes del abordaje."
+        }
     }
     progressRide?.let { ride ->
         val boarding = ride.status == RideStatus.ACCEPTED
@@ -1112,8 +1114,7 @@ fun DispatchInbox(
                 cancellationForId = ride.id
             }
         }
-        val canRequestCancellation = ride.checkout == null &&
-            (ride.status == RideStatus.ACCEPTED || onRequestActiveCancellation != null)
+        val canRequestCancellation = ride.checkout == null && ride.status == RideStatus.ACCEPTED
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
@@ -1195,21 +1196,41 @@ private fun TripAction(label: String, modifier: Modifier, tone: Color = Color(0x
 }
 
 @Composable
-private fun ActiveCancellationDialog(number: String, canReleaseNow: Boolean, busy: Boolean,
+private fun ActiveCancellationDialog(number: String, busy: Boolean, error: String?,
     onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var expanded by remember(number) { mutableStateOf(false) }
     var reason by remember(number) { mutableStateOf<String?>(null) }
+    val navy = Color(0xFF112A49)
+    val slate = Color(0xFF445B73)
+    val wine = Color(0xFF902337)
+    val round = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     val reasons = listOf("Pasajero no se presentó", "Problema con el vehículo",
         "Emergencia personal", "El pasajero pidió cancelar", "Carrera equivocada", "Otro motivo")
     AlertDialog(onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Anular mi asignación") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+        containerColor = Color.White,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(color = Color(0xFFFFE7A3), contentColor = navy, shape = round) {
+                    Text("CARRERA $number", Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+                Text("Anular mi asignación", color = navy,
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+        },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (canReleaseNow) "Se libera tu asignación. La carrera no se cancela y queda en Despacho."
-                    else "Envía el motivo a Despacho. La carrera sigue activa hasta que Central confirme el cambio.")
-                Box {
-                    OutlinedButton(onClick = { expanded = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(reason ?: "Seleccionar motivo")
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(color = Color(0xFFF0F5FA), contentColor = slate, shape = round) {
+                    Text("Quedas libre para tomar otra carrera. Esta carrera vuelve a Despacho: no se cancela ni se ofrece automáticamente.",
+                        Modifier.fillMaxWidth().padding(12.dp))
+                }
+                Text("Motivo", color = navy, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { expanded = true }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                        shape = round) {
+                        Text(reason ?: "Seleccionar motivo", Modifier.weight(1f))
+                        Text("▾")
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         reasons.forEach { option ->
@@ -1217,12 +1238,15 @@ private fun ActiveCancellationDialog(number: String, canReleaseNow: Boolean, bus
                         }
                     }
                 }
+                if (error != null) Text(error, color = wine, style = MaterialTheme.typography.bodyMedium)
             }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Volver") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Volver", color = navy) } },
         confirmButton = {
-            Button(enabled = reason != null && !busy, onClick = { reason?.let(onConfirm) }) {
-                Text(if (busy) "Liberando…" else if (canReleaseNow) "Liberar asignación" else "Abrir chat de Despacho")
+            Button(enabled = reason != null && !busy,
+                colors = ButtonDefaults.buttonColors(containerColor = wine, contentColor = Color.White),
+                onClick = { reason?.let(onConfirm) }) {
+                Text(if (busy) "Liberando…" else "Liberar asignación", fontWeight = FontWeight.SemiBold)
             }
         })
 }
