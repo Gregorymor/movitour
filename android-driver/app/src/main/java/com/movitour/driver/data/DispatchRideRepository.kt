@@ -123,6 +123,14 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         result
     }
 
+    suspend fun heartbeatDispatchGps(shift: String, paused: Boolean): Boolean =
+        client.postgrest.rpc("viper_gps_turno_pulso", buildJsonObject {
+            put("p_turno", shift); put("p_en_pausa", paused)
+        }).decodeAs<Boolean>()
+
+    suspend fun endDispatchGpsHeartbeat(shift: String): Boolean =
+        client.postgrest.rpc("viper_gps_turno_finalizar", buildJsonObject { put("p_turno", shift) }).decodeAs<Boolean>()
+
     suspend fun publishDispatchGps(lat: Double, lng: Double, precisionMeters: Int, paused: Boolean): Boolean =
         client.postgrest.rpc("viper_publicar_gps_unidad_v2", buildJsonObject {
             put("p_lat", lat); put("p_lng", lng); put("p_precision", precisionMeters); put("p_en_pausa", paused)
