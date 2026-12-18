@@ -1,7 +1,7 @@
 name: Viper Conductor APK de piloto sin publicar
 on:
   push:
-    branches: [safi/viper-conductor-piloto-integrado-20261218]
+    branches: [safi/viper-conductor-piloto-integrado-20261218, safi/android-franja-superior-0392]
   workflow_dispatch:
 permissions:
   contents: read
