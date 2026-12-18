@@ -61,7 +61,7 @@ fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = fals
         .setTimeoutAfter(seconds*1000L).setContentIntent(openOffer).setAutoCancel(scheduled).setOnlyAlertOnce(true)
         .addAction(Notification.Action.Builder(null, if (scheduled) "Ver carrera" else "Ver oferta", openOffer).build())
         .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
-    if (channel.importance >= NotificationManager.IMPORTANCE_HIGH && fullScreenRideAlertsAllowed(ctx, nm)) {
+    if (channel.importance >= NotificationManager.IMPORTANCE_HIGH && fullScreenRideAlertsRequested(ctx)) {
         val lockedAlert = PendingIntent.getActivity(ctx, id.hashCode(),
             rideAlertIntent(ctx, RideLockAlertActivity::class.java, id, scheduled, expiry).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE)

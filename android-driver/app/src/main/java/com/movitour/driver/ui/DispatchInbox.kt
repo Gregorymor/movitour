@@ -1442,14 +1442,14 @@ private fun RideOfferDetails(ride: AssignedRide, navy: Color, driverFix: android
         val timeLabel = if (ride.broadcast) "Enviada" else "Fecha y hora"
         Text("$timeLabel: ${ecuadorRideDate(ride.requestedTime)}", color = navy,
             style = MaterialTheme.typography.bodySmall)
-        Surface(Modifier.fillMaxWidth(), color = Color(0xFFFFF2CB), contentColor = navy, shape = MaterialTheme.shapes.medium) {
-            Text("Tu tarifa: ${ride.driverFare}", Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
         OfferRouteBlock("Origen", ride.origin, Color(0xFFEAF3FC), navy,
             distance = pickupDistanceLabel(ride, driverFix), reference = ride.originReference, hasGps = ride.originHasGps)
         OfferRouteBlock("Destino", ride.destination, Color(0xFFEAF6EF), navy,
             reference = ride.destinationReference, hasGps = ride.destinationHasGps)
+        Surface(Modifier.fillMaxWidth(), color = Color(0xFFFFF2CB), contentColor = navy, shape = MaterialTheme.shapes.medium) {
+            Text("Tu tarifa: ${ride.driverFare}", Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -1461,7 +1461,7 @@ private fun OfferRouteBlock(label: String, address: String, tint: Color, navy: C
         place.startsWith("http://", ignoreCase = true)
     val description = place.takeUnless { it.startsWith("https://", ignoreCase = true) ||
         it.startsWith("http://", ignoreCase = true) }.orEmpty()
-    val hint = reference?.trim()?.takeIf { it.isNotEmpty() && !it.equals(description, ignoreCase = true) }
+    val hint = reference?.trim()?.takeIf { it.isNotEmpty() }
     Surface(Modifier.fillMaxWidth(), color = tint, contentColor = navy, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(if (distance == null) label else "$label · $distance",

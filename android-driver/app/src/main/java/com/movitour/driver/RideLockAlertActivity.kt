@@ -20,14 +20,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 
 private fun alertPrefs(context: Context) = context.getSharedPreferences("ride-lock-alerts", Context.MODE_PRIVATE)
 private const val ENABLED = "full_screen_opt_in"
 
+internal fun fullScreenRideAlertsRequested(context: Context): Boolean =
+    alertPrefs(context).getBoolean(ENABLED, true)
+
+private fun systemAllowsFullScreenRideAlert(manager: NotificationManager): Boolean =
+    Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent()
+
 internal fun fullScreenRideAlertsAllowed(context: Context, manager: NotificationManager): Boolean =
-    alertPrefs(context).getBoolean(ENABLED, false) &&
-        (Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent())
+    fullScreenRideAlertsRequested(context) && systemAllowsFullScreenRideAlert(manager)
 
 internal fun rideAlertIntent(context: Context, cls: Class<*>, id: String, scheduled: Boolean, expiry: Long): Intent =
     Intent(context, cls).setAction(OPEN_RIDE_ALERT)
@@ -94,7 +102,8 @@ class RideLockAlertActivity : ComponentActivity() {
     }
 
     private fun openOffer(alert: RideAlertTarget) {
-        if (offer != alert || isFinishing || alert.expiresAt <= SystemClock.elapsedRealtime()) return
+        if (offer != alert || isFinishing || alert.expiresAt <= SystemClock.elapsedRealtime() ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         startActivity(rideAlertIntent(this, MainActivity::class.java, alert.id, alert.scheduled, alert.expiresAt))
         if (alert.scheduled) getSystemService(NotificationManager::class.java).cancel(alert.id.hashCode())
         finish()
@@ -105,7 +114,21 @@ class RideLockAlertActivity : ComponentActivity() {
 internal fun RideLockAlertSettings(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { alertPrefs(context) }
-    var selected by remember { mutableStateOf(prefs.getBoolean(ENABLED, false)) }
+    val manager = remember(context) { context.getSystemService(NotificationManager::class.java) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var selected by remember { mutableStateOf(fullScreenRideAlertsRequested(context)) }
+    var systemAllowed by remember { mutableStateOf(systemAllowsFullScreenRideAlert(manager)) }
+    var channelHigh by remember { mutableStateOf(rideAlertChannel(context, manager).importance >= NotificationManager.IMPORTANCE_HIGH) }
+    DisposableEffect(lifecycle, manager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                systemAllowed = systemAllowsFullScreenRideAlert(manager)
+                channelHigh = rideAlertChannel(context, manager).importance >= NotificationManager.IMPORTANCE_HIGH
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Aviso con pantalla bloqueada") },
         text = {
             Column {
@@ -118,7 +141,14 @@ internal fun RideLockAlertSettings(onDismiss: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Text("Mostrar sobre el bloqueo")
                 }
-                if (selected && Build.VERSION.SDK_INT >= 34) TextButton(onClick = {
+                if (selected && !channelHigh) TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, RIDE_ALERT_CHANNEL))
+                    }
+                }) { Text("Activar aviso emergente en Android") }
+                if (selected && !systemAllowed && Build.VERSION.SDK_INT >= 34) TextButton(onClick = {
                     runCatching {
                         context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                             Uri.fromParts("package", context.packageName, null)))
@@ -127,7 +157,7 @@ internal fun RideLockAlertSettings(onDismiss: () -> Unit) {
                             "Abre Ajustes de Android y busca el acceso a notificaciones de pantalla completa.",
                             android.widget.Toast.LENGTH_LONG).show()
                     }
-                }) { Text("Permitir en Android") }
+                }) { Text("Permitir pantalla completa en Android") }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Listo") } })
