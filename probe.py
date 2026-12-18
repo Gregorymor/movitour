@@ -87,8 +87,10 @@ def test_offer_and_checkout():
  for expected in ['Origen','Destino','Parque Centenario','Malecón 2000','Tu tarifa: $8.00']:
   assert expected in first_offer,expected
  def top(text):
-  node=next(n for n in ET.fromstring(first_offer).iter('node') if n.get('text')==text)
-  return int(re.findall(r'\d+',node.get('bounds'))[1])
+  labels=[(n.get('text',''),n.get('bounds','')) for n in ET.fromstring(first_offer).iter('node') if n.get('text')]
+  matches=[bounds for label,bounds in labels if label==text or label.startswith(text+' · ')]
+  assert len(matches)==1,(text,labels)
+  return int(re.findall(r'\d+',matches[0])[1])
  assert top('Origen') < top('Destino') < top('Tu tarifa: $8.00')
  print('OK primer aviso muestra en orden origen, destino y tarifa sin datos de contacto',flush=True)
  assert b'pickup distance checks passed' in adb('logcat','-d','-s','MapProbe:I')
