@@ -1200,7 +1200,7 @@ private fun TripAction(label: String, modifier: Modifier, tone: Color = Color(0x
 @Composable
 private fun ActiveCancellationDialog(number: String, busy: Boolean, error: String?,
     onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var expanded by remember(number) { mutableStateOf(false) }
+    var expanded by remember(number) { mutableStateOf(true) }
     var reason by remember(number) { mutableStateOf<String?>(null) }
     val navy = Color(0xFF112A49)
     val slate = Color(0xFF445B73)
@@ -1229,10 +1229,10 @@ private fun ActiveCancellationDialog(number: String, busy: Boolean, error: Strin
                 }
                 Text("Motivo", color = navy, fontWeight = FontWeight.SemiBold)
                 Box(Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { expanded = true }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                    OutlinedButton(onClick = { expanded = !expanded }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                         shape = round) {
                         Text(reason ?: "Seleccionar motivo", Modifier.weight(1f))
-                        Text("▾")
+                        Text(if (expanded) "▴" else "▾")
                     }
                 }
                 if (expanded) {

@@ -224,13 +224,17 @@ def test_offer_and_checkout():
  assert_no_driver_crash()
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
  find('En espera',True)
- find('En espera · 00:')
- adb('shell','uiautomator','dump','/sdcard/ui.xml')
- tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
- before=next(n.get('text') for n in tree.iter('node') if 'En espera ·' in n.get('text',''))
+ def wait_seconds():
+  find('En espera ·')
+  labels=[n.get('text','') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node')]
+  samples=[re.search(r'En espera · (\d+):([0-5]\d)',text) for text in labels]
+  timestamps=[60*int(m.group(1))+int(m.group(2)) for m in samples if m]
+  assert len(timestamps)==1,labels
+  return timestamps[0]
+ before=wait_seconds()
  time.sleep(2)
- adb('shell','uiautomator','dump','/sdcard/ui.xml')
- assert before.encode() not in adb('exec-out','cat','/sdcard/ui.xml'), 'El contador de espera debe avanzar'
+ after=wait_seconds()
+ assert after>before,('El contador de espera debe avanzar',before,after)
  def check_active_button(label):
   left,top,right,bottom=find(label,exact=True)
   raw=adb('exec-out','screencap')
@@ -503,8 +507,10 @@ def test_map_and_navigation():
  find('Solicitar a despacho')
  shot('pasajero')
  find('← Volver al modo conductor',True)
- find('Menú',True)
- find('Chat',True)
+ find('En Línea',exact=True)
+ find('Menú',True,exact=True)
+ find('Mis carreras',exact=True)
+ find('Chat',True,exact=True)
  find('Tus conversaciones por carrera')
  find('Sin conversaciones disponibles')
  shot('chat-solo-conversaciones')
@@ -648,8 +654,10 @@ def test_active_assignment_release():
  adb('shell','am','instrument','-e','activeRelease','yes',app+'.test/com.movitour.driver.MapProbe')
  find('En camino',exact=True)
  find('Anular mi asignación',True,exact=True)
- find('Seleccionar motivo',True,exact=True)
+ find('Seleccionar motivo',exact=True)
  find('Carrera equivocada',True,exact=True)
+ find('Carrera equivocada',exact=True)
+ assert 'Otro motivo' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Elegir un motivo debe cerrar la lista'
  shot('motivo-carrera-equivocada')
  find('Liberar asignación',True,exact=True)
  find('Asignación liberada. La carrera sigue en Despacho.',exact=True)
