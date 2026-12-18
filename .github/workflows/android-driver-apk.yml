@@ -1,7 +1,7 @@
-name: Movitour Android APK
+name: Viper Conductor APK de piloto sin publicar
 on:
   push:
-    branches: [feature/android-movitour-02]
+    branches: [safi/viper-conductor-piloto-integrado-20261218]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,12 +20,6 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-36 build-tools;35.0.0'
-      - name: Require configured Android Maps key for Viper release
-        if: >-
-          github.event_name == 'push' && github.event.head_commit.message == 'Viper Conductor 0.3.35: tono oficial'
-        env:
-          GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_KEY }}
-        run: test -n "$GOOGLE_MAPS_ANDROID_KEY"
       - name: Restore permanent signing key
         env:
           MOVITOUR_KEYSTORE_BASE64: ${{ secrets.MOVITOUR_KEYSTORE_BASE64 }}
@@ -97,27 +91,3 @@ jobs:
         with:
           name: capturas-02
           path: '*.png'
-
-  publish_viper_035:
-    needs: assemble
-    if: >-
-      github.event_name == 'push' && github.event.head_commit.message == 'Viper Conductor 0.3.35: tono oficial'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Movitour-Android-prueba
-      - name: Publish signed Viper APK for installation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          install -m 0644 app-debug.apk Viper-Conductor-0.3.35.apk
-          sha256sum Viper-Conductor-0.3.35.apk > Viper-Conductor-0.3.35.sha256
-          gh release create viper-conductor-0.3.35 \
-            Viper-Conductor-0.3.35.apk Viper-Conductor-0.3.35.sha256 \
-            --target "$GITHUB_SHA" --title "Viper Conductor 0.3.35" \
-            --notes "APK firmada. Tono de carrera con cinco repeticiones. Incluye la ficha del pasajero y el contador de espera."
