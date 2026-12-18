@@ -600,18 +600,48 @@ fun DispatchInbox(
         val action = if (boarding) "abordar" else "terminar"
         val expected = if (boarding) "en_curso" else "finalizada"
         val next = if (boarding) RideStatus.BOARDED else RideStatus.COMPLETED
+        val finishBlue = Color(0xFF112A49)
+        val finishSlate = Color(0xFF445B73)
+        val finishShape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
         AlertDialog(onDismissRequest = { progressRide = null },
-            title = { Text(if (boarding) "Confirmar abordaje" else "Confirmar fin de la carrera") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(ride.number, fontWeight = FontWeight.SemiBold)
-                Text(when {
-                    boarding -> "Confirma solo si el pasajero ya está en el vehículo."
-                    legacyClose -> "Se registra el fin del viaje. Si hay un cobro, confirma el total con Central; aquí no se registra el pago."
-                    else -> "Confirma que llegaste al destino. A continuación verás el total indicado por Central."
-                })
+            shape = if (boarding) AlertDialogDefaults.shape else finishShape,
+            containerColor = if (boarding) AlertDialogDefaults.containerColor else Color.White,
+            title = {
+                if (boarding) Text("Confirmar abordaje")
+                else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(color = Color(0xFFFFE7A3), contentColor = finishBlue,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
+                        Text("FIN DEL VIAJE", Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text("Confirmar fin de la carrera", color = finishBlue,
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (boarding) {
+                    Text(ride.number, fontWeight = FontWeight.SemiBold)
+                    Text("Confirma solo si el pasajero ya está en el vehículo.")
+                } else {
+                    Surface(color = Color(0xFFEDF3F9), contentColor = finishBlue,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Carrera", style = MaterialTheme.typography.labelMedium, color = finishSlate)
+                            Text(ride.number, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text("Confirma que llegaste al destino.", style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold, color = finishBlue)
+                    Text(if (legacyClose) "Si hay un cobro, confirma el total con Central. Aquí no se registra el pago."
+                         else "Después verás el total indicado por Central.", color = finishSlate)
+                }
             } },
             dismissButton = { TextButton(onClick = { progressRide = null }) { Text("Cancelar") } },
-            confirmButton = { Button(enabled = canProgressRide(ride), onClick = {
+            confirmButton = { Button(enabled = canProgressRide(ride),
+                colors = if (boarding) ButtonDefaults.buttonColors()
+                         else ButtonDefaults.buttonColors(containerColor = finishBlue, contentColor = Color.White),
+                onClick = {
                 progressRide = null
                 if (acceptingRideId != null) return@Button
                 acceptingRideId = ride.id
