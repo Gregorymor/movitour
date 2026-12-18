@@ -17,6 +17,7 @@ import kotlin.math.ceil
 
 class DispatchLocationService : Service() {
     private class Sharing(val repo: DispatchRideRepository) {
+        val shiftId = java.util.UUID.randomUUID().toString()
         var foregroundFix: Location? = null
     }
     companion object {
@@ -48,13 +49,22 @@ class DispatchLocationService : Service() {
         }
         suspend fun stop(context: Context, repo: DispatchRideRepository) {
             if (sharing?.repo !== repo) return
+            val old = sharing ?: return
             sharing = null
             active = false
             status = ""
             context.stopService(Intent(context, DispatchLocationService::class.java))
-            clear(repo)
+            clear(old)
         }
-        private suspend fun clear(repo: DispatchRideRepository) {
+        private suspend fun clear(old: Sharing) {
+            val repo = old.repo
+            withContext(NonCancellable) { withTimeoutOrNull(2_000) {
+                lock.withLock {
+                    try { repo.endDispatchGpsHeartbeat(old.shiftId) }
+                    catch (c: CancellationException) { throw c }
+                    catch (_: Exception) { }
+                }
+            } }
             withContext(NonCancellable) { withTimeoutOrNull(4_000) {
                 lock.withLock {
                     if (sharing?.repo === repo) return@withLock
@@ -125,6 +135,27 @@ class DispatchLocationService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // The dispatch heartbeat must not depend on obtaining a fresh coordinate.
+        scope.launch {
+            var lastPaused: Boolean? = null
+            var next = 0L
+            while (isActive && sharing === session) {
+                if (checkSelfPermission(ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { stopSelf(); break }
+                val pause = paused
+                if (SystemClock.elapsedRealtime() >= next || lastPaused != pause) {
+                    try {
+                        withTimeoutOrNull(5_000) { lock.withLock {
+                            if (sharing === session && checkSelfPermission(ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                                session.repo.heartbeatDispatchGps(session.shiftId, pause)
+                        } }
+                    } catch (c: CancellationException) { throw c }
+                      catch (_: Exception) { /* Legacy deployments keep normal GPS updates. */ }
+                    lastPaused = pause
+                    next = SystemClock.elapsedRealtime() + 16_000L
+                }
+                delay(1_000)
+            }
+        }
         scope.launch {
             var last = -15_000L
             var lastPaused: Boolean? = null
@@ -170,7 +201,7 @@ class DispatchLocationService : Service() {
             sharing = null
             active = false
             status = "GPS detenido"
-            cleanup.launch { clear(old.repo) }
+            cleanup.launch { clear(old) }
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
