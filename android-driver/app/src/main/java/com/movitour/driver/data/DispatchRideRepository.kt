@@ -205,6 +205,19 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         return if (response == JsonNull) null else Json.decodeFromJsonElement<AssignedPassenger>(response)
     }
 
+    suspend fun acceptScheduledEarly(rideId: String): Boolean =
+        client.postgrest.rpc("viper_aceptar_mi_programada_antes", buildJsonObject {
+            put("p_viaje", rideId)
+        }).decodeAs<Boolean>()
+
+    private suspend fun earlyStartedRideIds(): Set<String> = try {
+        client.postgrest.rpc("viper_mis_inicios_anticipados").decodeList<String>().toSet()
+    } catch (e: PostgrestRestException) {
+        // A pilot may connect to a backend where this capability has not been installed.
+        if (e.code != "PGRST202") throw e
+        emptySet()
+    }
+
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
@@ -273,7 +286,11 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             catch(e:kotlinx.coroutines.CancellationException) { throw e }
             catch(_:Exception) {}
         }
-        return assigned.map { ride -> ride.copy(passenger = passengerLabels[ride.number] ?: "No disponible", checkout = checkouts[ride.id], waitingForPassenger = ride.id in waitingStages, waitStartedAt = waitingStages[ride.id]?.startedAt) } + proposals
+        val earlyStarted = if (assigned.any { it.status == RideStatus.ACCEPTED &&
+            it.scheduledRelease?.isAfter(java.time.Instant.now()) == true }) earlyStartedRideIds() else emptySet()
+        return assigned.map { ride -> ride.copy(
+            scheduledRelease = ride.scheduledRelease.takeUnless { ride.status == RideStatus.ACCEPTED && ride.id in earlyStarted },
+            passenger = passengerLabels[ride.number] ?: "No disponible", checkout = checkouts[ride.id], waitingForPassenger = ride.id in waitingStages, waitStartedAt = waitingStages[ride.id]?.startedAt) } + proposals
     }
 
     suspend fun portalHistory(from: java.time.LocalDate? = null, to: java.time.LocalDate? = null): List<PortalRide> {
@@ -332,11 +349,14 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         val now = java.time.Instant.now()
         fun field(row: JsonObject, name: String) = row[name]?.jsonPrimitive?.contentOrNull
         fun release(row: JsonObject) = DispatchSchedule.releaseAt(field(row,"fecha_servicio").orEmpty(), field(row,"creado_en"))
+        val earlyStarted = if (rows.any { field(it,"estado") == "aceptada" &&
+            release(it)?.isAfter(now) == true }) earlyStartedRideIds() else emptySet()
         val reserved = rows.filter { field(it,"estado") == "aceptada" &&
+            field(it,"id") !in earlyStarted &&
             DispatchSchedule.reminderDue(release(it), field(it,"fecha_servicio").orEmpty(), now) }
             .mapNotNull { field(it,"id") }.toSet()
         val active = rows.any { field(it,"estado") == "en_curso" ||
-            (field(it,"estado") == "aceptada" && release(it)?.isAfter(now) != true) }
+            (field(it,"estado") == "aceptada" && (field(it,"id") in earlyStarted || release(it)?.isAfter(now) != true)) }
         val pending = if (active) emptySet() else (rows.filter {
             field(it,"estado") == "asignada" && release(it)?.isAfter(now) != true
         }.mapNotNull { field(it,"id") } + try {
