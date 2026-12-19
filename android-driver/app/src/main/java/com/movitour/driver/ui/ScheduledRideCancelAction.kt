@@ -22,7 +22,9 @@ internal fun ScheduledRideCancelAction(
     rideId: String,
     serviceNumber: String,
     onCancel: suspend (rideId: String, reason: String) -> Boolean,
-    onCancelled: () -> Unit
+    onCancelled: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    enabled: Boolean = true
 ) {
     var show by remember(rideId) { mutableStateOf(false) }
     var menu by remember(rideId) { mutableStateOf(false) }
@@ -32,7 +34,7 @@ internal fun ScheduledRideCancelAction(
     val scope = rememberCoroutineScope()
     fun dismiss() { if (!pending) { show = false; menu = false; reason = null; error = null } }
 
-    OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) {
+    OutlinedButton(onClick = { show = true }, modifier = modifier, enabled = enabled) {
         Text("Anular mi asignación", color = MaterialTheme.colorScheme.error)
     }
     if (show) AlertDialog(
