@@ -118,7 +118,7 @@ internal fun AssignedPassengerDialog(
                             }
                             PassengerDetailBlock(Color(0xFFE5F4EC)) {
                                 Text("Mensajes rápidos", color = Color(0xFF14583D), fontWeight = FontWeight.Bold)
-                                Text("Elige uno y toca Enviar en WhatsApp.", style = MaterialTheme.typography.bodySmall)
+                                Text("Elige un mensaje y toca Enviar en WhatsApp.", style = MaterialTheme.typography.bodySmall)
                                 passengerQuickMessages.forEach { (label, message) ->
                                     OutlinedButton(
                                         onClick = { openChat(message) },
