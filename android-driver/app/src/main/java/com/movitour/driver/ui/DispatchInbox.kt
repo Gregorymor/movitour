@@ -866,6 +866,7 @@ fun DispatchInbox(
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
         val activeControlsHeight = if (featuredRide != null && !refs && !showScheduled) 54.dp else 0.dp
+        val promotionalSpaceAvailable = maxHeight >= 450.dp
         val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
             minOf(524.dp, maxHeight*0.80f, (maxHeight - activeControlsHeight - 30.dp).coerceAtLeast(56.dp))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
@@ -902,7 +903,7 @@ fun DispatchInbox(
             // Keep offers and trip controls clear, including on compact screens.
             if (!refs && !showScheduled && !driverPaused && !showPausePicker &&
                 !occupied && featuredRide == null && offer == null &&
-                pendingRides.isEmpty() && maxHeight >= 450.dp) {
+                pendingRides.isEmpty() && promotionalSpaceAvailable) {
                 DriverPromotionBanner()
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
