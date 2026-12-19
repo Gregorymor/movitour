@@ -30,7 +30,10 @@ internal fun AssignedPassengerDialog(
     var loading by remember(ride?.id) { mutableStateOf(true) }
     var retry by remember(ride?.id) { mutableIntStateOf(0) }
     var actionError by remember(ride?.id) { mutableStateOf<String?>(null) }
+    var showQuickMessages by remember(ride?.id) { mutableStateOf(false) }
     LaunchedEffect(ride?.id, retry) {
+        showQuickMessages = false
+        actionError = null
         passenger = null
         loading = true
         val id = ride?.id ?: return@LaunchedEffect
@@ -91,11 +94,8 @@ internal fun AssignedPassengerDialog(
                                 }
                                 if (whatsapp != null) OutlinedButton(
                                     onClick = {
-                                        val uri = Uri.Builder().scheme("https").authority("wa.me").appendPath(whatsapp).build()
-                                        val opened = listOf("com.whatsapp", "com.whatsapp.w4b").any { pkg ->
-                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg)) }.isSuccess
-                                        }
-                                        actionError = if (opened) null else "No se pudo abrir WhatsApp. Puedes llamar al pasajero."
+                                        showQuickMessages = !showQuickMessages
+                                        actionError = null
                                     },
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
@@ -104,6 +104,30 @@ internal fun AssignedPassengerDialog(
                                     Icon(painterResource(R.drawable.ic_whatsapp_contact), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(3.dp))
                                     Text("Escribir al cliente", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                }
+                            }
+                        }
+                        if (showQuickMessages && whatsapp != null) {
+                            val openChat: (String?) -> Unit = { message ->
+                                val uri = passengerWhatsAppUri(whatsapp, message)
+                                val opened = listOf("com.whatsapp", "com.whatsapp.w4b").any { pkg ->
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg)) }.isSuccess
+                                }
+                                if (opened) showQuickMessages = false
+                                actionError = if (opened) null else "No se pudo abrir WhatsApp. Puedes llamar al pasajero."
+                            }
+                            PassengerDetailBlock(Color(0xFFE5F4EC)) {
+                                Text("Mensajes rápidos", color = Color(0xFF14583D), fontWeight = FontWeight.Bold)
+                                Text("Elige uno y toca Enviar en WhatsApp.", style = MaterialTheme.typography.bodySmall)
+                                passengerQuickMessages.forEach { (label, message) ->
+                                    OutlinedButton(
+                                        onClick = { openChat(message) },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF14583D))
+                                    ) { Text(label, fontWeight = FontWeight.SemiBold) }
+                                }
+                                TextButton(onClick = { openChat(null) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text("Escribir otro mensaje")
                                 }
                             }
                         }
@@ -153,3 +177,14 @@ private fun RideRouteLocation(label: String, address: String, reference: String?
         }
     }
 }
+
+private val passengerQuickMessages = listOf(
+    "Voy en camino" to "Hola, le saluda su conductor de Movitour. Ya voy en camino al punto de recogida.",
+    "Llego en 5 minutos" to "Hola, su taxi de Movitour llega en aproximadamente 5 minutos.",
+    "Su taxi está esperando" to "Hola, su taxi de Movitour ya está en el punto de recogida. Le estoy esperando."
+)
+
+private fun passengerWhatsAppUri(phone: String, message: String?): Uri =
+    Uri.Builder().scheme("https").authority("wa.me").appendPath(phone).apply {
+        if (message != null) appendQueryParameter("text", message)
+    }.build()

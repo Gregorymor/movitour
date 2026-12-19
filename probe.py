@@ -210,7 +210,13 @@ def test_offer_and_checkout():
  assert call[2] <= write[0] and call[1] < write[3] and write[1] < call[3], (call,write)
  shot('contacto-cliente-whatsapp')
  find('Escribir al cliente',True,exact=True)
+ find('Mensajes rápidos',exact=True)
+ for shortcut in ('Voy en camino','Llego en 5 minutos','Su taxi está esperando'):
+  find(shortcut,exact=True)
+ shot('contacto-mensajes-rapidos')
+ find('Voy en camino',True,exact=True)
  find('No se pudo abrir WhatsApp. Puedes llamar al pasajero.',exact=True)
+ find('Escribir al cliente',True,exact=True)
  print('OK acciones de llamada y WhatsApp en Carrera confirmada sin enviar mensajes',flush=True)
  find('Continuar carrera',True,exact=True)
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
