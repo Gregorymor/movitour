@@ -36,7 +36,16 @@ def find(label,tap=False,exact=False):
     return tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
 
  shot('error-'+scenario)
- raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
+ raise LookupError((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
+def open_driver_menu():
+ # Confirm the drawer opened before interacting with its items.
+ for attempt in range(2):
+  find('Menú',True,exact=True)
+  try:
+   find('Inicio',exact=True)
+   return
+  except LookupError:
+   if attempt: raise
 app='com.movitour.driver'
 def assert_no_driver_crash():
  # Android system processes share this buffer. Clear it at test start and
@@ -61,7 +70,7 @@ def test_driver_safety():
  adb('shell','am','force-stop',app)
  adb('logcat','-c')
  adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
- find('Menú',True)
+ open_driver_menu()
  size=adb('shell','wm','size').decode()
  width,height=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
  adb('shell','input','swipe',str(width//4),str(height*65//100),str(width//4),str(height*35//100),'350')
@@ -260,7 +269,7 @@ def test_offer_and_checkout():
   match=max(matches,key=lambda n: int(re.findall(r'\d+',n.get('bounds'))[1])) if choose_last else matches[0]
   a,b,c,d=map(int,re.findall(r'\d+',match.get('bounds')))
   adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
- tap_exact('Confirmar')
+ find('Confirmar',True,exact=True)
  find('A bordo',exact=True)
  check_active_button('✓ A bordo')
  assert 'PUBLICIDAD' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Sin publicidad durante carrera'
@@ -285,7 +294,7 @@ def test_offer_and_checkout():
  find('Terminar carrera',True)
  print('OK sincronización fallida no tapa la vista ni bloquea el cierre verificado',flush=True)
  find('Confirmar fin de la carrera')
- tap_exact('Confirmar')
+ find('Confirmar',True,exact=True)
  find('Total a pagar')
  find('Tu tarifa: $8.00')
  find('$5.50')
@@ -500,7 +509,7 @@ def test_map_and_navigation():
  assert 'Ubicación GPS' not in referrals_xml and 'Compartir GPS con Despacho' not in referrals_xml and 'Disponibles' not in referrals_xml
  shot('referidos-inline')
  find('En Línea',True)
- find('Menú',True)
+ open_driver_menu()
  find('Mis carreras')
  find("5.0 (0)")
  shot('menu')
@@ -514,19 +523,19 @@ def test_map_and_navigation():
  shot('pasajero')
  find('← Volver al modo conductor',True)
  find('En Línea',exact=True)
- find('Menú',True,exact=True)
+ open_driver_menu()
  find('Mis carreras',exact=True)
  find('Chat',True,exact=True)
  find('Tus conversaciones por carrera')
  find('Sin conversaciones disponibles')
  shot('chat-solo-conversaciones')
  find('Volver',True)
- find('Menú',True)
+ open_driver_menu()
  find('Cartera')
  find('Notificaciones')
  adb('shell','input','keyevent','KEYCODE_BACK')
  find('En Línea')
- find('Menú',True)
+ open_driver_menu()
  find('Mi perfil')
  menu_xml=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
  assert sum(n.get('text')=='Mi perfil' for n in menu_xml.iter('node')) == 1
@@ -572,14 +581,14 @@ def test_map_and_navigation():
  find('Planilla de servicios básicos')
  find('Currículum')
  shot('documentos-conductor')
- find('Menú',True)
+ open_driver_menu()
  find('Historial',True)
  find('$8.00')
  left=find('Mapa origen')
  right=find('Mapa destino')
  assert left[2]<right[0] and abs(left[1]-right[1])<6,(left,right)
  shot('tarjetas')
- find('Menú',True)
+ open_driver_menu()
  find('Mis carreras',True)
  find('Mis carreras realizadas')
  find('TEST-REALIZADA')
@@ -605,7 +614,7 @@ def test_map_and_navigation():
  tabs=[find(x) for x in ['En Línea','Programadas','Referidos']]
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12
  shot('programadas-inline')
- find('Menú',True)
+ open_driver_menu()
  assert find('Inicio')[1]<find('Ciudad · Carreras en línea')[1], 'Inicio debe estar encima de Ciudad'
  find('Inicio',True)
  find('Pausa')
