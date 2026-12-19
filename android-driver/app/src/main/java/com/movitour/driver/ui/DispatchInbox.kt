@@ -92,6 +92,7 @@ fun DispatchInbox(
     onRequestActiveCancellation: ((String) -> Unit)? = null,
     releaseActive: suspend (String, String) -> Boolean = repository::releaseActiveAssignment,
     releaseScheduled: suspend (String, String) -> Boolean = repository::cancelOwnScheduledRide,
+    acceptScheduledEarly: suspend (String) -> Boolean = repository::acceptScheduledEarly,
     readHistory: suspend (java.time.LocalDate, java.time.LocalDate) -> List<com.movitour.driver.data.PortalRide> = { from, to -> repository.portalHistory(from, to) }
 ) {
     val completedOnly = page == DriverDestination.Completed
@@ -209,6 +210,7 @@ fun DispatchInbox(
     var localWaitStarted by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, java.time.Instant>?>(null) }
     var detailsForId by remember(repository, authenticatedDriverId) { mutableStateOf<String?>(null) }
     var showScheduled by remember { mutableStateOf(false) }
+    var earlyAcceptError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(returnToMapRequest) {
         if (returnToMapRequest != 0) {
             showScheduled = false
@@ -406,6 +408,35 @@ fun DispatchInbox(
               catch (_: Exception) {
                 android.widget.Toast.makeText(context, "No se pudo confirmar el rechazo. Verifica la asignación con Central.", android.widget.Toast.LENGTH_LONG).show()
               } finally { acceptingRideId = null; refresh++ }
+        }
+    }
+    fun startScheduledEarly(ride: AssignedRide) {
+        if (loading || error != null || acceptingRideId != null || occupied || driverPaused ||
+            ride.broadcast || !isScheduledRide(ride, java.time.Instant.now()) ||
+            rideLocalDay(ride.requestedTime) != java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil"))) return
+        acceptingRideId = ride.id
+        earlyAcceptError = null
+        scope.launch {
+            try {
+                if (!acceptScheduledEarly(ride.id)) {
+                    earlyAcceptError = "No se pudo adelantar. Verifica que siga asignada a ti y no tengas otra carrera activa."
+                    return@launch
+                }
+                rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.ACCEPTED, scheduledRelease = null) else it }
+                focusedRideId = ride.id
+                detailsForId = ride.id
+                acceptanceError = null
+                acceptanceMessage = "Carrera aceptada antes de la hora programada."
+                releasedAssignmentNotice = false
+                scheduledNotice = null
+                offer = null
+                refs = false
+                showScheduled = false
+                onAcceptedFromAnotherScreen?.invoke(ride.id)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                earlyAcceptError = "No se pudo confirmar el adelanto. Actualiza antes de volver a intentar."
+            } finally { acceptingRideId = null; refresh++ }
         }
     }
     fun commitAccept(ride: AssignedRide, minutes: Int) {
@@ -1007,6 +1038,7 @@ fun DispatchInbox(
         if (showScheduled) {
             ScheduledOffersPanel(repository, onReserved = { refresh++ })
             Text("Mis programadas", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            earlyAcceptError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         if (!fixedGpsPage || showScheduled) visibleRides.filterNot { showScheduled && it.broadcast }.forEach { ride ->
             Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(ride.number))) {
@@ -1023,12 +1055,27 @@ fun DispatchInbox(
                     }
                     Text("Estado: $status")
                     if (showScheduled && isScheduledRide(ride, now)) {
-                        ScheduledRideCancelAction(ride.id, ride.number,
-                            onCancel = releaseScheduled,
-                            onCancelled = {
-                                rides = rides.filterNot { it.id == ride.id }
-                                refresh++
-                            })
+                        val canAdvanceEarly = !ride.broadcast && rideLocalDay(ride.requestedTime) == today
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            ScheduledRideCancelAction(ride.id, ride.number,
+                                onCancel = releaseScheduled,
+                                onCancelled = {
+                                    rides = rides.filterNot { it.id == ride.id }
+                                    refresh++
+                                },
+                                modifier = Modifier.weight(1.6f),
+                                enabled = acceptingRideId == null)
+                            if (canAdvanceEarly) {
+                                RideNavButton(
+                                    if (acceptingRideId == ride.id) "Aceptando…" else "Aceptar",
+                                    Modifier.weight(1f),
+                                    active = !occupied && !driverPaused,
+                                    enabled = !loading && error == null && acceptingRideId == null && !occupied && !driverPaused
+                                ) { startScheduledEarly(ride) }
+                            }
+                        }
+                        if (canAdvanceEarly && occupied) Text("Termina tu carrera actual antes de aceptar otra.")
                     }
                     if (!showScheduled && (!fixedGpsPage || ride.id != featuredRide?.id) && ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)) {
                         RideNavButton(if (ride.status == RideStatus.ACCEPTED) "Marcar abordado" else "Terminar carrera", enabled = canProgressRide(ride)) { progressRide = ride }
