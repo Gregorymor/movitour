@@ -738,24 +738,41 @@ fun DispatchInbox(
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(ride.number, fontWeight = FontWeight.SemiBold)
-                        if (checkout.direct) {
-                            Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-                                color = Color(0xFFE8F4ED), contentColor = Color(0xFF14553C)) {
-                                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Total a pagar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text(if (amountReady) java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US).format(checkout.amount!!) else "Importe sin confirmar",
-                                        style = if (amountReady) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                    Text(if (checkout.paymentMethod == "transferencia") "Transferencia" else "Efectivo")
-                                }
+                        val fareCardColor = Color(0xFF112A49)
+                        val fareAmountColor = Color(0xFFFFCF27)
+                        val driverFareKnown = ride.driverFare.any(Char::isDigit)
+                        Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                            color = fareCardColor, contentColor = Color.White) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(if (checkout.direct) "Total a pagar" else "Tu tarifa",
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center)
+                                val heroAmount = if (!checkout.direct) ride.driverFare
+                                    else if (amountReady) java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US).format(checkout.amount!!)
+                                    else "Importe sin confirmar"
+                                val confirmed = if (checkout.direct) amountReady else driverFareKnown
+                                Text(heroAmount, color = fareAmountColor,
+                                    style = if (confirmed) MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 40.sp)
+                                        else MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                if (checkout.direct) Text(if (checkout.paymentMethod == "transferencia") "Transferencia" else "Efectivo",
+                                    style = MaterialTheme.typography.labelMedium)
                             }
+                        }
+                        if (checkout.direct) {
                             if (amountReady) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = received, onCheckedChange = { received = it })
                                 Text("Confirma que recibiste el pago")
                             } else Text("Central no registró un precio al pasajero. Si cierras, no se registrará ningún cobro.")
-                        } else Text("No cobres al pasajero. Conserva la forma de pago registrada.")
-                        Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
+                            Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
+                        } else Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
+                            color = Color(0xFFFFF4D4), contentColor = Color(0xFF5A3D05)) {
+                            Text("No cobres al pasajero. Conserva la forma de pago registrada.",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        }
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth().selectableGroup()) {
                             for (n in 1..5) {
