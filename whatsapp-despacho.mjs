@@ -40,7 +40,9 @@ export function agregarBandejaWhatsApp(sb, formulario) {
     });
     const hora = datos.hora ? fecha.format(new Date(datos.hora)) : 'Lo antes posible';
     const texto = document.createElement('p');
-    texto.textContent = datos.tipo === 'asesor'
+    texto.textContent = datos.tipo === 'encomienda'
+      ? ['Encomienda · Por revisar', datos.origen + ' → ' + datos.destino, datos.referencia, 'Precio por confirmar'].filter(Boolean).join(' · ')
+      : datos.tipo === 'asesor'
       ? 'Atención humana solicitada'
       : [datos.origen + ' → ' + datos.destino, datos.referencia, hora].filter(Boolean).join(' · ');
     const contacto = document.createElement('a');
