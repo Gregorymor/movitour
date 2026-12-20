@@ -2,12 +2,34 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { responder } from "./conversacion.mjs";
 
 const env = (nombre: string) => Deno.env.get(nombre) ?? "";
-const secret = env("WHATSAPP_APP_SECRET");
-const verifyToken = env("WHATSAPP_VERIFY_TOKEN");
-const accessToken = env("WHATSAPP_ACCESS_TOKEN");
-const phoneId = env("WHATSAPP_PHONE_NUMBER_ID");
-const graphVersion = env("WHATSAPP_GRAPH_VERSION");
-const testerNumbers = new Set(env("WHATSAPP_TEST_NUMBERS").split(",").map((n) => n.trim()));
+const secret = env("MOVITOUR_BOT_TEST_APP_SECRET");
+const verifyToken = env("MOVITOUR_BOT_TEST_VERIFY_TOKEN");
+const accessToken = env("MOVITOUR_BOT_TEST_ACCESS_TOKEN");
+const phoneId = env("MOVITOUR_BOT_TEST_PHONE_NUMBER_ID");
+const graphVersion = env("MOVITOUR_BOT_TEST_GRAPH_VERSION");
+const testerNumbers = new Set(env("MOVITOUR_BOT_TEST_RECIPIENTS").split(",")
+  .map((n) => n.trim()).filter((n) => /^\d{8,15}$/.test(n)));
+const inTestProject = env("SUPABASE_URL").replace(/\/$/, "") === "https://splnhwgnogbzcvwnkecb.supabase.co";
+const testEnabled = inTestProject && env("MOVITOUR_BOT_TEST_ENABLE_LIVE") === "true";
+const MAX_BYTES = 128 * 1024;
+async function readBounded(request: Request): Promise<ArrayBuffer | null> {
+  const n = Number(request.headers.get("content-length") ?? 0);
+  if (n > MAX_BYTES) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return new ArrayBuffer(0);
+  const buf = new Uint8Array(MAX_BYTES);
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return buf.buffer.slice(0, bytes);
+    if (bytes + value.byteLength > MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    buf.set(value, bytes);
+    bytes += value.byteLength;
+  }
+}
 const sb = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -77,19 +99,23 @@ async function processMessage(message: Message) {
 
 Deno.serve(async (request) => {
   if (request.method === "GET") {
-    const query = new URL(request.url).searchParams;
+    const url = new URL(request.url);
+    if (inTestProject && url.searchParams.get("health") === "1") return Response.json({ status: "ok", mode: testEnabled ? "test" : "standby" }, {headers: {"Cache-Control":"no-store"}});
+    const query = url.searchParams;
     const challenge = query.get("hub.challenge");
-    if (challenge && verifyToken && query.get("hub.mode") === "subscribe" && query.get("hub.verify_token") === verifyToken) {
+    if (inTestProject && challenge && challenge.length <= 256 && verifyToken && query.get("hub.mode") === "subscribe" && query.get("hub.verify_token") === verifyToken) {
       return new Response(challenge);
     }
     return new Response(null, { status: 403 });
   }
   if (request.method !== "POST") return new Response(null, { status: 405 });
-  const body = await request.arrayBuffer();
+  if (!testEnabled) return new Response(null, { status: 503 });
+  const body = await readBounded(request).catch(() => null);
+  if (body === null) return new Response(null, { status: 413 });
   if (!await signatureValid(body, request.headers.get("X-Hub-Signature-256") ?? "")) {
     return new Response(null, { status: 401 });
   }
-  if (!accessToken || !/^\d+$/.test(phoneId) || !/^v\d+\.\d+$/.test(graphVersion)) {
+  if (!accessToken || testerNumbers.size === 0 || !/^\d+$/.test(phoneId) || !/^v\d+\.\d+$/.test(graphVersion)) {
     return new Response(null, { status: 503 });
   }
   try {
@@ -98,7 +124,7 @@ Deno.serve(async (request) => {
       for (const entry of webhook.entry ?? []) {
         for (const change of entry.changes ?? []) {
           if (change.field !== "messages" || change.value.metadata?.phone_number_id !== phoneId) continue;
-          for (const message of change.value.messages ?? []) await processMessage(message);
+          for (const message of change.value.messages ?? []) if (message.type === "text" || message.type === "location") await processMessage(message);
         }
       }
     }
