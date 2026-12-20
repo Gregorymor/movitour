@@ -43,3 +43,11 @@ confirmación automática al guardar una carrera y la vinculación entre carrera
 solicitud quedan para la siguiente etapa. Los reintentos de Meta no duplican la
 solicitud. Un fallo entre el envío y el registro de la respuesta puede repetir el
 mensaje de acuse.
+
+## Piloto de encomiendas
+
+En un número de prueba autorizado, escribe ENCOMIENDA y completa recogida,
+referencia opcional y entrega. Solo CONFIRMAR crea una fila pendiente. La bandeja
+muestra «Encomienda · Por revisar» y no ofrece el botón de cargar como taxi. No
+calcula tarifa, asigna conductor, guarda carreras ni reserva el envío. Mantener
+el receptor de confirmación de envíos de Viper separado de este piloto.
