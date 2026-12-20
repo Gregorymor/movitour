@@ -31,3 +31,30 @@ test('cancela una conversación o deriva a atención humana desde cualquier paso
   assert.deepEqual(simular('taxi', 'cancelar', 'confirmar').sesion, {});
   assert.deepEqual(simular('taxi', 'asesor').solicitud, { tipo: 'asesor' });
 });
+
+test('encomienda pide recogida y entrega y solo crea solicitud tras confirmar', () => {
+  const ruta = ['encomienda', 'Av. Quito', 'puerta azul', 'Terminal Terrestre'];
+  const resumen = simular(...ruta);
+  assert.equal(resumen.solicitud, undefined);
+  assert.match(resumen.respuesta, /disponibilidad y el precio/);
+  const resultado = simular(...ruta, 'CONFIRMAR');
+  assert.equal(resultado.solicitud.tipo, 'encomienda');
+  assert.equal(resultado.solicitud.origen, 'AV. QUITO');
+  assert.equal(resultado.solicitud.destino, 'TERMINAL TERRESTRE');
+  assert.equal(resultado.solicitud.referencia, 'PUERTA AZUL');
+  assert.equal('precio' in resultado.solicitud, false);
+  assert.match(resultado.respuesta, /aún no está reservado/);
+  assert.equal(simular(...ruta, 'CONFIRMAR', 'CONFIRMAR').solicitud, undefined);
+});
+test('encomienda guarda GPS y permite omitir la referencia', () => {
+  const g = { ubicacion: { latitude: -2.15, longitude: -79.88 } };
+  const v = simular('Encomiendas', g, 'OMITIR', 'Centro', 'confirmar').solicitud;
+  assert.deepEqual(v.gps, { lat: -2.15, lon: -79.88 });
+  assert.equal(v.referencia, null);
+});
+test('encomienda no registra canceladas, mantiene atención humana y exige destino válido', () => {
+  const ruta = ['ENCOMIENDA', 'Av. Quito', 'OMITIR', 'Terminal'];
+  assert.equal(simular(...ruta, 'CANCELAR', 'CONFIRMAR').solicitud, undefined);
+  assert.equal(simular(...ruta, 'ASESOR').solicitud.tipo, 'asesor');
+  assert.equal(simular('ENCOMIENDA', 'Av. Quito', 'OMITIR', 'x').sesion.paso, 'destino');
+});
