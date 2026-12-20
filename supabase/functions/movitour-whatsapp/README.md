@@ -24,15 +24,19 @@ node --test supabase/functions/movitour-whatsapp/conversacion.test.mjs
 
    | Variable | Valor |
    | --- | --- |
-   | `WHATSAPP_APP_SECRET` | Secreto de la aplicación de Meta |
-   | `WHATSAPP_VERIFY_TOKEN` | Token elegido para validar la suscripción |
-   | `WHATSAPP_ACCESS_TOKEN` | Token de acceso de WhatsApp Cloud API |
-   | `WHATSAPP_PHONE_NUMBER_ID` | ID del número de prueba |
-   | `WHATSAPP_GRAPH_VERSION` | Versión de Graph API habilitada en Meta |
-   | `WHATSAPP_TEST_NUMBERS` | Números autorizados con código de país, sin `+`, separados por comas |
+   | `MOVITOUR_BOT_TEST_APP_SECRET` | Secreto de la aplicación de Meta |
+   | `MOVITOUR_BOT_TEST_VERIFY_TOKEN` | Token elegido para validar la suscripción |
+   | `MOVITOUR_BOT_TEST_ACCESS_TOKEN` | Token de acceso de WhatsApp Cloud API |
+   | `MOVITOUR_BOT_TEST_PHONE_NUMBER_ID` | ID del número de prueba |
+   | `MOVITOUR_BOT_TEST_GRAPH_VERSION` | Versión de Graph API habilitada en Meta |
+   | `MOVITOUR_BOT_TEST_RECIPIENTS` | Números autorizados con código de país, sin `+`, separados por comas |
 
-4. Desplegar la función `movitour-whatsapp` y usar su URL para suscribir el
-   webhook a `messages`. La función verifica la firma de Meta sobre los bytes
+   Dejar `MOVITOUR_BOT_TEST_ENABLE_LIVE` sin configurar hasta verificar el
+   número asignado por Meta y el destinatario autorizado. Solo puede procesar
+   mensajes en el proyecto Movitour Pruebas; no desplegar en producción.
+
+4. Desplegar la función `movitour-whatsapp` y enrutar `messages` de la cuenta de prueba a esta URL, sin reemplazar
+   el callback del piloto de confirmación automática. La función verifica la firma de Meta sobre los bytes
    originales de cada POST.
 5. Enviar TAXI desde un número autorizado. Completar la ruta, elegir AHORA o
    una fecha y enviar CONFIRMAR. En despacho, abrir **Solicitudes de WhatsApp**,
