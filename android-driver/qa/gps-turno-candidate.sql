@@ -32,7 +32,7 @@ begin
  return found;
 end $$;
 create function public.viper_gps_turno_finalizar(p_turno uuid)
-returns boolean language plpgsql security definer set search_path to '' as $
+returns boolean language plpgsql security definer set search_path to '' as $$
 declare c uuid; v uuid;
 begin
  if auth.uid() is null or p_turno is null then return false; end if;
@@ -40,7 +40,7 @@ begin
  if c is null then return false; end if;
  delete from movitour_privado.viper_ultima_posicion_unidad p where p.conductor_id=c and p.vehiculo_id=v;
  return true;
-end $;
+end $$;
 create function public.viper_unidades_gps_v3()
 returns table(unidad text,servicio text,lat double precision,lng double precision,precision_m integer,recibido_en timestamptz,visible_hasta timestamptz)
 language plpgsql stable security definer set search_path to '' as $$
