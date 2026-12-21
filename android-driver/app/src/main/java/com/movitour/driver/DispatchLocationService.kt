@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import com.movitour.driver.data.DispatchRideRepository
 import com.movitour.driver.ui.isUsableDispatchFix
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.ceil
@@ -78,6 +79,22 @@ class DispatchLocationService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var own: Sharing? = null
     private var fix: Location? = null
+    private val freshFix = Channel<Unit>(Channel.CONFLATED)
+    private var uploadWakeLock: PowerManager.WakeLock? = null
+
+    private suspend fun sendFreshFix(session: Sharing, location: Location, pause: Boolean): Boolean? {
+        val wake = uploadWakeLock
+        wake?.acquire(6_000L)
+        return try {
+            withTimeoutOrNull(5_000L) { lock.withLock {
+                if (sharing !== session || checkSelfPermission(ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED ||
+                    !isUsableDispatchFix(location, SystemClock.elapsedRealtimeNanos())) return@withLock null
+                session.repo.publishDispatchGps(location.latitude, location.longitude, ceil(location.accuracy.toDouble()).toInt(), pause)
+            } }
+        } finally {
+            if (wake?.isHeld == true) wake.release()
+        }
+    }
     private lateinit var manager: LocationManager
     private val refreshSignals = mutableListOf<CancellationSignal>()
     private var lastRefresh = -15_000L
@@ -100,7 +117,10 @@ class DispatchLocationService : Service() {
     }
     private fun consider(location: Location) {
         if (isUsableDispatchFix(location, SystemClock.elapsedRealtimeNanos()) &&
-            location.elapsedRealtimeNanos >= (fix?.elapsedRealtimeNanos ?: 0L)) fix = Location(location)
+            location.elapsedRealtimeNanos > (fix?.elapsedRealtimeNanos ?: 0L)) {
+            fix = Location(location)
+            freshFix.trySend(Unit)
+        }
     }
     private val listener = LocationListener { consider(it) }
     override fun onBind(intent: Intent?) = null
@@ -121,6 +141,8 @@ class DispatchLocationService : Service() {
             if (Build.VERSION.SDK_INT >= 29) startForeground(61,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             else startForeground(61,notification)
             manager = getSystemService(LocationManager::class.java)
+            uploadWakeLock = getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Movitour:DispatchGpsUpload").apply { setReferenceCounted(false) }
             var registered = false
             for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
                 if (provider !in manager.allProviders) continue
@@ -158,6 +180,7 @@ class DispatchLocationService : Service() {
         }
         scope.launch {
             var last = -15_000L
+            var lastSentFix = Long.MIN_VALUE
             var lastPaused: Boolean? = null
             while (isActive && sharing === session) {
                 if (checkSelfPermission(ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { stopSelf(); break }
@@ -169,12 +192,9 @@ class DispatchLocationService : Service() {
                 // Ask for a fresh fix directly; never resend an old position as live.
                 if (!isUsableDispatchFix(current, SystemClock.elapsedRealtimeNanos())) refreshWhenFixIsStale(now)
                 if (current != null && isUsableDispatchFix(current,SystemClock.elapsedRealtimeNanos()) &&
-                    (now - last >= 12_000L || lastPaused != pause)) {
+                    current.elapsedRealtimeNanos > lastSentFix && (now - last >= 12_000L || lastPaused != pause)) {
                     val sent = try {
-                        withTimeoutOrNull(5_000) { lock.withLock {
-                            if (sharing !== session) return@withLock false
-                            session.repo.publishDispatchGps(current.latitude, current.longitude, ceil(current.accuracy.toDouble()).toInt(), pause)
-                        } }
+                        sendFreshFix(session, current, pause)
                     } catch (c: CancellationException) { throw c }
                       catch (_: Exception) { null }
                     if (sharing !== session) break
@@ -183,16 +203,19 @@ class DispatchLocationService : Service() {
                         false -> "GPS no confirmado · verifica la unidad vinculada"
                         null -> "Sin conexión GPS con Despacho o versión no habilitada"
                     }
+                    if (sent == true) lastSentFix = current.elapsedRealtimeNanos
                     last = now
                     lastPaused = pause
                 } else if (!isUsableDispatchFix(current,SystemClock.elapsedRealtimeNanos())) status = "Esperando GPS preciso…"
-                delay(1_000)
+                withTimeoutOrNull(1_000L) { freshFix.receive() }
             }
         }
         return START_NOT_STICKY
     }
     override fun onDestroy() {
         scope.cancel()
+        freshFix.cancel()
+        uploadWakeLock?.let { if (it.isHeld) it.release() }
         refreshSignals.forEach { it.cancel() }
         refreshSignals.clear()
         if (::manager.isInitialized) runCatching { manager.removeUpdates(listener) }
