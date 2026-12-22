@@ -134,6 +134,7 @@ fun DispatchInbox(
     }
     var loading by remember { mutableStateOf(false) }
     var assignmentsLoaded by remember(repository, authenticatedDriverId) { mutableStateOf(false) }
+    var relaunchRevision by remember(repository, authenticatedDriverId) { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var acceptingRideId by remember { mutableStateOf<String?>(null) }
     var acceptanceMessage by remember { mutableStateOf<String?>(null) }
@@ -182,6 +183,13 @@ fun DispatchInbox(
                 val startedRefresh = refresh
                 val latest = kotlinx.coroutines.withTimeout(12_000L) { currentAssignmentsReader() }
                 if (acceptingRideId == null && refresh == startedRefresh) {
+                    // A relaunch changes only the alert revision, never the voucher or assignment.
+                    val fresh = repository.consumeRelaunchEvents(latest.filter { !it.broadcast && it.status==RideStatus.PENDING }.map { it.id }.toSet())
+                    if(fresh.isNotEmpty()){
+                        fresh.forEach { offeredIds.remove(it);deadlines?.remove(it) }
+                        if(offer?.first?.let { it in fresh }==true)offer=null
+                        relaunchRevision++
+                    }
                     val previous = rides.associateBy { it.id }
                     rides = latest.map { next ->
                         val old = previous[next.id]?.takeIf { !it.broadcast && !next.broadcast && it.status == next.status }
@@ -348,7 +356,7 @@ fun DispatchInbox(
             offer = null
         }
     }
-    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, scheduledNotice, alertRideId) {
+    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, relaunchRevision, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, scheduledNotice, alertRideId) {
         if (alertRideId != null) return@LaunchedEffect
         if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null || scheduledNotice != null ||
             picker != null || acceptingRideId != null || offer != null) return@LaunchedEffect

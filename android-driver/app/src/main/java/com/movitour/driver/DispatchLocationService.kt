@@ -81,6 +81,7 @@ class DispatchLocationService : Service() {
     private var fix: Location? = null
     private val freshFix = Channel<Unit>(Channel.CONFLATED)
     private var uploadWakeLock: PowerManager.WakeLock? = null
+    private var shiftWakeLock: PowerManager.WakeLock? = null
 
     private suspend fun sendFreshFix(session: Sharing, location: Location, pause: Boolean): Boolean? {
         val wake = uploadWakeLock
@@ -143,6 +144,10 @@ class DispatchLocationService : Service() {
             manager = getSystemService(LocationManager::class.java)
             uploadWakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Movitour:DispatchGpsUpload").apply { setReferenceCounted(false) }
+            // A timed partial wake lock is held only for the explicitly active GPS shift.
+            // It is renewed before expiry and released when sharing stops. No screen-on lock.
+            shiftWakeLock = getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Movitour:DispatchGpsShift").apply { setReferenceCounted(false); acquire(90_000L) }
             var registered = false
             for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
                 if (provider !in manager.allProviders) continue
@@ -161,10 +166,13 @@ class DispatchLocationService : Service() {
         scope.launch {
             var lastPaused: Boolean? = null
             var next = 0L
+            var wakeRenewAt = SystemClock.elapsedRealtime() + 45_000L
             while (isActive && sharing === session) {
                 if (checkSelfPermission(ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { stopSelf(); break }
+                val clock = SystemClock.elapsedRealtime()
+                if (clock >= wakeRenewAt) { shiftWakeLock?.acquire(90_000L); wakeRenewAt = clock + 45_000L }
                 val pause = paused
-                if (SystemClock.elapsedRealtime() >= next || lastPaused != pause) {
+                if (clock >= next || lastPaused != pause) {
                     try {
                         withTimeoutOrNull(5_000) { lock.withLock {
                             if (sharing === session && checkSelfPermission(ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
@@ -216,6 +224,7 @@ class DispatchLocationService : Service() {
         scope.cancel()
         freshFix.cancel()
         uploadWakeLock?.let { if (it.isHeld) it.release() }
+        shiftWakeLock?.let { if (it.isHeld) it.release() }
         refreshSignals.forEach { it.cancel() }
         refreshSignals.clear()
         if (::manager.isInitialized) runCatching { manager.removeUpdates(listener) }

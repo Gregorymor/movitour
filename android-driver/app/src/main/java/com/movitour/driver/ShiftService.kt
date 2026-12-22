@@ -84,6 +84,8 @@ class ShiftService : Service() {
                                 for (id in alerts.reserved) if (state.shown.add("programada:$id")) {
                                     notifyRide(this@ShiftService, id, 60, scheduled = true)
                                 }
+                                val fresh=state.repo.consumeRelaunchEvents(alerts.pending)
+                                for(id in fresh){state.deadlines.remove(id);state.shown.remove(id);backgroundPosted.remove(id);briefs.value=briefs.value-id;nm.cancel(id.hashCode())}
                                 val toDescribe=mutableMapOf<String,Long>()
                                 for(id in alerts.pending){
                                     val now=SystemClock.elapsedRealtime()

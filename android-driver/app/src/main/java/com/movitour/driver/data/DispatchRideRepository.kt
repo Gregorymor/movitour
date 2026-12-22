@@ -98,6 +98,24 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             put("p_motivo", reason)
         }).decodeAs<Boolean>()
 
+    private val relaunchLock = kotlinx.coroutines.sync.Mutex()
+    private val handledRelaunch = mutableMapOf<String,String>()
+    internal suspend fun consumeRelaunchEvents(eligible:Set<String>): Set<String> = relaunchLock.withLock {
+        if(eligible.isEmpty()) return@withLock emptySet()
+        if(client.auth.currentSessionOrNull()==null) return@withLock emptySet()
+        val events=try { kotlinx.coroutines.withTimeoutOrNull(2000L) {
+            client.postgrest.rpc("viper_mis_relanzamientos_v1").decodeAs<JsonArray>()
+        } ?: return@withLock emptySet() }
+        catch(e:kotlinx.coroutines.CancellationException){throw e} catch(_:Exception){return@withLock emptySet()}
+        val fresh=mutableSetOf<String>()
+        for(entry in events) {
+            val event=entry as? JsonObject ?: continue
+            val id=event["id"]?.jsonPrimitive?.contentOrNull ?: continue
+            val revision=event["evento"]?.jsonPrimitive?.contentOrNull ?: continue
+            if(id in eligible && handledRelaunch[id]!=revision) {handledRelaunch[id]=revision;fresh.add(id)}
+        }
+        fresh
+    }
     private val availabilityLock = kotlinx.coroutines.sync.Mutex()
     var sharedOffersEnabled = false
         private set

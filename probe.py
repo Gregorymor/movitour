@@ -175,7 +175,7 @@ def test_offer_and_checkout():
  find('GPS Destino')
  shot('ruta-carrera-confirmada')
  find('Continuar carrera',True)
- heading=find('En camino',exact=True)
+ heading=find('EN CAMINO',exact=True)
  # Temporarily shorten the idle timeout on the emulator, never on user devices.
  old_timeout=adb('shell','settings','get','system','screen_off_timeout').decode().strip()
  old_stay=adb('shell','settings','get','global','stay_on_while_plugged_in').decode().strip()
@@ -185,7 +185,7 @@ def test_offer_and_checkout():
   time.sleep(8)
   power=adb('shell','dumpsys','power').decode()
   assert 'mWakefulness=Awake' in power, 'An accepted trip must prevent automatic screen sleep'
-  find('En camino',exact=True)
+  find('EN CAMINO',exact=True)
  finally:
   if old_timeout.isdigit(): adb('shell','settings','put','system','screen_off_timeout',old_timeout)
   else: adb('shell','settings','delete','system','screen_off_timeout')
@@ -225,9 +225,9 @@ def test_offer_and_checkout():
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
  find('En espera',True)
  def wait_seconds():
-  find('En espera ·')
+  find('EN ESPERA ·')
   labels=[n.get('text','') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node')]
-  samples=[re.search(r'En espera · (\d+):([0-5]\d)',text) for text in labels]
+  samples=[re.search(r'EN ESPERA · (\d+):([0-5]\d)',text) for text in labels]
   timestamps=[60*int(m.group(1))+int(m.group(2)) for m in samples if m]
   assert len(timestamps)==1,labels
   return timestamps[0]
@@ -261,7 +261,7 @@ def test_offer_and_checkout():
   a,b,c,d=map(int,re.findall(r'\d+',match.get('bounds')))
   adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
  tap_exact('Confirmar')
- find('A bordo',exact=True)
+ find('A BORDO',exact=True)
  check_active_button('✓ A bordo')
  shot('carrera-abordado')
  assert 'Anular mi asignación' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'No liberar con pasajero a bordo'
@@ -284,8 +284,8 @@ def test_offer_and_checkout():
  find('Terminar carrera',True)
  print('OK sincronización fallida no tapa la vista ni bloquea el cierre verificado',flush=True)
  find('Confirmar fin de la carrera')
- tap_exact('Confirmar')
- find('Total a pagar')
+ tap_exact('Cobrar')
+ find('TARIFA A COBRAR')
  find('Tu tarifa: $8.00')
  find('$5.50')
  find('Confirma que recibiste el pago')
@@ -304,7 +304,7 @@ def test_offer_and_checkout():
  shot('calificacion-estrellas')
  adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
  try:
-  a,b,c,d=find('Total a pagar')
+  a,b,c,d=find('TARIFA A COBRAR')
   adb('shell','input','swipe',str((a+c)//2),str(d+250),str((a+c)//2),str(b+20),'400')
   find('Tiempo de espera (minutos)',True,exact=True)
   adb('shell','input','text','7')
@@ -315,7 +315,7 @@ def test_offer_and_checkout():
   shot('cobro-espera-novedad')
  finally:
   adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
- tap_exact('Cobrar y cerrar', choose_last=True)
+ tap_exact('Cobrar y terminar', choose_last=True)
  for _ in range(20):
   if b'mock closed TEST-001' in adb('logcat','-d','-s','MapProbe:I'):break
   time.sleep(.3)
@@ -330,7 +330,7 @@ def test_offer_and_checkout():
  find('En espera',True)
  find('Tus carreras por cerrar (2)')
  find('Retomar TEST-CIERRE-1',True)
- find('En camino',exact=True)
+ find('EN CAMINO',exact=True)
  find('Detalles de la carrera',True,exact=True)
  find('Carrera confirmada')
  find('TEST-CIERRE-1',exact=True)
@@ -449,41 +449,54 @@ def test_map_and_navigation():
  w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
  assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
  print('OK mapa ampliado conserva su marco',flush=True)
+ def validate_responsive_controls(rects, max_rows=2):
+  assert all(0<=a<c<=w and 0<=b<d<=h for a,b,c,d in rects),rects
+  rows=[]
+  for rect in sorted(rects,key=lambda x:(x[1],x[0])):
+   row=next((r for r in rows if abs(r[0][1]-rect[1])<25),None)
+   if row is None: rows.append([rect])
+   else: row.append(rect)
+  assert 1<=len(rows)<=max_rows,rects
+  for row in rows:
+   ordered=sorted(row,key=lambda x:x[0])
+   assert all(a[2]<=b[0] for a,b in zip(ordered,ordered[1:])),ordered
+  for above,below in zip(rows,rows[1:]):assert max(x[3] for x in above)<=min(x[1] for x in below),rects
  tabs=[find(x) for x in ['En Línea','Programadas','Referidos','Pausa']]
- assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12, tabs
+ validate_responsive_controls(tabs)
+ print('OK pestañas adaptables: una o dos filas sin desbordamientos',flush=True)
  find('Referidos',True,exact=True)
  find('Mis referidos')
  find('Pausa',True)
- find('Vuelvo')
+ find('VUELVO')
  find('Otro tiempo')
  find('20',True)
  find('Pausar',True,exact=True)
  find('En pausa')
- assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Pausar no debe abrir una segunda ventana'
+ assert 'TIEMPO RESTANTE' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Pausar no debe abrir una segunda ventana'
  assert 'Mis referidos' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Confirmar la pausa debe devolver a la vista principal'
  print('OK pausa desde Referidos sin mantener abierta la sección',flush=True)
  find('En pausa',True)
- find('Hora de regreso:')
+ find('TIEMPO RESTANTE')
  shot('pausa-con-hora')
- find('Cambiar duración',True)
+ find('CAMBIAR DURACIÓN',True)
  find('30',True)
- find('Guardar duración',True)
+ find('GUARDAR NUEVA DURACIÓN',True)
  find('En pausa')
- assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
+ assert 'TIEMPO RESTANTE' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
  find('En pausa',True)
  find('Volver en línea ahora',True)
  find('Pausa')
  find('Pausa',True)
- find('Vuelvo')
+ find('VUELVO')
  find('Pausar',True)
  find('En pausa')
  find('En Línea',True)
  find('Pausa')
- assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
+ assert 'TIEMPO RESTANTE' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
  assert 'Activar ofertas' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
  shot('en-linea-pausa')
  bottom=[find(x) for x in ['Aceptar','Rechazar','Disponibles']]
- assert max(t[1] for t in bottom)-min(t[1] for t in bottom)<10
+ validate_responsive_controls(bottom)
  find('Disponibles',True)
  find('Cerrar', True)
  find('Referidos', True)
@@ -597,7 +610,7 @@ def test_map_and_navigation():
  scheduled_xml=adb('exec-out','cat','/sdcard/ui.xml').decode()
  assert 'Ubicación GPS' not in scheduled_xml and 'Compartir GPS con Despacho' not in scheduled_xml
  tabs=[find(x) for x in ['En Línea','Programadas','Referidos']]
- assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12
+ validate_responsive_controls(tabs)
  shot('programadas-inline')
  find('Menú',True)
  assert find('Inicio')[1]<find('Ciudad · Carreras en línea')[1], 'Inicio debe estar encima de Ciudad'
@@ -652,7 +665,7 @@ def test_active_assignment_release():
  adb('shell','am','force-stop',app)
  adb('logcat','-c')
  adb('shell','am','instrument','-e','activeRelease','yes',app+'.test/com.movitour.driver.MapProbe')
- find('En camino',exact=True)
+ find('EN CAMINO',exact=True)
  find('Anular mi asignación',True,exact=True)
  find('Seleccionar motivo',exact=True)
  find('Carrera equivocada',True,exact=True)
