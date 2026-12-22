@@ -158,7 +158,10 @@ def test_offer_and_checkout():
  find('Carrera confirmada')
  find('Tu tarifa: $8.00',exact=True)
  find('Pasajero Ejemplo')
- find('0900000000')
+ # Passenger number is intentionally private on the confirmation screen.
+ assert b'0900000000' not in adb('exec-out','cat','/sdcard/ui.xml'), 'No mostrar el teléfono del pasajero'
+ find('Llamar al pasajero')
+ find('Escribir al cliente')
  find('Parque Centenario')
  find('Referencia: Puerta de prueba')
  find('GPS Origen',True,exact=True)
