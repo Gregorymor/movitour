@@ -799,17 +799,18 @@ fun DispatchInbox(
             val waitValid = waitText.isEmpty() || (waitValue != null && waitValue in 0..1440)
             val closing = acceptingRideId == ride.id
             val amountReady = !checkout.direct || (checkout.amount?.let { it.isFinite() && it > 0 && it <= 100_000 } == true)
+            val method = checkout.paymentMethod?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+            val needsCashConfirmation = checkout.direct && amountReady && method == "efectivo"
             AlertDialog(onDismissRequest = { if (!closing) checkoutRide = null }, containerColor = Color.White,
                 titleContentColor = navy, textContentColor = navy,
-                title = { Text(if (checkout.direct && amountReady) "Cobrar y terminar" else "Cerrar carrera", fontWeight = FontWeight.Bold) },
+                title = { Text(if (needsCashConfirmation) "Cobrar y terminar" else "Cerrar carrera", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(ride.number, fontWeight = FontWeight.SemiBold)
-                        val method = checkout.paymentMethod?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
                         val methodLabel = when (method) {
                             "efectivo" -> "EFECTIVO"
                             "transferencia" -> "TRANSFERENCIA"
-                            "credito", "crédito", "corporativo", "voucher", "credito_corporativo", "crédito corporativo" -> "VOUCHER CORPORATIVO"
+                            "credito", "crédito", "corporativo", "voucher", "credito_corporativo", "crédito corporativo", "mensual_factura" -> "VOUCHER CORPORATIVO"
                             "" -> "FORMA DE PAGO SIN REGISTRAR"
                             else -> method.uppercase(java.util.Locale.ROOT)
                         }
@@ -826,10 +827,10 @@ fun DispatchInbox(
                                         fontSize = if (amountReady) 48.sp else 24.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
                                 }
                             }
-                            if (amountReady) Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (needsCashConfirmation) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = received, onCheckedChange = { received = it })
                                 Text("Confirma que recibiste el pago")
-                            } else Text("Central no registró un precio al pasajero. Si cierras, no se registrará ningún cobro.")
+                            } else if (!amountReady) Text("Central no registró un precio al pasajero. Si cierras, no se registrará ningún cobro.")
                         } else Text("No cobres al pasajero. Conserva la forma de pago registrada.")
                         Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                             color = Color(0xFFEAF3FC), contentColor = navy,
@@ -900,13 +901,13 @@ fun DispatchInbox(
                 },
                 dismissButton = { TextButton(onClick = { checkoutRide = null }, enabled = !closing) { Text("Volver") } },
                 confirmButton = {
-                    Button(enabled = waitValid && (!checkout.direct || !amountReady || received) && acceptingRideId == null, onClick = {
+                    Button(enabled = waitValid && (!needsCashConfirmation || received) && acceptingRideId == null, onClick = {
                         if (acceptingRideId != null) return@Button
                         acceptingRideId = ride.id
                         acceptanceError = null
                         scope.launch {
                             try {
-                                val collectDirect = checkout.direct && amountReady
+                                val collectDirect = needsCashConfirmation
                                 closeError = null
                                 val amount = checkout.amount.takeIf { collectDirect }
                                 val stars = rating.takeIf { it > 0 }
@@ -925,8 +926,8 @@ fun DispatchInbox(
                             finally { acceptingRideId = null; refresh++ }
                         }
                     }) { Text(when {
-                        checkout.direct && amountReady -> "Cobrar y terminar"
-                        checkout.direct -> "Cerrar sin registrar cobro"
+                        needsCashConfirmation -> "Cobrar y terminar"
+                        checkout.direct && !amountReady -> "Cerrar sin registrar cobro"
                         else -> "Cerrar carrera"
                     }) }
                 })
@@ -958,7 +959,7 @@ fun DispatchInbox(
                 onTimedPause(requested)
             })
     }
-    Column(modifier = if (fixedGpsPage) modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = 10.dp, vertical = 4.dp).clipToBounds() else modifier.fillMaxWidth(),
+    Column(modifier = if (fixedGpsPage) modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp).clipToBounds() else modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
@@ -1209,11 +1210,17 @@ fun DispatchInbox(
                                   localWaitStarted = id to java.time.Instant.now()
                                   rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
                               }
-                              else acceptanceError = "Central no confirmó el estado En espera."
+                              else acceptanceError = "No se confirmó En espera: verifica que esta carrera sigue asignada a tu unidad."
                           } catch (e: CancellationException) { throw e }
                             catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
-                                acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar En espera. Revisa la conexión."
-                            } catch (_: Exception) { acceptanceError = "No se pudo sincronizar En espera. Revisa la conexión." }
+                                acceptanceError = when (e.code) {
+                                    "PGRST202" -> "Central aún no tiene habilitado el estado En espera."
+                                    "PGRST301", "42501" -> "Central rechazó el acceso. Vuelve a verificar tu sesión."
+                                    else -> "Central no confirmó En espera. No se ha iniciado el contador."
+                                }
+                            } catch (_: com.movitour.driver.data.DispatchConnectionException) {
+                                acceptanceError = "Sin respuesta de la central tras dos intentos. Se conservó la carrera; vuelve a pulsar En espera al recuperar la señal."
+                            } catch (_: Exception) { acceptanceError = "No se confirmó En espera. Se conservó la carrera." }
                           finally { acceptingRideId = null; refresh++ }
                       }
                   }

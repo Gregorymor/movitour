@@ -65,7 +65,9 @@ def test_driver_safety():
  size=adb('shell','wm','size').decode()
  width,height=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
  adb('shell','input','swipe',str(width//4),str(height*65//100),str(width//4),str(height*35//100),'350')
- find('Seguridad',True)
+ # The swipe can already open Seguridad on some input drivers; validate the same dialog before tapping again.
+ ui=adb('shell','uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml').decode()
+ if 'Seguridad y emergencias' not in ui:find('Seguridad',True)
  find('Seguridad y emergencias')
  shot('seguridad-viper')
  find('Llamar al 911',True)
@@ -464,6 +466,22 @@ def test_map_and_navigation():
  tabs=[find(x) for x in ['En Línea','Programadas','Referidos','Pausa']]
  validate_responsive_controls(tabs)
  print('OK pestañas adaptables: una o dos filas sin desbordamientos',flush=True)
+ # Validate actual clickable controls (not just text) and bottom safe margin.
+ bottom_labels=['Aceptar','Rechazar','Disponibles']
+ bottom_text=[find(n) for n in bottom_labels]
+ validate_responsive_controls(bottom_text)
+ tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ parents={child:node for node in tree.iter() for child in node}
+ bottom_bounds=[]
+ for label in bottom_labels:
+  node=next(n for n in tree.iter('node') if n.get('text','').startswith(label))
+  while node.get('class')!='android.widget.Button' and node.get('clickable')!='true' and node in parents and parents[node].tag=='node':
+   node=parents[node]
+  a,b,c,d=map(int,re.findall(r'\d+',node.get('bounds')))
+  bottom_bounds.append((a,b,c,d))
+ assert all(a>=8 and c<=w-8 and d<=h-8 for a,b,c,d in bottom_bounds),bottom_bounds
+ validate_responsive_controls(bottom_bounds)
+ print('OK botones inferiores completos con margen de pantalla',flush=True)
  find('Referidos',True,exact=True)
  find('Mis referidos')
  find('Pausa',True)

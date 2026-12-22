@@ -18,6 +18,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.movitour.driver.data.DispatchRideRepository
+import com.movitour.driver.data.DispatchConnectionException
+import com.movitour.driver.data.retryDispatchConnection
+import com.movitour.driver.data.isDispatchTransportFailure
 import com.movitour.driver.ui.*
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
@@ -336,16 +339,23 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                                 install(Storage)
                             }
                             client.auth.awaitInitialization()
-                            client.auth.signInWith(Email) {
-                                email = loginEmail
-                                password = loginPassword
+                            retryDispatchConnection {
+                                if (client.auth.currentSessionOrNull() == null) {
+                                    client.auth.signInWith(Email) {
+                                        email = loginEmail
+                                        password = loginPassword
+                                    }
+                                }
+                                checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
                             }
                             checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
                             authenticated = true
-                            val access = client.postgrest.rpc("movitour_conductor", buildJsonObject {
-                                put("accion", "resumen")
-                                put("datos", buildJsonObject { put("modo", "portal") })
-                            }).decodeAs<DriverAccess>()
+                            val access = retryDispatchConnection {
+                                client.postgrest.rpc("movitour_conductor", buildJsonObject {
+                                    put("accion", "resumen")
+                                    put("datos", buildJsonObject { put("modo", "portal") })
+                                }).decodeAs<DriverAccess>()
+                            }
                             if (access.driverId.isBlank()) {
                                 error = "La cuenta necesita un acceso activo de conductor."
                             } else {
@@ -375,7 +385,8 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                         } catch (ex: Exception) {
                             val detail = ex.message.orEmpty().lowercase()
                             error = when {
-                                authenticated -> "Contraseña aceptada, pero no se pudo verificar el acceso de conductor. Contacta al administrador."
+                                authenticated -> "Contraseña aceptada, pero no se pudo verificar el acceso de conductor. Intenta cuando se restablezca la conexión."
+                                ex is DispatchConnectionException || ex.isDispatchTransportFailure() -> "Sin respuesta de la central. Comprueba los datos móviles o Wi-Fi y vuelve a intentar. No es necesario cambiar tu contraseña."
                                 "invalid_credentials" in detail || "invalid login credentials" in detail -> "Correo o contraseña incorrectos."
                                 "email_not_confirmed" in detail || "email not confirmed" in detail -> "Confirma tu correo antes de ingresar."
                                 else -> "No se pudo autenticar. Comprueba la conexión o intenta ingresar en el portal web."

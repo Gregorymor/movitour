@@ -101,7 +101,8 @@ internal fun TripChatScreen(
     androidx.activity.compose.BackHandler { back() }
     suspend fun rpc(body: String? = null): JsonArray {
         fixture?.let { return it(key, body) }
-        if (client == null || client.auth.currentSessionOrNull() == null) throw IllegalStateException("Sesión sin confirmar")
+        if (client == null) return JsonArray(emptyList())
+        if (client.auth.currentSessionOrNull() == null) throw IllegalStateException("Sesión sin confirmar")
         return client.postgrest.rpc("mv_chat", buildJsonObject {
             put("modo", if (passenger) "pasajero" else "conductor")
             key?.let { put("sala", it) }

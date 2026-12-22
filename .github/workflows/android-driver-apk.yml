@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$GOOGLE_MAPS_ANDROID_KEY" ]]; then echo "::warning::Sin clave de Android. Solo prueba técnica, no distribuir."; fi
-          gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest \
+          gradle -p android-driver :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/movitour-signing.jks" \
             -Pandroid.injected.signing.store.password="$MOVITOUR_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$MOVITOUR_KEY_ALIAS" \
@@ -81,9 +81,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_5
-          ram-size: 3072M
+          ram-size: 4096M
           cores: 2
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swangle -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: python3 probe.py
       - uses: actions/upload-artifact@v4

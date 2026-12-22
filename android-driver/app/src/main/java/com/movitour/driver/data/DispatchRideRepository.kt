@@ -318,7 +318,10 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             put("p_viaje", rideId); put("p_etapa", stage)
         }).decodeAs<String>()
 
-    suspend fun markWaiting(rideId: String): Boolean = registerStage(rideId, "en_espera") == "en_espera"
+    // This RPC is idempotent for the same accepted ride and conductor; the
+    // server retains the initial timestamp. No local waiting is billed on failure.
+    suspend fun markWaiting(rideId: String): Boolean =
+        retryDispatchConnection { registerStage(rideId, "en_espera") == "en_espera" }
 
     suspend fun advanceRide(rideId: String, action: String): String {
         require(action == "abordar" || action == "terminar")
