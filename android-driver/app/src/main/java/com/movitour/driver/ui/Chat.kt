@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -100,7 +101,7 @@ internal fun TripChatScreen(
     androidx.activity.compose.BackHandler { back() }
     suspend fun rpc(body: String? = null): JsonArray {
         fixture?.let { return it(key, body) }
-        if (client == null) return JsonArray(emptyList())
+        if (client == null || client.auth.currentSessionOrNull() == null) throw IllegalStateException("Sesión sin confirmar")
         return client.postgrest.rpc("mv_chat", buildJsonObject {
             put("modo", if (passenger) "pasajero" else "conductor")
             key?.let { put("sala", it) }
@@ -134,7 +135,7 @@ internal fun TripChatScreen(
     val dispatchOnly = key?.startsWith("d:") == true
     val subtitle = if (dispatchOnly) "Solo tú y Despacho" else "Cliente, conductor asignado y Despacho"
     fun retryNow() { if (rows.isEmpty()) loading = true; error = false; retry++ }
-    Column(Modifier.fillMaxSize().background(canvas).imePadding()) {
+    Column(Modifier.fillMaxSize().background(canvas).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(navy), contentAlignment = Alignment.Center) {
             Box(Modifier.width(132.dp)) { MovitourLogo() }
             IconButton(onClick = { back() }, enabled = !sending, modifier = Modifier.align(Alignment.CenterStart)) {
@@ -167,7 +168,7 @@ internal fun TripChatScreen(
                 } else {
                     ChatAvatar("Chat", Color.White, navy)
                     Spacer(Modifier.height(10.dp))
-                    Text(if (error) "No se pudo cargar el chat" else if (key == null) "Sin conversaciones disponibles" else "Todavía no hay mensajes", color = ink, style = MaterialTheme.typography.titleSmall)
+                    Text(if (error && client != null && client.auth.currentSessionOrNull() == null) "Sesión no confirmada. Vuelve a iniciar sesión cuando no tengas una carrera activa." else if (error) "No se pudo cargar el chat" else if (key == null) "Sin conversaciones disponibles" else "Todavía no hay mensajes", color = ink, style = MaterialTheme.typography.titleSmall)
                     if (error) TextButton(onClick = { retryNow() }) { Text("Reintentar", color = navy) }
                 }
             }
@@ -231,9 +232,9 @@ internal fun TripChatScreen(
             Column {
             dictationStatus?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = muted,
                 style = MaterialTheme.typography.bodySmall) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(value = text, onValueChange = { text = it.take(1000) },
-                    modifier = Modifier.weight(1f), label = { Text("Mensaje") }, enabled = !sending,
+                    modifier = Modifier.weight(1f).widthIn(min = 0.dp), label = { Text("Mensaje") }, enabled = !sending,
                     shape = RoundedCornerShape(18.dp), maxLines = 3)
                 if (!passenger) IconButton(modifier = Modifier.size(48.dp),
                     enabled = !sending && dictatingRoom == null && text.length < 1000, onClick = {

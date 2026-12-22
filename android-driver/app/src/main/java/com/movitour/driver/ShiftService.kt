@@ -22,6 +22,16 @@ private fun Context.openApp() = PendingIntent.getActivity(this,0,
  * Memory-only state: never put the driver credentials on an Intent or store them on disk.
  * All mutations happen on the main dispatcher, shared with the in-app offer coordinator.
  */
+internal data class RideAlertBrief(val id:String,val number:String,val time:String,val origin:String,val destination:String,val fare:String,val expiresAt:Long) {
+    fun text() = listOf(number,time,"Origen: $origin","Destino: $destination","Tu tarifa: $fare").joinToString("\n")
+}
+
+internal fun deadlineBackground(existing:Long?,shown:Boolean,seconds:Int,now:Long):Long? {
+    if(existing!=null)return existing.takeIf { it>now }
+    if(shown||seconds !in 1..60)return null
+    return now+seconds*1000L
+}
+
 internal data class ShiftAlertSession(
     val repo: DispatchRideRepository,
     val driver: String,
@@ -34,9 +44,12 @@ internal data class ShiftAlertSession(
 class ShiftService : Service() {
     companion object {
         internal val session = kotlinx.coroutines.flow.MutableStateFlow<ShiftAlertSession?>(null)
+        internal val briefs = kotlinx.coroutines.flow.MutableStateFlow<Map<String,RideAlertBrief>>(emptyMap())
     }
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var alertsJob: Job? = null
+    private val backgroundPosted=mutableSetOf<String>()
+    private var currentDriver:String?=null
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -48,25 +61,54 @@ class ShiftService : Service() {
             val power = getSystemService(PowerManager::class.java)
             val keyguard = getSystemService(KeyguardManager::class.java)
             session.collectLatest { state ->
+                if (state == null || !state.ready || currentDriver!=state.driver) {
+                    backgroundPosted.forEach { nm.cancel(it.hashCode()) };backgroundPosted.clear();briefs.value=emptyMap();currentDriver=state?.driver
+                }
                 if (state == null || !state.ready) return@collectLatest
                 while (isActive) {
                     fun visible() = state.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
                         power.isInteractive && !keyguard.isKeyguardLocked
                     if (!visible() && nm.areNotificationsEnabled()) {
                         try {
+                            // Preserve the same authenticated online lease when the Compose UI is paused.
+                            if(session.value!==state)break
+                            withTimeoutOrNull(4_000L){state.repo.sharedOffersOnline(true)}
+                            ensureActive();if(session.value!==state)break
                             val alerts = withTimeoutOrNull(6_000L) { state.repo.rideAlerts(state.driver) }
                             ensureActive()
                             if (alerts != null && session.value === state && !visible() && nm.areNotificationsEnabled()) {
                                 for (id in state.deadlines.keys.toList() - alerts.pending) {
                                     nm.cancel(id.hashCode())
-                                    state.deadlines.remove(id)
+                                    state.deadlines.remove(id);backgroundPosted.remove(id);briefs.value=briefs.value-id
                                 }
                                 for (id in alerts.reserved) if (state.shown.add("programada:$id")) {
                                     notifyRide(this@ShiftService, id, 60, scheduled = true)
                                 }
-                                for (id in alerts.pending) if (id !in state.shown && id !in state.deadlines) {
-                                    notifyRide(this@ShiftService, id, 60)
-                                    state.deadlines[id] = SystemClock.elapsedRealtime() + 60_000L
+                                val toDescribe=mutableMapOf<String,Long>()
+                                for(id in alerts.pending){
+                                    val now=SystemClock.elapsedRealtime()
+                                    val end=deadlineBackground(state.deadlines[id],id in state.shown,alerts.pendingSeconds[id]?:60,now)?:continue
+                                    state.deadlines[id]=end
+                                    if(backgroundPosted.add(id)){
+                                        val remaining=((end-now+999)/1000).toInt().coerceIn(1,60)
+                                        notifyRide(this@ShiftService,id,remaining,expiryOverride=end)
+                                    }
+                                    if(briefs.value[id]?.expiresAt!=end)toDescribe[id]=end
+                                }
+                                if(toDescribe.isNotEmpty()){
+                                    val assigned=try { withTimeoutOrNull(3_000L){state.repo.assignedRides(state.driver)}.orEmpty() }
+                                      catch(e:CancellationException){throw e} catch(_:Exception){emptyList()}
+                                    if(session.value===state&&!visible()){
+                                        for(ride in assigned){
+                                            val end=toDescribe[ride.id]?:continue
+                                            val now=SystemClock.elapsedRealtime()
+                                            if(end<=now||ride.status!=com.movitour.driver.ui.RideStatus.PENDING||ride.origin.isBlank()||ride.destination.isBlank())continue
+                                            val fecha=runCatching { java.time.OffsetDateTime.parse(ride.requestedTime).atZoneSameInstant(java.time.ZoneId.of("America/Guayaquil")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm")) }.getOrDefault("")
+                                            val brief=RideAlertBrief(ride.id,ride.number+" · "+com.movitour.driver.ui.rideAssignmentLabel(ride),fecha,ride.origin.take(180),ride.destination.take(180),ride.driverFare,end)
+                                            briefs.value=briefs.value+(ride.id to brief)
+                                            notifyRide(this@ShiftService,ride.id,((end-now+999)/1000).toInt().coerceIn(1,60),brief=brief,expiryOverride=end,updateOnly=true)
+                                        }
+                                    }
                                 }
                             }
                         } catch (e: CancellationException) {
@@ -82,7 +124,7 @@ class ShiftService : Service() {
         return START_NOT_STICKY
     }
     override fun onDestroy() {
-        worker.cancel()
+        worker.cancel();briefs.value=emptyMap();backgroundPosted.forEach { getSystemService(NotificationManager::class.java).cancel(it.hashCode()) };backgroundPosted.clear()
         super.onDestroy()
     }
 }
@@ -100,8 +142,9 @@ internal data class RideAlertTarget(val id: String, val scheduled: Boolean, val 
     }
 }
 
-fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = false) {
-    val expiry = SystemClock.elapsedRealtime() + seconds * 1000L
+internal fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = false, brief:RideAlertBrief?=null, expiryOverride:Long?=null, updateOnly:Boolean=false) {
+    val expiry = expiryOverride ?: (SystemClock.elapsedRealtime() + seconds * 1000L)
+    val remaining=(expiry-SystemClock.elapsedRealtime()).coerceAtMost(60_000L);if(remaining<=0L)return
     val openOffer = PendingIntent.getActivity(ctx, id.hashCode(),
         rideAlertIntent(ctx, MainActivity::class.java, id, scheduled, expiry), PendingIntent.FLAG_IMMUTABLE)
     val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -116,10 +159,11 @@ fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = fals
         .setContentTitle(if (scheduled) "Tu carrera programada está próxima" else "Nueva carrera de Movitour")
         .setContentText(if (scheduled) "Toca para abrir la carrera ya asignada a tu unidad" else "Toca para responder o consultar Disponibles")
         // A tap opens the pending offer; only a response, withdrawal or timeout ends it.
-        .setTimeoutAfter(seconds*1000L).setContentIntent(openOffer).setAutoCancel(scheduled).setOnlyAlertOnce(true)
+        .setTimeoutAfter(remaining).setContentIntent(openOffer).setAutoCancel(scheduled).setOnlyAlertOnce(true)
+        .apply{if(brief!=null&&brief.id==id&&brief.expiresAt==expiry){setContentText("Origen: "+brief.origin+" · "+brief.fare);setStyle(Notification.BigTextStyle().bigText(brief.text()))}}
         .addAction(Notification.Action.Builder(null, if (scheduled) "Ver carrera" else "Ver oferta", openOffer).build())
         .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
-    if (channel.importance >= NotificationManager.IMPORTANCE_HIGH && fullScreenRideAlertsRequested(ctx)) {
+    if (!updateOnly && channel.importance >= NotificationManager.IMPORTANCE_HIGH && fullScreenRideAlertsRequested(ctx)) {
         val lockedAlert = PendingIntent.getActivity(ctx, id.hashCode(),
             rideAlertIntent(ctx, RideLockAlertActivity::class.java, id, scheduled, expiry).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE)

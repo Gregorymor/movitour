@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 
 private fun alertPrefs(context: Context) = context.getSharedPreferences("ride-lock-alerts", Context.MODE_PRIVATE)
 private const val ENABLED = "full_screen_opt_in"
+private const val DETAIL_ENABLED = "lock_detail_explicit_opt_in"
 
 internal fun fullScreenRideAlertsRequested(context: Context): Boolean =
     alertPrefs(context).getBoolean(ENABLED, true)
@@ -72,6 +73,8 @@ class RideLockAlertActivity : ComponentActivity() {
         }
         setContent {
             val alert = offer ?: return@setContent
+            val snapshots by ShiftService.briefs.collectAsState()
+            val details = snapshots[alert.id]?.takeIf { it.expiresAt==alert.expiresAt && alertPrefs(this).getBoolean(DETAIL_ENABLED,false) && ShiftService.session.value?.ready==true }
             LaunchedEffect(alert) {
                 delay((alert.expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
                 finish()
@@ -82,6 +85,7 @@ class RideLockAlertActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(if (alert.scheduled) "Carrera programada" else "Nueva carrera de Movitour",
                             style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                        if(details!=null){Spacer(Modifier.height(16.dp));Text(details.number,style=MaterialTheme.typography.titleMedium);Text(details.time);Text("Origen: "+details.origin);Text("Destino: "+details.destination);Text("Tu tarifa: "+details.fare,style=MaterialTheme.typography.titleMedium)}
                         Spacer(Modifier.height(20.dp))
                         Button(onClick = { openAfterUnlock(alert) }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (alert.scheduled) "Ver carrera" else "Ver oferta")
@@ -117,6 +121,7 @@ internal fun RideLockAlertSettings(onDismiss: () -> Unit) {
     val manager = remember(context) { context.getSystemService(NotificationManager::class.java) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var selected by remember { mutableStateOf(fullScreenRideAlertsRequested(context)) }
+    var showDetails by remember { mutableStateOf(prefs.getBoolean(DETAIL_ENABLED,false)) }
     var systemAllowed by remember { mutableStateOf(systemAllowsFullScreenRideAlert(manager)) }
     var channelHigh by remember { mutableStateOf(rideAlertChannel(context, manager).importance >= NotificationManager.IMPORTANCE_HIGH) }
     DisposableEffect(lifecycle, manager) {
@@ -132,7 +137,7 @@ internal fun RideLockAlertSettings(onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Aviso con pantalla bloqueada") },
         text = {
             Column {
-                Text("Abre un aviso de carrera sin mostrar datos del pasajero. Para ver la oferta debes desbloquear el teléfono.")
+                Text("Muestra nuevos avisos sobre la pantalla bloqueada. Puedes mostrar origen, destino y tarifa en este equipo de uso autorizado. Para aceptar o rechazar la carrera debes desbloquear el teléfono.")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(checked = selected, onCheckedChange = {
                         selected = it
@@ -141,6 +146,7 @@ internal fun RideLockAlertSettings(onDismiss: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Text("Mostrar sobre el bloqueo")
                 }
+                if(selected) Row(verticalAlignment=Alignment.CenterVertically) { Switch(checked=showDetails,onCheckedChange={showDetails=it;prefs.edit().putBoolean(DETAIL_ENABLED,it).apply()}); Spacer(Modifier.width(12.dp)); Text("Mostrar ruta y tarifa sin desbloquear") }
                 if (selected && !channelHigh) TextButton(onClick = {
                     runCatching {
                         context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)

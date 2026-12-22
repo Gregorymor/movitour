@@ -75,10 +75,9 @@ internal fun AssignedPassengerDialog(
                         Text("Cliente", style = MaterialTheme.typography.labelLarge, color = Color(0xFF314D69), fontWeight = FontWeight.SemiBold)
                         Text(info.nombre?.trim()?.takeIf { it.isNotBlank() } ?: "Nombre no registrado",
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF112A49))
-                        Text(info.telefono?.takeIf { it.isNotBlank() } ?: "Teléfono no registrado",
-                            style = MaterialTheme.typography.bodyLarge)
                         val phone = info.telefono.orEmpty().filter { it.isDigit() || it == '+' }
                         val whatsapp = normalizeDriverContactPhone(info.telefono.orEmpty())?.removePrefix("+")
+                        if (!phone.matches(Regex("[+]?[0-9]{7,15}"))) Text("Contacto no disponible. Consulta a Despacho.", style = MaterialTheme.typography.bodySmall)
                         if (phone.matches(Regex("[+]?[0-9]{7,15}"))) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Button(

@@ -26,8 +26,11 @@ data class AssignedRide(
     val originReference: String? = null,
     val destinationReference: String? = null,
     val originHasGps: Boolean = false,
-    val destinationHasGps: Boolean = false
+    val destinationHasGps: Boolean = false,
+    val assignedUnit: String? = null
 )
+
+internal fun rideAssignmentLabel(ride:AssignedRide):String = if(ride.broadcast) "OFERTA" else ride.assignedUnit?.trim()?.takeIf{it.isNotEmpty()}?.let{"UNIDAD $it"} ?: "ASIGNADA · UNIDAD SIN CONFIRMAR"
 
 enum class RideStatus { PENDING, ACCEPTED, BOARDED, COMPLETED, REJECTED }
 
@@ -47,7 +50,7 @@ fun IncomingRideScreen(
             Text("No tienes carreras asignadas por el momento.")
             return@Column
         }
-        Text("Solicitud: ${ride.number}")
+        Text("Solicitud: ${ride.number} · ${rideAssignmentLabel(ride)}")
         Text("Pasajero: ${ride.passenger}")
         Text("Origen: ${ride.origin.uppercase(java.util.Locale("es", "EC"))}")
         Text("Destino: ${ride.destination.uppercase(java.util.Locale("es", "EC"))}")
