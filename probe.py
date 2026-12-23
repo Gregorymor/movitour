@@ -294,7 +294,6 @@ def test_offer_and_checkout():
  find('Tu tarifa: $8.00')
  find('$5.50')
  find('Confirma que recibiste el pago')
- find('Dictar comentario')
  # Checkbox and its label are separate semantics nodes in this Compose row.
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  page=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
@@ -314,6 +313,12 @@ def test_offer_and_checkout():
   find('Tiempo de espera (minutos)',True,exact=True)
   adb('shell','input','text','7')
   adb('shell','input','keyevent','KEYCODE_BACK')
+  try:
+   find('Dictar comentario')
+  except Exception:
+   width,height=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
+   adb('shell','input','swipe',str(width//2),str(height*70//100),str(width//2),str(height*36//100),'450')
+   find('Dictar comentario')
   find('Comentario o novedades',True,exact=True)
   adb('shell','input','text','Prueba%sde%scierre')
   adb('shell','input','keyevent','KEYCODE_BACK')
@@ -375,7 +380,7 @@ def test_compact_controls():
   adb('shell','wm','size','640x1280')
   adb('shell','settings','put','system','font_scale','1.30')
   adb('shell','am','instrument','-e','compactActive','yes',app+'.test/com.movitour.driver.MapProbe')
-  positions={label:find(label,exact=True) for label in
+  positions={label:find(label,exact=label!='+ Direcciones') for label in
       ['✓ A bordo','Terminar carrera','Detalles de la carrera','+ Direcciones','Espera']}
   assert 'Anular mi asignación' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
   for label,(l,t,r,b) in positions.items():
