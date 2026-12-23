@@ -320,13 +320,30 @@ def test_offer_and_checkout():
    adb('shell','input','swipe',str(width//2),str(height*70//100),str(width//2),str(height*36//100),'450')
    find('Dictar comentario')
   find('Comentario o novedades',True,exact=True)
-  adb('shell','input','text','Prueba%sde%scierre')
+  # Input delivery can lag behind adb on the emulator; do not dismiss the IME
+  # until Compose reports the complete value. Preserve exact server assertion.
+  expected_note='Prueba de cierre'
+  adb('shell','input','text',expected_note.replace(' ','%s'))
+  for attempt in range(3):
+   time.sleep(1.5)
+   ui=ET.fromstring(adb('shell','uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'))
+   fields=[n for n in ui.iter('node') if n.get('class')=='android.widget.EditText' and n.get('focused')=='true']
+   assert len(fields)==1,[(n.get('class'),n.get('text'),n.get('focused')) for n in ui.iter('node') if n.get('class')=='android.widget.EditText']
+   actual=fields[0].get('text','')
+   if actual==expected_note: break
+   assert actual and expected_note.startswith(actual),('Unexpected comment text',actual)
+   assert attempt<2,('Comment input incomplete',actual)
+   adb('shell','input','keyevent','KEYCODE_MOVE_END')
+   adb('shell','input','text',expected_note[len(actual):].replace(' ','%s'))
+  find(expected_note,exact=True)
   adb('shell','input','keyevent','KEYCODE_BACK')
+  time.sleep(1.5)
   shot('cobro-espera-novedad')
  finally:
   adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
+ find('Cobrar y terminar',exact=True)
  tap_exact('Cobrar y terminar', choose_last=True)
- for _ in range(20):
+ for _ in range(30):
   if b'mock closed TEST-001' in adb('logcat','-d','-s','MapProbe:I'):break
   time.sleep(.3)
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock closed TEST-001 with wait and comment')==1
