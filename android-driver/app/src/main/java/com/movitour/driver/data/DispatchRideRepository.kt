@@ -320,6 +320,15 @@ class DispatchRideRepository(private val client: SupabaseClient) {
 
     // This RPC is idempotent for the same accepted ride and conductor; the
     // server retains the initial timestamp. No local waiting is billed on failure.
+    suspend fun reportMeasurement(id: String, sample: LongArray) {
+        client.postgrest.rpc("viper_prueba_guardar", buildJsonObject {
+            put("viaje", id)
+            put("mm", sample[0])
+            put("minutos", sample[1])
+            put("parcial", sample[2] != 0L)
+        })
+    }
+
     suspend fun markWaiting(rideId: String): Boolean =
         retryDispatchConnection { registerStage(rideId, "en_espera") == "en_espera" }
 

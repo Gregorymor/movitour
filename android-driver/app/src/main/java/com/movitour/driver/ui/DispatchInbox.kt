@@ -1,4 +1,5 @@
 package com.movitour.driver.ui
+import com.movitour.driver.meter.TripMeter
 
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -141,6 +142,14 @@ fun DispatchInbox(
     var releasedAssignmentNotice by remember { mutableStateOf(false) }
     var acceptanceError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    fun finishMeasurement(id: String) {
+        val sample = TripMeter.end(id) ?: return
+        scope.launch {
+            try { repository.reportMeasurement(id, sample) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { android.util.Log.w("TripMeter", "Medición sin entregar") }
+        }
+    }
     var refresh by remember { mutableIntStateOf(0) }
 
     val currentAssignmentsReader by rememberUpdatedState(readAssignments)
@@ -612,6 +621,7 @@ fun DispatchInbox(
                     scope.launch {
                         try {
                             if (releaseActive(id, reason)) {
+                                TripMeter.cancel(id)
                                 offeredIds.add(id)
                                 if (offer?.first == id) offer = null
                                 context.getSystemService(android.app.NotificationManager::class.java).cancel(id.hashCode())
@@ -696,6 +706,7 @@ fun DispatchInbox(
                     try {
                         if (!boarding && !legacyClose) {
                             val summary = kotlinx.coroutines.withTimeout(12_000L) { arriveAssignment(ride.id) }
+                            finishMeasurement(ride.id)
                             val extras = additions(ride.id)
                             if (extras.startedAt != 0L) saveAdditions(ride.id, extras.resume(System.currentTimeMillis()))
                             val arrived = ride.copy(checkout = summary)
@@ -706,6 +717,7 @@ fun DispatchInbox(
                         }
                         when (kotlinx.coroutines.withTimeout(12_000L) { advanceAssignment(ride.id, action) }) {
                             expected -> {
+                                if (boarding) TripMeter.begin(ride.id) else finishMeasurement(ride.id)
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = next, waitingForPassenger = false) else it }
                                 acceptanceMessage = ride.number + if (boarding) ": Abordado" else ": Terminada"
                                 historyRefresh++

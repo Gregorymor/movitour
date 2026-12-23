@@ -1,4 +1,5 @@
 package com.movitour.driver
+import com.movitour.driver.meter.TripMeter
 
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.app.*
@@ -123,7 +124,10 @@ class DispatchLocationService : Service() {
             freshFix.trySend(Unit)
         }
     }
-    private val listener = LocationListener { consider(it) }
+    private val listener = LocationListener {
+        consider(it)
+        if (it.provider == LocationManager.GPS_PROVIDER) TripMeter.record(it)
+    }
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (own != null) return START_NOT_STICKY
@@ -221,6 +225,7 @@ class DispatchLocationService : Service() {
         return START_NOT_STICKY
     }
     override fun onDestroy() {
+        TripMeter.reset()
         scope.cancel()
         freshFix.cancel()
         uploadWakeLock?.let { if (it.isHeld) it.release() }
