@@ -171,6 +171,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 }
                 entry("Inicio", Icons.Outlined.Home, DriverDestination.Home)
                 entry("Ciudad · Carreras en línea", Icons.Outlined.DirectionsCar, DriverDestination.Online)
+                entry("Referidos", Icons.Outlined.GroupAdd, DriverDestination.Referrals)
                 entry("Mis carreras", Icons.Outlined.Assignment, DriverDestination.Completed)
                 entry("Cartera · Mi cuenta", Icons.Outlined.AccountBalanceWallet, DriverDestination.Account)
                 entry("Chat", Icons.Outlined.Chat, DriverDestination.Chat)
@@ -197,7 +198,6 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                             .addCategory(Intent.CATEGORY_BROWSABLE))
                     }
                 }
-                entry("Invitar a un amigo · Mis referidos", Icons.Outlined.CardGiftcard, DriverDestination.Referrals)
                 entry("Cerrar sesión", Icons.Outlined.Logout, DriverDestination.Logout)
             }
             HorizontalDivider()

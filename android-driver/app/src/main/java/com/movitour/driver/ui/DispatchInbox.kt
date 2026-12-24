@@ -55,7 +55,8 @@ private const val OFFER_WINDOW_SECONDS = 60
 internal fun compactNavColumns(availablePx: Int, labelsPx: List<Int>, gapPx: Int, insetPx: Int): Int {
     if (labelsPx.isEmpty()) return 1
     val usable = (availablePx - (labelsPx.size - 1) * gapPx).coerceAtLeast(0)
-    if (labelsPx.all { it + insetPx <= usable / labelsPx.size }) return labelsPx.size
+    if (labelsPx.size == 3 && labelsPx.indices.all { labelsPx[it] + insetPx <= usable * (if (it == 1) 1.35f else 1f) / 3.35f }) return 3
+    if (labelsPx.size != 3 && labelsPx.all { it + insetPx <= usable / labelsPx.size }) return labelsPx.size
     val two = (availablePx - gapPx).coerceAtLeast(0) / 2
     return if (labelsPx.size > 1 && labelsPx.all { it + insetPx <= two }) 2 else 1
 }
@@ -234,20 +235,17 @@ fun DispatchInbox(
     var focusedRideId by remember(repository, authenticatedDriverId) { mutableStateOf<String?>(null) }
     var now by remember { mutableStateOf(java.time.Instant.now()) }
     LaunchedEffect(Unit) { while (true) { now = java.time.Instant.now(); kotlinx.coroutines.delay(1000) } }
-    var refs by remember { mutableStateOf(false) }
     var localWaitStarted by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, java.time.Instant>?>(null) }
     var detailsForId by remember(repository, authenticatedDriverId) { mutableStateOf<String?>(null) }
     var showScheduled by remember { mutableStateOf(false) }
     LaunchedEffect(returnToMapRequest) {
         if (returnToMapRequest != 0) {
             showScheduled = false
-            refs = false
         }
     }
     LaunchedEffect(acceptedFromAnotherScreen, rides) {
         val id = acceptedFromAnotherScreen ?: return@LaunchedEffect
         if (rides.any { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) && !isScheduledRide(it, now) }) {
-            refs = false
             showScheduled = false
             focusedRideId = id
             detailsForId = id
@@ -255,11 +253,10 @@ fun DispatchInbox(
         }
     }
     val returnToRides: () -> Unit = {
-        refs = false
         showScheduled = false
         onReturnToOnline?.invoke()
     }
-    val canReturn = refs || showScheduled || onReturnToOnline != null
+    val canReturn = showScheduled || onReturnToOnline != null
     androidx.activity.compose.BackHandler(enabled = canReturn, onBack = returnToRides)
     val scheduledRides = rides.filter { isScheduledRide(it, now) }.sortedBy { it.requestedTime }
     val activeRides = rides.filter { (it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED) && !isScheduledRide(it, now) }
@@ -319,7 +316,6 @@ fun DispatchInbox(
             text = { Text("Ya está reservada para ti. Ábrela para ver los datos del pasajero y la ruta.") },
             confirmButton = { Button(onClick = {
                 scheduledNotice = null
-                refs = false
                 showScheduled = false
                 focusedRideId = scheduledNoticeId
                 detailsForId = scheduledNoticeId
@@ -390,7 +386,6 @@ fun DispatchInbox(
                 !isScheduledRide(target, java.time.Instant.now())) {
                 scheduledNotice = null
                 offer = null
-                refs = false
                 showScheduled = false
                 // If another trip is active, view the reservation without replacing it.
                 if (!occupied || featuredRide?.id == id) focusedRideId = id
@@ -404,7 +399,6 @@ fun DispatchInbox(
                     nowMs + (pending.noticeSeconds ?: OFFER_WINDOW_SECONDS) * 1000L)
                 if (end > nowMs) {
                     scheduledNotice = null
-                    refs = false
                     showScheduled = false
                     detailsForId = null
                     picker = null
@@ -474,7 +468,6 @@ fun DispatchInbox(
        scope.launch {
            try {
                if (ride.broadcast) confirmBroadcast(ride.id, minutes) else confirmAssignment(ride.id, minutes)
-               refs = false
                showScheduled = false
                focusedRideId = ride.id
                confirmedEta = confirmedEta + (ride.id to minutes)
@@ -679,12 +672,50 @@ fun DispatchInbox(
                     Text(ride.number, fontWeight = FontWeight.SemiBold)
                     Text("Confirma solo si el pasajero ya está en el vehículo.")
                 } else {
-                    Surface(color = Color(0xFFEDF3F9), contentColor = finishBlue,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Carrera", style = MaterialTheme.typography.labelMedium, color = finishSlate)
-                            Text(ride.number, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    val currentRide = rides.firstOrNull { it.id == ride.id } ?: ride
+                    val data = additions(ride.id)
+                    val time = now.toEpochMilli()
+                    val wait = data.elapsed(time)
+                    fun clock(ms: Long): String {
+                        val sec = ms.coerceAtLeast(0L) / 1000
+                        return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", sec/3600, sec/60%60, sec%60)
+                    }
+                    Surface(color = Color(0xFFE5F6EF), contentColor = Color(0xFF11553E),
+                        shape = finishShape, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(currentRide.number, fontWeight = FontWeight.Bold)
+                            Text("Tu tarifa asignada", style = MaterialTheme.typography.labelLarge)
+                            Text(currentRide.driverFare, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            if (wait > 0 || data.pickupWait > 0 || data.stops.isNotEmpty())
+                                Text("Confirma con Central si incluye los adicionales.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text("Pasajero · "+currentRide.passenger, color = finishBlue, fontWeight = FontWeight.SemiBold)
+                    Text("Servicio · "+ecuadorRideDate(currentRide.requestedTime), color = finishSlate)
+                    currentRide.assignedUnit?.takeIf { it.isNotBlank() }?.let { Text("Unidad · "+it, color = finishSlate) }
+                    Surface(color = Color(0xFFEDF3F9), shape = finishShape, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("ORIGEN", color = finishSlate, style = MaterialTheme.typography.labelMedium)
+                            Text(currentRide.origin.ifBlank { "Sin dirección" }, color = finishBlue)
+                            currentRide.originReference?.takeIf { it.isNotBlank() }?.let { Text(it, color = finishSlate) }
+                            data.stops.forEachIndexed { index, address ->
+                                Text("PARADA ADICIONAL "+(index+1), color = Color(0xFF795000), style = MaterialTheme.typography.labelMedium)
+                                Text(address, color = finishBlue)
+                            }
+                            Text("DESTINO ASIGNADO", color = finishSlate, style = MaterialTheme.typography.labelMedium)
+                            Text(currentRide.destination.ifBlank { "Sin dirección" }, color = finishBlue)
+                            currentRide.destinationReference?.takeIf { it.isNotBlank() }?.let { Text(it, color = finishSlate) }
+                        }
+                    }
+                    if (data.boardedAt > 0) Text("Tiempo a bordo · "+clock(time-data.boardedAt), color = finishBlue)
+                    if (data.pickupWait > 0 || wait > 0 || data.startedAt != 0L) {
+                        Surface(color = Color(0xFFFFF3D4), shape = finishShape, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Espera registrada · "+clock(data.pickupWait + wait), color = finishBlue, fontWeight = FontWeight.Bold)
+                                if (data.pickupWait > 0) Text("En origen · "+clock(data.pickupWait), color = finishSlate)
+                                if (wait > 0 || data.startedAt != 0L) Text(
+                                    (if (data.startedAt != 0L) "En viaje (activa) · " else "En viaje · ")+clock(wait), color = finishSlate)
+                            }
                         }
                     }
                     Text("Confirma que llegaste al destino.", style = MaterialTheme.typography.bodyLarge,
@@ -717,7 +748,18 @@ fun DispatchInbox(
                         }
                         when (kotlinx.coroutines.withTimeout(12_000L) { advanceAssignment(ride.id, action) }) {
                             expected -> {
-                                if (boarding) TripMeter.begin(ride.id) else finishMeasurement(ride.id)
+                                if (boarding) {
+                                    TripMeter.begin(ride.id)
+                                    val at = System.currentTimeMillis()
+                                    val since = ride.waitStartedAt?.let {
+                                        runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull()
+                                    } ?: localWaitStarted?.takeIf { it.first == ride.id }?.second
+                                    val pickup = since?.let { (at - it.toEpochMilli()).coerceIn(0L, 86400000L) } ?: 0L
+                                    saveAdditions(ride.id, additions(ride.id).copy(boardedAt = at, pickupWait = pickup))
+                                } else {
+                                    finishMeasurement(ride.id)
+                                    tripExtras.clear(ride.id)
+                                }
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = next, waitingForPassenger = false) else it }
                                 acceptanceMessage = ride.number + if (boarding) ": Abordado" else ": Terminada"
                                 historyRefresh++
@@ -811,15 +853,17 @@ fun DispatchInbox(
             val waitValid = waitText.isEmpty() || (waitValue != null && waitValue in 0..1440)
             val closing = acceptingRideId == ride.id
             val amountReady = !checkout.direct || (checkout.amount?.let { it.isFinite() && it > 0 && it <= 100_000 } == true)
-            val method = checkout.paymentMethod?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
-            val needsCashConfirmation = checkout.direct && amountReady && method == "efectivo"
+            val registered = checkout.paymentMethod?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+            val canSwitch = checkout.direct && checkout.mobile100
+            var method by remember(ride.id, registered) { mutableStateOf(if (canSwitch && registered != "transferencia") "efectivo" else registered) }
+            val needsCashConfirmation = checkout.direct && amountReady
             AlertDialog(onDismissRequest = { if (!closing) checkoutRide = null }, containerColor = Color.White,
                 titleContentColor = navy, textContentColor = navy,
                 title = { Text(if (needsCashConfirmation) "Cobrar y terminar" else "Cerrar carrera", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(ride.number, fontWeight = FontWeight.SemiBold)
-                        val methodLabel = when (method) {
+                        val methodLabel = if (!checkout.direct) "CRÉDITO CORPORATIVO" else when (method) {
                             "efectivo" -> "EFECTIVO"
                             "transferencia" -> "TRANSFERENCIA"
                             "credito", "crédito", "corporativo", "voucher", "credito_corporativo", "crédito corporativo", "mensual_factura" -> "VOUCHER CORPORATIVO"
@@ -841,18 +885,38 @@ fun DispatchInbox(
                             }
                             if (needsCashConfirmation) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = received, onCheckedChange = { received = it })
-                                Text("Confirma que recibiste el pago")
-                            } else if (!amountReady) Text("Central no registró un precio al pasajero. Si cierras, no se registrará ningún cobro.")
-                        } else Text("No cobres al pasajero. Conserva la forma de pago registrada.")
+                                Text("Confirmo que recibí el pago")
+                            } else if (!amountReady) Text("Central no registró un precio al pasajero. Solicita el importe antes de cerrar.")
+                        } else {
+                            Surface(Modifier.fillMaxWidth(), color = Color(0xFFE7F6EE), shape = MaterialTheme.shapes.large,
+                                border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF176747))) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("TOTAL PARA EL CONDUCTOR", color = Color(0xFF14553C), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                    Text(ride.driverFare.ifBlank { "Por confirmar" }, fontSize = if (ride.driverFare.contains('$')) 42.sp else 22.sp,
+                                        color = Color(0xFF14553C), fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                                }
+                            }
+                            Text("No cobres al pasajero.", fontWeight = FontWeight.Bold)
+                            if (registered in listOf("efectivo","transferencia")) Text("La forma registrada en Central difiere del crédito. Solicita revisión antes de cerrar.", color = Color(0xFF8C4500))
+                        }
                         Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                             color = Color(0xFFEAF3FC), contentColor = navy,
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6B98BB))) {
                             Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("FORMA DE PAGO", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(methodLabel, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center)
+                                if (canSwitch) {
+                                    listOf("efectivo", "transferencia").forEach { option ->
+                                        Row(Modifier.fillMaxWidth().selectable(selected = method == option, enabled = !closing,
+                                            role = Role.RadioButton, onClick = { if (method != option) { method = option; received = false } }),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            RadioButton(selected = method == option, onClick = null)
+                                            Text(option.replaceFirstChar { it.uppercase() }, Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                } else Text(methodLabel, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center)
                             }
                         }
-                        Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
+                        if (checkout.direct) Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth().selectableGroup()) {
                             for (n in 1..5) {
@@ -913,7 +977,7 @@ fun DispatchInbox(
                 },
                 dismissButton = { TextButton(onClick = { checkoutRide = null }, enabled = !closing) { Text("Volver") } },
                 confirmButton = {
-                    Button(enabled = waitValid && (!needsCashConfirmation || received) && acceptingRideId == null, onClick = {
+                    Button(enabled = waitValid && amountReady && (!needsCashConfirmation || received) && acceptingRideId == null, onClick = {
                         if (acceptingRideId != null) return@Button
                         acceptingRideId = ride.id
                         acceptanceError = null
@@ -924,7 +988,9 @@ fun DispatchInbox(
                                 val amount = checkout.amount.takeIf { collectDirect }
                                 val stars = rating.takeIf { it > 0 }
                                 val detail = listOf(stopNote, note.trim()).filter { it.isNotBlank() }.joinToString("\n").ifEmpty { null }
-                                if (waitEdited || detail != null)
+                                if (canSwitch)
+                                    repository.closeMobile100(ride.id, received, amount, stars, waitValue.takeIf { waitEdited }, detail, registered, method)
+                                else if (waitEdited || detail != null)
                                     closeWithDetails(ride.id, collectDirect && received, amount, stars, waitValue.takeIf { waitEdited }, detail)
                                 else closeAssignment(ride.id, collectDirect && received, amount, stars)
                                 tripExtras.clear(ride.id)
@@ -939,7 +1005,7 @@ fun DispatchInbox(
                         }
                     }) { Text(when {
                         needsCashConfirmation -> "Cobrar y terminar"
-                        checkout.direct && !amountReady -> "Cerrar sin registrar cobro"
+                        checkout.direct && !amountReady -> "Importe pendiente"
                         else -> "Cerrar carrera"
                     }) }
                 })
@@ -957,7 +1023,6 @@ fun DispatchInbox(
         if (submittedPauseMinutes != null && !timedPauseBusy) {
             if (pauseActionConfirmed) {
                 showPausePicker = false
-                refs = false
                 showScheduled = false
             }
             submittedPauseMinutes = null
@@ -975,8 +1040,8 @@ fun DispatchInbox(
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
-        val activeControlsHeight = if (featuredRide != null && !refs && !showScheduled) 54.dp else 0.dp
-        val navLabels = buildList { add("En Línea"); add("Programadas"); add("Referidos"); if(onTimedPause != null || onTogglePause != null) add(if(driverPaused) "En pausa" else "Pausa") }
+        val activeControlsHeight = if (featuredRide != null && !showScheduled) 54.dp else 0.dp
+        val navLabels = buildList { add("En Línea"); add("Programadas"); if(onTimedPause != null || onTogglePause != null) add(if(driverPaused) "En pausa" else "Pausa") }
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
         val navColumns = if(!fixedGpsPage || maxWidth == Dp.Infinity) navLabels.size else with(density) {
@@ -1017,22 +1082,21 @@ fun DispatchInbox(
             Text("Notificaciones", style = MaterialTheme.typography.headlineSmall)
             Text("Servicios pendientes de aceptación")
         } else if (fixedGpsPage) {
-            val pauseSelected = showPausePicker || (driverPaused && !showScheduled && !refs)
+            val pauseSelected = showPausePicker || (driverPaused && !showScheduled )
             val navActions = listOf<() -> Unit>(
-                { refs=false; showScheduled=false; if(driverPaused) { if(onTimedPause != null) onTimedPause(0) else onTogglePause?.invoke() } },
-                { refs=false; showScheduled=true },
-                { showScheduled=false; refs=true },
+                { showScheduled=false; if(driverPaused) { if(onTimedPause != null) onTimedPause(0) else onTogglePause?.invoke() } },
+                { showScheduled=true },
                 { if(onTimedPause != null) showPausePicker=true else onTogglePause?.invoke() }
             )
-            val navSelected = listOf(!showScheduled && !refs && !pauseSelected,showScheduled && !pauseSelected,refs && !pauseSelected,pauseSelected)
+            val navSelected = listOf(!showScheduled && !pauseSelected,showScheduled && !pauseSelected,pauseSelected)
             Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 navLabels.indices.toList().chunked(navColumns).forEach { indexes ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(5.dp), verticalAlignment=Alignment.CenterVertically) {
                         indexes.forEach { i ->
-                            RideNavButton(navLabels[i],modifier=Modifier.weight(1f),active=navSelected[i],enabled=(i!=0&&i!=3)||!timedPauseBusy,maxLines=2,compact=true,onClick=navActions[i])
+                            RideNavButton(navLabels[i],modifier=Modifier.weight(if (navColumns==3 && i==1) 1.35f else 1f),active=navSelected[i],enabled=(i!=0&&i!=2)||!timedPauseBusy,maxLines=2,compact=true,onClick=navActions[i])
                         }
-                        // Reserve the remaining slot on a three-tab layout with two rows.
-                        repeat(navColumns-indexes.size) { Spacer(Modifier.weight(1f)) }
+
+
                     }
                 }
             }
@@ -1047,7 +1111,7 @@ fun DispatchInbox(
             style = MaterialTheme.typography.labelMedium)
         if (fixedGpsPage && featuredRide == null && error == null && offersSyncError != null)
             Text(offersSyncError, color = Color(0xFF52677E), style = MaterialTheme.typography.labelMedium)
-        if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
+        if (fixedGpsPage && !showScheduled && featuredRide != null) {
             val boarding = featuredRide.status == RideStatus.ACCEPTED
             val waiting = boarding && featuredRide.waitingForPassenger
             val phase = if (featuredRide.checkout != null) "En destino" else if (waiting) "En espera" else if (boarding) "En camino" else "A bordo"
@@ -1078,7 +1142,7 @@ fun DispatchInbox(
             }
         }
         if (fixedGpsPage) {
-            if (!refs && !showScheduled) {
+            if (!showScheduled) {
                 if (error != null && !assignmentsLoaded) {
                     Text("Las carreras aún no están disponibles.", color = Color(0xFF52677E),
                         style = MaterialTheme.typography.labelMedium)
@@ -1097,12 +1161,11 @@ fun DispatchInbox(
         }
         }
         val panelScroll=rememberScrollState()
-        LaunchedEffect(refs,showScheduled) { panelScroll.scrollTo(0) }
+        LaunchedEffect(showScheduled) { panelScroll.scrollTo(0) }
         val ridesArea = if (fixedGpsPage) {
             Modifier.weight(1f).clipToBounds().verticalScroll(panelScroll)
         } else Modifier
         Column(Modifier.fillMaxWidth().then(ridesArea), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (refs) InlineReferrals(repository) else {
         if (!historyOnly) {
         if (!fixedGpsPage || showScheduled) {
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -1190,12 +1253,11 @@ fun DispatchInbox(
                 }
             }
         }
-        }
         if (!fixedGpsPage) Text("Sesión iniciada · Alfa " + com.movitour.driver.BuildConfig.VERSION_NAME, modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
         }
         }
-        if (fixedGpsPage && !refs && !showScheduled && featuredRide != null) {
+        if (fixedGpsPage && !showScheduled && featuredRide != null) {
         val ride = featuredRide
         val boarding = ride.status == RideStatus.ACCEPTED
         val waiting = boarding && ride.waitingForPassenger
@@ -1298,10 +1360,10 @@ fun DispatchInbox(
             }
         }
     }
-    if (fixedGpsPage && !refs && !showScheduled && occupied && featuredRide == null) {
+    if (fixedGpsPage && !showScheduled && occupied && featuredRide == null) {
             Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
         }
-        if (fixedGpsPage && !refs && !showScheduled && featuredRide == null) BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (fixedGpsPage && !showScheduled && featuredRide == null) BoxWithConstraints(Modifier.fillMaxWidth()) {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
             val rejectTarget = pendingRides.firstOrNull { it.id == lastPresentedId } ?: pendingRides.singleOrNull()
             val availableLabel = if (availableRideIds.isEmpty()) "Disponibles" else "Disponibles (" + availableRideIds.size + ")"

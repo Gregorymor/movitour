@@ -293,7 +293,7 @@ def test_offer_and_checkout():
  find('TARIFA A COBRAR')
  find('Tu tarifa: $8.00')
  find('$5.50')
- find('Confirma que recibiste el pago')
+ find('Confirmo que recibí el pago')
  # Checkbox and its label are separate semantics nodes in this Compose row.
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  page=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
@@ -488,7 +488,7 @@ def test_map_and_navigation():
    ordered=sorted(row,key=lambda x:x[0])
    assert all(a[2]<=b[0] for a,b in zip(ordered,ordered[1:])),ordered
   for above,below in zip(rows,rows[1:]):assert max(x[3] for x in above)<=min(x[1] for x in below),rects
- tabs=[find(x) for x in ['En Línea','Programadas','Referidos','Pausa']]
+ tabs=[find(x) for x in ['En Línea','Programadas','Pausa']]
  validate_responsive_controls(tabs)
  print('OK pestañas adaptables: una o dos filas sin desbordamientos',flush=True)
  # Validate actual clickable controls (not just text) and bottom safe margin.
@@ -507,8 +507,10 @@ def test_map_and_navigation():
  assert all(a>=8 and c<=w-8 and d<=h-8 for a,b,c,d in bottom_bounds),bottom_bounds
  validate_responsive_controls(bottom_bounds)
  print('OK botones inferiores completos con margen de pantalla',flush=True)
+ find('Menú',True)
  find('Referidos',True,exact=True)
  find('Mis referidos')
+ find('Volver a En Línea',True)
  find('Pausa',True)
  find('VUELVO')
  find('Otro tiempo')
@@ -542,6 +544,7 @@ def test_map_and_navigation():
  validate_responsive_controls(bottom)
  find('Disponibles',True)
  find('Cerrar', True)
+ find('Menú',True)
  find('Referidos', True)
  find('Mis referidos')
  find('Nuevo referido')
@@ -549,7 +552,7 @@ def test_map_and_navigation():
  referrals_xml=adb('exec-out','cat','/sdcard/ui.xml').decode()
  assert 'Ubicación GPS' not in referrals_xml and 'Compartir GPS con Despacho' not in referrals_xml and 'Disponibles' not in referrals_xml
  shot('referidos-inline')
- find('En Línea',True)
+ find('Volver a En Línea',True)
  find('Menú',True)
  find('Mis carreras')
  find("5.0 (0)")
@@ -652,7 +655,7 @@ def test_map_and_navigation():
  find('Ofertas libres')
  scheduled_xml=adb('exec-out','cat','/sdcard/ui.xml').decode()
  assert 'Ubicación GPS' not in scheduled_xml and 'Compartir GPS con Despacho' not in scheduled_xml
- tabs=[find(x) for x in ['En Línea','Programadas','Referidos']]
+ tabs=[find(x) for x in ['En Línea','Programadas']]
  validate_responsive_controls(tabs)
  shot('programadas-inline')
  find('Menú',True)

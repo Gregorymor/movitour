@@ -242,7 +242,11 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                     }, dispatchDraft = assignmentCancellationDraft)
                     DriverDestination.PassengerChat -> TripChat(accountClient, true) { destination = DriverDestination.Passenger }
                     DriverDestination.Profile -> accountClient?.let { DriverProfileScreen(it, current.second, goOnline) }
-                    DriverDestination.Referrals -> DriverReferralsPanel()
+                    DriverDestination.Referrals -> {
+                        Button(onClick = goOnline) { Text("Volver a En Línea") }
+                        com.movitour.driver.ui.InlineReferrals(current.first)
+                        DriverReferralsPanel()
+                    }
                     DriverDestination.Account -> accountClient?.let { FinanceScreen(it) }
                     else -> key(destination) {
                         DispatchInbox(current.first, current.second,
@@ -530,14 +534,6 @@ private fun FinanceDateField(label: String, value: String, modifier: Modifier = 
 
 @Composable
 private fun DriverReferralsPanel() {
-    val navy = Color(0xFF112A49)
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White, contentColor = navy)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            com.movitour.driver.ui.MovitourLogo()
-            Text("Mis referidos", style = MaterialTheme.typography.headlineSmall)
-            Text("Programa de referidos Movitour")
-        }
-    }
     val context = androidx.compose.ui.platform.LocalContext.current
     Text("Ingresa con tu cuenta en el portal de Viper para registrar y consultar referidos.")
     Button(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://viper.moviturs.com/referidos"))) }) {

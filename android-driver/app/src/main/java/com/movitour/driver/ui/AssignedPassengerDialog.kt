@@ -60,6 +60,29 @@ internal fun AssignedPassengerDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ride?.let { current ->
+                    val scheduled = remember(current.requestedTime) {
+                        runCatching { java.time.OffsetDateTime.parse(current.requestedTime).toInstant() }.getOrNull()
+                    }
+                    var instant by remember { mutableStateOf(java.time.Instant.now()) }
+                    LaunchedEffect(current.id) {
+                        while (true) { instant = java.time.Instant.now(); kotlinx.coroutines.delay(1000) }
+                    }
+                    PassengerDetailBlock(Color(0xFFE8F1FB)) {
+                        Text("HORA DE ABORDAJE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        if (scheduled == null) Text("Por confirmar con Central") else {
+                            val local = scheduled.atZone(java.time.ZoneId.of("America/Guayaquil"))
+                            Text(local.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                            val delta = scheduled.epochSecond / 60 - instant.epochSecond / 60
+                            val note = when {
+                                current.status == RideStatus.BOARDED -> "A bordo"
+                                delta > 0 -> "Faltan $delta min"
+                                delta < 0 -> "Hora prevista superada por ${-delta} min"
+                                else -> "Es la hora de abordar"
+                            }
+                            Text(local.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + " · " + note,
+                                color = if (delta < 0 && current.status == RideStatus.ACCEPTED) Color(0xFFA63824) else Color(0xFF125D3B))
+                        }
+                    }
                     // This is the assigned driver amount, never the passenger fare or checkout total.
                     PassengerDetailBlock(Color(0xFFFFF2CB)) {
                         Text("Tu tarifa: ${current.driverFare.ifBlank { "Por confirmar" }}",
