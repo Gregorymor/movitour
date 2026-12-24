@@ -863,7 +863,7 @@ fun DispatchInbox(
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(ride.number, fontWeight = FontWeight.SemiBold)
-                        val methodLabel = if (!checkout.direct) "CRÉDITO CORPORATIVO" else when (method) {
+                        val methodLabel = if (!checkout.direct) "VOUCHER CORPORATIVO" else when (method) {
                             "efectivo" -> "EFECTIVO"
                             "transferencia" -> "TRANSFERENCIA"
                             "credito", "crédito", "corporativo", "voucher", "credito_corporativo", "crédito corporativo", "mensual_factura" -> "VOUCHER CORPORATIVO"
@@ -888,14 +888,6 @@ fun DispatchInbox(
                                 Text("Confirmo que recibí el pago")
                             } else if (!amountReady) Text("Central no registró un precio al pasajero. Solicita el importe antes de cerrar.")
                         } else {
-                            Surface(Modifier.fillMaxWidth(), color = Color(0xFFE7F6EE), shape = MaterialTheme.shapes.large,
-                                border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF176747))) {
-                                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("TOTAL PARA EL CONDUCTOR", color = Color(0xFF14553C), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                    Text(ride.driverFare.ifBlank { "Por confirmar" }, fontSize = if (ride.driverFare.contains('$')) 42.sp else 22.sp,
-                                        color = Color(0xFF14553C), fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-                                }
-                            }
                             Text("No cobres al pasajero.", fontWeight = FontWeight.Bold)
                             if (registered in listOf("efectivo","transferencia")) Text("La forma registrada en Central difiere del crédito. Solicita revisión antes de cerrar.", color = Color(0xFF8C4500))
                         }
@@ -914,9 +906,18 @@ fun DispatchInbox(
                                         }
                                     }
                                 } else Text(methodLabel, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center)
+                                Spacer(Modifier.height(8.dp))
+                                HorizontalDivider(color = Color(0xFFB7CDDF))
+                                Spacer(Modifier.height(8.dp))
+                                // Only the assigned driver's fare, never the confidential passenger/company fare.
+                                val driverAmount = ride.driverFare.trim().ifBlank { "Por confirmar" }
+                                Text("TU TARIFA", fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center, color = Color(0xFF14553C))
+                                Text(driverAmount, modifier = Modifier.fillMaxWidth(),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = if (driverAmount.contains('$')) 42.sp else 22.sp,
+                                    color = Color(0xFF14553C), textAlign = TextAlign.Center)
                             }
                         }
-                        if (checkout.direct) Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth().selectableGroup()) {
                             for (n in 1..5) {
