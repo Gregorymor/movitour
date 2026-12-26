@@ -14,7 +14,29 @@ import kotlinx.coroutines.launch
 import android.content.Intent
 
 @Composable
-fun InlineReferrals(repo:DispatchRideRepository) {
+internal fun DriverReferralsScreen(
+    repo: DispatchRideRepository,
+    onBack: () -> Unit,
+    readRecords: suspend () -> List<String> = { repo.referrals() },
+    readLinks: suspend () -> List<Pair<String, String>> = { repo.links() },
+    saveReferral: suspend (String, String, String) -> Unit = { name, type, contact -> repo.refer(name, type, contact) }
+) {
+    Button(onClick = onBack) { Text("Volver a En Línea") }
+    InlineReferrals(repo, readRecords, readLinks, saveReferral)
+    val context = LocalContext.current
+    Text("Ingresa con tu cuenta en el portal de Viper para registrar y consultar referidos.")
+    Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://viper.moviturs.com/referidos"))) }) {
+        Text("Abrir mis referidos")
+    }
+}
+
+@Composable
+fun InlineReferrals(
+    repo: DispatchRideRepository,
+    readRecords: suspend () -> List<String> = { repo.referrals() },
+    readLinks: suspend () -> List<Pair<String, String>> = { repo.links() },
+    saveReferral: suspend (String, String, String) -> Unit = { name, type, contact -> repo.refer(name, type, contact) }
+) {
     var records by remember { mutableStateOf(listOf<String>()) }
     var links by remember { mutableStateOf(listOf<Pair<String,String>>()) }
     var reload by remember { mutableIntStateOf(0) }
@@ -28,8 +50,12 @@ fun InlineReferrals(repo:DispatchRideRepository) {
     val scope=rememberCoroutineScope()
     LaunchedEffect(repo,reload) {
         failed=false
-        runCatching { repo.referrals() }.onSuccess { records=it }.onFailure { failed=true }
-        links=runCatching { repo.links() }.getOrDefault(emptyList())
+        try { records = readRecords() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { failed = true }
+        try { links = readLinks() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { links = emptyList() }
     }
     val navy = Color(0xFF112A49)
     val soft = Color(0xFFEAF2FB)
@@ -74,7 +100,7 @@ fun InlineReferrals(repo:DispatchRideRepository) {
                 busy=true
                 scope.launch {
                     try {
-                        repo.refer(name.trim(),type,contact.lowercase())
+                        saveReferral(name.trim(),type,contact.lowercase())
                         name="";contact="";message="Guardado · Pendiente de revisión";reload++
                     } catch(e:kotlinx.coroutines.CancellationException){ throw e }
                       catch(_:Exception){message="No se confirmó el registro. Actualiza la lista antes de repetir."}

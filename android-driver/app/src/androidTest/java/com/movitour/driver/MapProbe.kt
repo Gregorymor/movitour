@@ -231,7 +231,11 @@ class MapProbe : Instrumentation() {
                             val pageModifier = if (page == DriverDestination.Online || page == DriverDestination.Chat) Modifier.weight(1f) else Modifier.verticalScroll(rememberScrollState())
                             Column(pageModifier.padding(10.dp)) {
                                 if (page == DriverDestination.Referrals) {
-                                    // Exercise the same production referral UI as MainActivity.\n                                    // The repository above uses example.invalid, never a real account.\n                                    Button(onClick = { page = DriverDestination.Online }) { Text("Volver a En Línea") }\n                                    InlineReferrals(repo)
+                                    // Exact production screen; data and writes stay synthetic/offline.
+                                    DriverReferralsScreen(repo, { page = DriverDestination.Online },
+                                        readRecords = { listOf("Referido de prueba · Pasajero · Pendiente") },
+                                        readLinks = { emptyList() },
+                                        saveReferral = { _, _, _ -> error("This probe must not write referrals") })
                                 } else if (page == DriverDestination.Chat) {
                                     TripChat(null,false) { page = DriverDestination.Online }
                                 } else if (page == DriverDestination.History) {

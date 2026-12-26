@@ -38,6 +38,57 @@ def find(label,tap=False,exact=False):
  shot('error-'+scenario)
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
 app='com.movitour.driver'
+
+def field_snapshot(tag):
+ ui=ET.fromstring(adb('shell','uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'))
+ tagged=[n for n in ui.iter('node') if n.get('resource-id','').rsplit('/',1)[-1]==tag]
+ editors=[]
+ for n in tagged:
+  editors.extend(c for c in n.iter('node') if c.get('class')=='android.widget.EditText')
+ assert len(editors)<=1, ('Ambiguous editable field',tag)
+ return editors[0] if editors else None
+
+def set_exact_field(tag,label,expected,scroll=False):
+ # Scroll to the actual editable field, not the clipped accessibility label.
+ width,height=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
+ for attempt in range(5):
+  field=field_snapshot(tag)
+  if field is not None:
+   a,b,c,d=map(int,re.findall(r'\d+',field.get('bounds')))
+   if a<c and d-b>=60 and 0<b<d<height*0.84:
+    adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+    time.sleep(1)
+    focused=field_snapshot(tag)
+    if focused is not None and focused.get('focused')=='true':
+     break
+  assert scroll, ('Field not visible or not focused',tag)
+  adb('shell','input','swipe',str(width//2),str(height*74//100),str(width//2),str(height*43//100),'500')
+  time.sleep(0.8)
+ else:
+  raise AssertionError(('Could not focus actual field',tag))
+ def current():
+  node=field_snapshot(tag)
+  assert node is not None and node.get('focused')=='true',('Focus left editable field',tag)
+  actual=node.get('text','')
+  return '' if actual==label else actual
+ actual=current()
+ # Reset only this verified input if it contains an initial value.
+ if actual and actual!=expected:
+  adb('shell','input','keyevent','KEYCODE_MOVE_END')
+  for _ in range(len(actual)): adb('shell','input','keyevent','KEYCODE_DEL')
+  time.sleep(1)
+  assert current()=='', ('Failed to clear actual editable field',tag)
+ # Small chunks and UI acknowledgement prevent input events from racing the next tap.
+ for attempt in range(12):
+  actual=current()
+  if actual==expected: break
+  assert expected.startswith(actual),('Unexpected value',tag,actual)
+  chunk=expected[len(actual):len(actual)+4]
+  adb('shell','input','keyevent','KEYCODE_MOVE_END')
+  adb('shell','input','text',chunk.replace(' ','%s'))
+  time.sleep(0.8)
+ assert current()==expected,('Editable field input incomplete',tag,current())
+ print('OK exact value in',tag,flush=True)
 def assert_no_driver_crash():
  # Android system processes share this buffer. Clear it at test start and
  # fail on this app/test process; also print the buffer on any test failure.
@@ -272,8 +323,8 @@ def test_offer_and_checkout():
  assert 'Anular mi asignación' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'No liberar con pasajero a bordo'
  print('OK el pasajero a bordo bloquea la liberación unilateral',flush=True)
  find('+ Direcciones',True,exact=True)
- find('Nueva dirección o parada',True)
- adb('shell','input','text','Parada%sde%sprueba')
+ find('Nueva dirección o parada')
+ set_exact_field('extra_stop','Nueva dirección o parada','Parada de prueba')
  find('Agregar dirección',True,exact=True)
  find('+ Direcciones (1)',exact=True)
  find('Espera',True,exact=True)
@@ -313,34 +364,14 @@ def test_offer_and_checkout():
  shot('calificacion-estrellas')
  adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
  try:
-  a,b,c,d=find('TARIFA A COBRAR')
-  adb('shell','input','swipe',str((a+c)//2),str(d+250),str((a+c)//2),str(b+20),'400')
-  find('Tiempo de espera (minutos)',True,exact=True)
-  adb('shell','input','text','7')
+  set_exact_field('checkout_wait','Tiempo de espera (minutos)','7',scroll=True)
   adb('shell','input','keyevent','KEYCODE_BACK')
-  try:
-   find('Dictar comentario')
-  except Exception:
-   width,height=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
-   adb('shell','input','swipe',str(width//2),str(height*70//100),str(width//2),str(height*36//100),'450')
-   find('Dictar comentario')
-  find('Comentario o novedades',True,exact=True)
-  # Input delivery can lag behind adb on the emulator; do not dismiss the IME
-  # until Compose reports the complete value. Preserve exact server assertion.
-  expected_note='Prueba de cierre'
-  adb('shell','input','text',expected_note.replace(' ','%s'))
-  for attempt in range(3):
-   time.sleep(1.5)
-   ui=ET.fromstring(adb('shell','uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'))
-   fields=[n for n in ui.iter('node') if n.get('class')=='android.widget.EditText' and n.get('focused')=='true']
-   assert len(fields)==1,[(n.get('class'),n.get('text'),n.get('focused')) for n in ui.iter('node') if n.get('class')=='android.widget.EditText']
-   actual=fields[0].get('text','')
-   if actual==expected_note: break
-   assert actual and expected_note.startswith(actual),('Unexpected comment text',actual)
-   assert attempt<2,('Comment input incomplete',actual)
-   adb('shell','input','keyevent','KEYCODE_MOVE_END')
-   adb('shell','input','text',expected_note[len(actual):].replace(' ','%s'))
-  find(expected_note,exact=True)
+  # Scroll the dialog explicitly before tapping the tagged comment field.
+  width,height=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
+  adb('shell','input','swipe',str(width//2),str(height*76//100),str(width//2),str(height*40//100),'500')
+  set_exact_field('checkout_comment','Comentario o novedades','Prueba de cierre',scroll=True)
+  find('Dictar comentario')
+  find('Prueba de cierre',exact=True)
   adb('shell','input','keyevent','KEYCODE_BACK')
   time.sleep(1.5)
   shot('cobro-espera-novedad')

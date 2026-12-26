@@ -13,6 +13,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +53,10 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 
 private const val OFFER_WINDOW_SECONDS = 60
+
+// Stable accessibility IDs identify actual editable fields instead of clipped labels.
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.checkoutFieldId(id: String): Modifier = testTag(id).semantics { testTagsAsResourceId = true }
 
 // Select one row only if each full label fits at the actual system font scale.
 internal fun compactNavColumns(availablePx: Int, labelsPx: List<Int>, gapPx: Int, insetPx: Int): Int {
@@ -798,7 +805,7 @@ fun DispatchInbox(
                         DropdownMenuItem(text = { Text("Marcar en Google Maps / GPS") }, onClick = { mode="gps";menu=false })
                     }
                 }
-                OutlinedTextField(extraStopText, { extraStopText = it.take(if(mode=="gps") 85 else 120) }, modifier = Modifier.fillMaxWidth(),
+                OutlinedTextField(extraStopText, { extraStopText = it.take(if(mode=="gps") 85 else 120) }, modifier = Modifier.fillMaxWidth().checkoutFieldId("extra_stop"),
                     label = { Text(if(mode=="gps") "Referencia o nombre (opcional)" else "Nueva dirección o parada") }, minLines=1,maxLines=2)
                 if (mode=="gps") {
                     Text("Toca un punto o un lugar en el mapa para elegir la parada.")
@@ -934,7 +941,7 @@ fun DispatchInbox(
                             }
                         }
                         OutlinedTextField(waitText, { if (it.length <= 4 && it.all { c -> c in '0'..'9' }) waitText = it },
-                            modifier = Modifier.fillMaxWidth(), enabled = !closing, singleLine = true, isError = !waitValid,
+                            modifier = Modifier.fillMaxWidth().checkoutFieldId("checkout_wait"), enabled = !closing, singleLine = true, isError = !waitValid,
                             label = { Text("Tiempo de espera (minutos)") },
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             supportingText = { if (!waitValid) Text("Ingresa entre 0 y 1440 minutos.") })
@@ -952,7 +959,7 @@ fun DispatchInbox(
                             }
                             Text("El total a cobrar es el importe confirmado por Central.", color = Color(0xFF52677E), style = MaterialTheme.typography.bodySmall)
                         }
-                        OutlinedTextField(note, { if (it.length <= noteLimit) note = it }, modifier = Modifier.fillMaxWidth(),
+                        OutlinedTextField(note, { if (it.length <= noteLimit) note = it }, modifier = Modifier.fillMaxWidth().checkoutFieldId("checkout_comment"),
                             enabled = !closing, minLines = 2, maxLines = 4, label = { Text("Comentario o novedades") },
                             supportingText = { Text("${note.length}/$noteLimit") },
                             trailingIcon = {
