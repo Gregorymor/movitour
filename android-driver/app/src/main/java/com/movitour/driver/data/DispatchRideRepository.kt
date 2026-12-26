@@ -78,7 +78,7 @@ internal data class ScheduledDriverOffer(
     @SerialName("valor_conductor") val tarifa: Double? = null
 )
 class RideNoLongerAvailable : IllegalStateException("Esta oferta ya no está disponible.")
-data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—")
+data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—", val paymentMethod: String? = null)
 
 class DispatchRideRepository(private val client: SupabaseClient) {
     internal suspend fun scheduledOffers(): List<ScheduledDriverOffer> =
@@ -122,6 +122,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         private set
     private var shareHeartbeatAt = 0L
     private var passengerLabels = emptyMap<String, String>()
+    private var paymentLabels = emptyMap<String, String>()
     private var passengerLabelFetchedFor = emptySet<String>()
     private var passengerLabelsAt = -60_000L
 
@@ -257,6 +258,8 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 origin = row.origen,
                 originGps = row.gpsOrigen,
                 destination = row.destino,
+                destinationGps = row.gpsDestino,
+                announcedAt = row.creadoEn,
                 originReference = row.referenciaOrigen,
                 destinationReference = row.referenciaDestino,
                 originHasGps = !row.gpsOrigen.isNullOrBlank(),
@@ -276,7 +279,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 offer.driverFare?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
                 RideStatus.PENDING, offer.numero ?: "Oferta de Central", broadcast = true, noticeSeconds = offer.noticeSeconds,
                 originReference = offer.originReference, destinationReference = offer.destinationReference,
-                originHasGps = offer.originHasGps, destinationHasGps = offer.destinationHasGps)
+                originHasGps = offer.originHasGps, destinationHasGps = offer.destinationHasGps, announcedAt = offer.dispatchedAt)
         }
         val waitingStages = try {
             kotlinx.coroutines.withTimeoutOrNull(1_500L) {
@@ -300,13 +303,18 @@ class DispatchRideRepository(private val client: SupabaseClient) {
             passengerLabelsAt=now
             passengerLabelFetchedFor=activeNumbers
             try {
-                kotlinx.coroutines.withTimeoutOrNull(1_500L) { portalHistory().filter { it.number != "—" }.associate { it.number to it.passenger } }
-                    ?.let { passengerLabels = it }
+                kotlinx.coroutines.withTimeoutOrNull(1_500L) { portalHistory().filter { it.number != "—" } }
+                    ?.let { authorized ->
+                        passengerLabels = authorized.associate { it.number to it.passenger }
+                        paymentLabels = authorized.mapNotNull { row -> row.paymentMethod?.let { row.number to it } }.toMap()
+                    }
             }
             catch(e:kotlinx.coroutines.CancellationException) { throw e }
             catch(_:Exception) {}
         }
-        return assigned.map { ride -> ride.copy(passenger = passengerLabels[ride.number] ?: "No disponible", checkout = checkouts[ride.id], waitingForPassenger = ride.id in waitingStages, waitStartedAt = waitingStages[ride.id]?.startedAt) } + proposals
+        return assigned.map { ride -> ride.copy(passenger = passengerLabels[ride.number] ?: "No disponible",
+            paymentMethod = paymentLabels[ride.number], checkout = checkouts[ride.id],
+            waitingForPassenger = ride.id in waitingStages, waitStartedAt = waitingStages[ride.id]?.startedAt) } + proposals
     }
 
     suspend fun portalHistory(from: java.time.LocalDate? = null, to: java.time.LocalDate? = null): List<PortalRide> {
@@ -319,7 +327,8 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         return rows.map { item ->
             val row = item.jsonObject
             fun field(key: String) = (row[key] as? JsonPrimitive)?.contentOrNull ?: "—"
-            PortalRide(field("numero"), field("fecha"), field("origen"), field("destino"), field("estado"), field("valor"), field("usuario"))
+            PortalRide(field("numero"), field("fecha"), field("origen"), field("destino"), field("estado"), field("valor"), field("usuario"),
+                (row["forma_pago"] as? JsonPrimitive)?.contentOrNull)
         }
     }
 

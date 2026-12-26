@@ -27,7 +27,8 @@ class MapProbe : Instrumentation() {
     private var testChat = false
     private var testScheduled = false
     private var testChatNotices = false
-    override fun onCreate(arguments: Bundle?) { testChatNotices = arguments?.getString("chatNotices") == "yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    private var testRequestCards = false
+    override fun onCreate(arguments: Bundle?) { testRequestCards = arguments?.getString("requestCards") == "yes"; testChatNotices = arguments?.getString("chatNotices") == "yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -213,6 +214,62 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client)
+        if (testRequestCards) {
+            val timestamp = java.time.Instant.now()
+            val old = AssignedRide("QA-OLD", "Origen anterior", "Destino anterior", timestamp.toString(),
+                "\$4.25", RideStatus.PENDING, "QA-OLD", noticeSeconds = 0,
+                announcedAt = timestamp.minusSeconds(100).toString(), paymentMethod = "transferencia")
+            val free = AssignedRide("QA-NEW-FREE", "Origen libre", "Destino libre", timestamp.toString(),
+                "\$6.10", RideStatus.PENDING, "QA-NEW-FREE", broadcast = true, noticeSeconds = 60,
+                announcedAt = timestamp.minusSeconds(2).toString(), originHasGps = true, destinationHasGps = true)
+            val latest = AssignedRide("QA-LATEST", "Origen nuevo", "Destino nuevo", timestamp.toString(),
+                "\$9.75", RideStatus.PENDING, "QA-LATEST", noticeSeconds = 60,
+                announcedAt = timestamp.toString(), paymentMethod = "efectivo",
+                originGps = "-2.178,-79.886", destinationGps = "-2.210,-79.901")
+            check(newestRideRequests(listOf(old, free, latest), mapOf(old.id to 1, free.id to 2, latest.id to 2).mapValues { it.value.toLong() }).first().id == latest.id)
+            check(newestRideRequests(listOf(latest, old), mapOf(latest.id to 2L, old.id to 3L)).first().id == old.id)
+            check(requestPaymentLabel(latest) == "Forma de pago · Efectivo")
+            check(requestPaymentLabel(free.copy(paymentMethod = "efectivo")) == "Forma de pago por confirmar")
+            check(authorizedOfferPoints(latest).first != null && authorizedOfferPoints(latest).second != null)
+            check(authorizedOfferPoints(latest.copy(broadcast = true)) == (null to null))
+            val released = mutableSetOf<String>()
+            var relaunchSent = false
+            val flagNew = java.io.File(targetContext.filesDir, "qa-request-new")
+            val flagRelaunch = java.io.File(targetContext.filesDir, "qa-request-relaunch")
+            flagNew.delete(); flagRelaunch.delete()
+            runOnMainSync {
+                activity.setContent {
+                    MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27))) {
+                        val shown = remember { mutableSetOf(old.id) }
+                        val deadlines = remember { mutableMapOf<String,Long>() }
+                        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                            DispatchInbox(repo, "simulado", modifier = Modifier.weight(1f), offeredRideIds = shown, deadlines = deadlines,
+                                readAssignments = {
+                                    val available = listOf(old.copy(noticeSeconds = if (flagRelaunch.exists()) 60 else 0)) +
+                                        if (flagNew.exists()) listOf(free, latest) else emptyList()
+                                    available.filterNot { it.id in released }
+                                },
+                                readRelaunches = { eligible ->
+                                    if (flagRelaunch.exists() && !relaunchSent && old.id in eligible) {
+                                        relaunchSent = true
+                                        android.util.Log.i("MapProbe", "synthetic offer relaunch consumed once")
+                                        setOf(old.id)
+                                    } else emptySet()
+                                },
+                                confirmAssignment = { _, _ -> error("Request-card test must not accept assignments") },
+                                confirmBroadcast = { _, _ -> error("Request-card test must not accept offers") },
+                                rejectAssignment = { id ->
+                                    check(id == latest.id || id == old.id)
+                                    check(released.add(id)) { "Duplicate synthetic rejection" }
+                                    android.util.Log.i("MapProbe", "synthetic assignment rejected " + id)
+                                    true
+                                })
+                        }
+                    }
+                }
+            }
+            return
+        }
         if (testScheduled) {
             val now = java.time.Instant.now()
             val requested = now.plusSeconds(53 * 60)
@@ -282,7 +339,10 @@ class MapProbe : Instrumentation() {
             android.util.Log.i("MapProbe", "OK abrir la notificación no la cancela automáticamente")
         }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
-            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "\$8.00", RideStatus.PENDING, id, originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")
+            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "\$8.00", RideStatus.PENDING, id,
+                originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886",
+                announcedAt = java.time.Instant.now().minusSeconds(if (id == "TEST-001") 1L else 3L).toString(),
+                destinationGps = "-2.190,-79.897", paymentMethod = "efectivo")
         }
         if (testOffers) {
             targetContext.resources.openRawResourceFd(com.movitour.driver.R.raw.aviso_carrera).use { source ->

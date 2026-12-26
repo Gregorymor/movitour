@@ -27,7 +27,10 @@ data class AssignedRide(
     val destinationReference: String? = null,
     val originHasGps: Boolean = false,
     val destinationHasGps: Boolean = false,
-    val assignedUnit: String? = null
+    val assignedUnit: String? = null,
+    val destinationGps: String? = null,
+    val paymentMethod: String? = null,
+    val announcedAt: String? = null
 )
 
 internal fun rideAssignmentLabel(ride:AssignedRide):String = if(ride.broadcast) "OFERTA" else ride.assignedUnit?.trim()?.takeIf{it.isNotEmpty()}?.let{"UNIDAD $it"} ?: "ASIGNADA · UNIDAD SIN CONFIRMAR"

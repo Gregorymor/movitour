@@ -174,15 +174,15 @@ def test_offer_and_checkout():
  assert b'TEST-001' in adb('exec-out','cat','/sdcard/ui.xml')
  first_offer=adb('exec-out','cat','/sdcard/ui.xml').decode()
  assert '0900000000' not in first_offer and 'Pasajero Ejemplo' not in first_offer
- for expected in ['Origen','Destino','Parque Centenario','Malecón 2000','Tu tarifa: $8.00']:
+ for expected in ['Origen','Destino','Parque Centenario','Malecón 2000','TU TARIFA','$8.00','Forma de pago · Efectivo']:
   assert expected in first_offer,expected
  def top(text):
   labels=[(n.get('text',''),n.get('bounds','')) for n in ET.fromstring(first_offer).iter('node') if n.get('text')]
   matches=[bounds for label,bounds in labels if label==text or label.startswith(text+' · ')]
   assert len(matches)==1,(text,labels)
   return int(re.findall(r'\d+',matches[0])[1])
- assert top('Origen') < top('Destino') < top('Tu tarifa: $8.00')
- print('OK primer aviso muestra en orden origen, destino y tarifa sin datos de contacto',flush=True)
+ assert top('TU TARIFA') < top('$8.00') < top('Origen') < top('Destino')
+ print('OK primer aviso destaca precio del conductor antes de A/B y protege datos de contacto',flush=True)
  assert b'pickup distance checks passed' in adb('logcat','-d','-s','MapProbe:I')
  assert b'official tone eight repeats packaged' in adb('logcat','-d','-s','MapProbe:I')
  find('Responde en')
@@ -820,9 +820,58 @@ def test_chat_notifications():
   adb('shell','input','keyevent','KEYCODE_WAKEUP')
   adb('shell','wm','dismiss-keyguard')
 
+ 
+def test_request_cards():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','requestCards','yes',app+'.test/com.movitour.driver.MapProbe')
+ try:
+  find('Solicitudes de viaje')
+  find('QA-OLD',exact=True)
+  find('$4.25',exact=True)
+  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'Previously seen offer must not re-alert'
+  shot('solicitudes-vertical')
+  adb('shell','run-as',app,'touch','files/qa-request-new')
+  find('Nueva carrera')
+  find('QA-LATEST',exact=True)
+  find('$9.75',exact=True)
+  find('Forma de pago · Efectivo',exact=True)
+  find('Aceptar por $9.75',exact=True)
+  find('Mapa de solicitud',exact=True)
+  find('A y B · Puntos GPS confirmados; ruta por calles no calculada',exact=True)
+  shot('solicitud-mapa-precio')
+  find('Rechazar',True,exact=True)
+  find('Nueva carrera')
+  find('QA-NEW-FREE',exact=True)
+  find('$6.10',exact=True)
+  find('Forma de pago por confirmar',exact=True)
+  find('Mapa pendiente de puntos GPS autorizados',exact=True)
+  find('Omitir',True,exact=True)
+  find('Solicitudes de viaje')
+  time.sleep(5)
+  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'Duplicate alert without relaunch'
+  find('Programadas',True)
+  adb('shell','run-as',app,'touch','files/qa-request-relaunch')
+  time.sleep(7)
+  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'Must not interrupt Programadas'
+  find('En Línea',True,exact=True)
+  find('Nueva carrera')
+  find('QA-OLD',exact=True)
+  find('Rechazar',True,exact=True)
+  time.sleep(6)
+  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml')
+  logs=adb('logcat','-d','-s','MapProbe:I')
+  assert logs.count(b'synthetic offer relaunch consumed once')==1
+  assert logs.count(b'synthetic assignment rejected QA-LATEST')==1
+  assert logs.count(b'synthetic assignment rejected QA-OLD')==1
+  assert b'synthetic assignment rejected QA-NEW-FREE' not in logs and b'mock accepted' not in logs
+  assert_no_driver_crash()
+ finally:
+  adb('shell','run-as',app,'rm','-f','files/qa-request-new','files/qa-request-relaunch')
+
 
 errors=[]
-for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Notificaciones de chat: destino, duplicados y segundo plano",test_chat_notifications)]:
+for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Notificaciones de chat: destino, duplicados y segundo plano",test_chat_notifications),("Solicitudes nuevas: lista, mapa, privacidad y relanzamiento",test_request_cards)]:
  try:
   scenario=re.sub(r"[^a-z0-9]+","-",name.lower()).strip("-")
   test()
