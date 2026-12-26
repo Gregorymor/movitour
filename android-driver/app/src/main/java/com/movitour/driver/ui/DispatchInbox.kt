@@ -6,6 +6,10 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.foundation.selection.selectable
@@ -838,6 +842,7 @@ fun DispatchInbox(
             val noteLimit = if (stopNote.isEmpty()) 500 else 499 - stopNote.length
             var waitText by remember(ride.id) { mutableStateOf(totalMinutes?.toString().orEmpty()) }
             var note by rememberSaveable(ride.id) { mutableStateOf("") }
+            val commentFocus = remember(ride.id) { FocusRequester() }
             var dictationNotice by remember(ride.id) { mutableStateOf<String?>(null) }
             val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                 if (result.resultCode == Activity.RESULT_OK) {
@@ -943,23 +948,10 @@ fun DispatchInbox(
                         OutlinedTextField(waitText, { if (it.length <= 4 && it.all { c -> c in '0'..'9' }) waitText = it },
                             modifier = Modifier.fillMaxWidth().checkoutFieldId("checkout_wait"), enabled = !closing, singleLine = true, isError = !waitValid,
                             label = { Text("Tiempo de espera (minutos)") },
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { commentFocus.requestFocus() }),
                             supportingText = { if (!waitValid) Text("Ingresa entre 0 y 1440 minutos.") })
-                        if (extras.stops.isNotEmpty()) {
-                            Text("PARADAS ADICIONALES (${extras.stops.size})", fontWeight = FontWeight.Bold, color = navy)
-                            extras.stops.forEachIndexed { index, stop ->
-                                Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFFFFF2CB),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD6AE53)),
-                                    shape = MaterialTheme.shapes.medium) {
-                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text("PARADA ${index + 1}", color = Color(0xFF815100), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        Text(stop, color = navy, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            }
-                            Text("El total a cobrar es el importe confirmado por Central.", color = Color(0xFF52677E), style = MaterialTheme.typography.bodySmall)
-                        }
-                        OutlinedTextField(note, { if (it.length <= noteLimit) note = it }, modifier = Modifier.fillMaxWidth().checkoutFieldId("checkout_comment"),
+                        OutlinedTextField(note, { if (it.length <= noteLimit) note = it }, modifier = Modifier.fillMaxWidth().focusRequester(commentFocus).checkoutFieldId("checkout_comment"),
                             enabled = !closing, minLines = 2, maxLines = 4, label = { Text("Comentario o novedades") },
                             supportingText = { Text("${note.length}/$noteLimit") },
                             trailingIcon = {
@@ -979,6 +971,20 @@ fun DispatchInbox(
                                     }
                                 }) { Icon(Icons.Outlined.Mic, contentDescription = "Dictar comentario") }
                             })
+                        if (extras.stops.isNotEmpty()) {
+                            Text("PARADAS ADICIONALES (${extras.stops.size})", fontWeight = FontWeight.Bold, color = navy)
+                            extras.stops.forEachIndexed { index, stop ->
+                                Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFFFFF2CB),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD6AE53)),
+                                    shape = MaterialTheme.shapes.medium) {
+                                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("PARADA ${index + 1}", color = Color(0xFF815100), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(stop, color = navy, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                            Text("El total a cobrar es el importe confirmado por Central.", color = Color(0xFF52677E), style = MaterialTheme.typography.bodySmall)
+                        }
                         dictationNotice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         closeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }

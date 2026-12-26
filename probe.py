@@ -51,10 +51,13 @@ def field_snapshot(tag):
 def set_exact_field(tag,label,expected,scroll=False):
  # Scroll to the actual editable field, not the clipped accessibility label.
  width,height=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
- for attempt in range(5):
+ for attempt in range(6):
   field=field_snapshot(tag)
   if field is not None:
+   if field.get('focused')=='true':
+    break
    a,b,c,d=map(int,re.findall(r'\d+',field.get('bounds')))
+   print('field',tag,'bounds',(a,b,c,d),'focused',field.get('focused'),flush=True)
    if a<c and d-b>=60 and 0<b<d<height*0.84:
     adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
     time.sleep(1)
@@ -62,9 +65,23 @@ def set_exact_field(tag,label,expected,scroll=False):
     if focused is not None and focused.get('focused')=='true':
      break
   assert scroll, ('Field not visible or not focused',tag)
-  adb('shell','input','swipe',str(width//2),str(height*74//100),str(width//2),str(height*43//100),'500')
-  time.sleep(0.8)
+  ui=ET.fromstring(adb('shell','uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'))
+  scrollables=[n.get('bounds') for n in ui.iter('node') if n.get('scrollable')=='true']
+  print('scroll candidates',scrollables,flush=True)
+  # Gesture inside the dialog content near its left edge; avoid text editors and the persistent footer.
+  if scrollables:
+   rects=[tuple(map(int,re.findall(r'\d+',bounds))) for bounds in scrollables if bounds]
+   a,b,c,d=max(rects,key=lambda r:(r[2]-r[0])*(r[3]-r[1]))
+   x=a+max(12,(c-a)//10)
+   y1=b+(d-b)*4//5
+   y2=b+(d-b)//3
+  else:
+   x=width*19//100; y1=height*74//100; y2=height*43//100
+  adb('shell','input','swipe',str(x),str(y1),str(x),str(y2),'600')
+  time.sleep(1.0)
  else:
+  shot('error-'+scenario+'-'+tag)
+  print(adb('exec-out','cat','/sdcard/ui.xml').decode(errors='replace'),flush=True)
   raise AssertionError(('Could not focus actual field',tag))
  def current():
   node=field_snapshot(tag)
@@ -365,10 +382,15 @@ def test_offer_and_checkout():
  adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
  try:
   set_exact_field('checkout_wait','Tiempo de espera (minutos)','7',scroll=True)
-  adb('shell','input','keyevent','KEYCODE_BACK')
-  # Scroll the dialog explicitly before tapping the tagged comment field.
-  width,height=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
-  adb('shell','input','swipe',str(width//2),str(height*76//100),str(width//2),str(height*40//100),'500')
+  # Same keyboard Next interaction available to the driver; fallback to tapping the actual field
+  # if an emulated hardware Enter does not dispatch the software IME action.
+  adb('shell','input','keyevent','KEYCODE_ENTER')
+  time.sleep(1.0)
+  note_field=field_snapshot('checkout_comment')
+  if note_field is None or note_field.get('focused')!='true':
+   adb('shell','input','keyevent','KEYCODE_BACK')
+  else:
+   print('OK keyboard Next focused comment',flush=True)
   set_exact_field('checkout_comment','Comentario o novedades','Prueba de cierre',scroll=True)
   find('Dictar comentario')
   find('Prueba de cierre',exact=True)
@@ -771,6 +793,12 @@ for name,test in [("Liberación activa antes de abordar",test_active_assignment_
   import traceback
   traceback.print_exc()
   print(adb('logcat','-b','crash','-d').decode(errors='replace'),flush=True)
+  try:
+   anr=adb('logcat','-b','events','-d').decode(errors='replace')
+   print('ANR events:',[line for line in anr.splitlines() if 'am_anr' in line],flush=True)
+   print('ANR detail:',adb('shell','dumpsys','activity','lastanr').decode(errors='replace'),flush=True)
+  except Exception as diag:
+   print('Could not collect ANR diagnosis:',str(diag),flush=True)
   errors.append(name)
   print("FAIL",name,str(exc),flush=True)
  finally:
