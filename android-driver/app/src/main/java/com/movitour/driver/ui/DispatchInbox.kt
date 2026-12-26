@@ -514,7 +514,8 @@ fun DispatchInbox(
     picker?.let { action ->
         AlertDialog(onDismissRequest = { picker = null }, containerColor = Color.White, titleContentColor = navy, textContentColor = navy,
             title = { Text(when(action) { "Aceptar" -> "Carreras para aceptar"; "Seleccionada" -> "Solicitud de viaje"; else -> action }, fontWeight = FontWeight.Bold) }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val listScroll = key(action,selectedRequestId,offersTab) { rememberScrollState() }
+            Column(Modifier.verticalScroll(listScroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (action != "Seleccionada") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RideNavButton("Asignadas", Modifier.weight(1f), active = !offersTab) { offersTab=false }
                     RideNavButton("En espera", Modifier.weight(1f), active = offersTab) { offersTab=true }
@@ -545,7 +546,14 @@ fun DispatchInbox(
                 else if (list.isEmpty()) Text(if (loading) "Consultando…" else if (offersTab) "No hay ofertas libres en espera." else "No tienes asignaciones pendientes.")
                 else list.forEach { ride ->
                     if (occupied && !ride.broadcast) Text("En cola", fontWeight = FontWeight.Bold)
-                    RideRequestCard(ride, driverOfferFix, newest = ride.id == newestPending.firstOrNull()?.id)
+                    RideRequestCard(ride, driverOfferFix, newest = ride.id == newestPending.firstOrNull()?.id,
+                        compact = action != "Seleccionada",
+                        onOpen = if (action != "Seleccionada" && action != "Rechazar" && !atrasada(ride) && !occupied) ({
+                            selectedRequestId = ride.id
+                            offeredIds.add(ride.id)
+                            reviewedRideIds = reviewedRideIds + ride.id
+                            picker = "Seleccionada"
+                        }) else null)
                     if (action == "Seleccionada") RequestMapPreview(ride)
                     if(atrasada(ride)){Text("PENDIENTE ANTERIOR · Revisa con Central; no es una oferta nueva.",color=Color(0xFF912C39),fontWeight=FontWeight.Bold);HorizontalDivider();return@forEach}
                     val choice = inlineEta?.takeIf { it.first == ride.id }?.second
@@ -1205,11 +1213,11 @@ fun DispatchInbox(
         if (showRequestList) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Solicitudes de viaje", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                Text("${newestPending.size} disponibles", color = navy, style = MaterialTheme.typography.labelMedium)
+                Text(if (newestPending.size == 1) "1 disponible" else "${newestPending.size} disponibles", color = navy, style = MaterialTheme.typography.labelMedium)
             }
             newestPending.forEach { ride ->
                 RideRequestCard(ride, driverOfferFix, newest = ride.id == newestPending.firstOrNull()?.id,
-                    onOpen = {
+                    compact = true, onOpen = {
                         if (acceptingRideId == null && !occupied && error == null) {
                             offeredIds.add(ride.id)
                             reviewedRideIds = reviewedRideIds + ride.id

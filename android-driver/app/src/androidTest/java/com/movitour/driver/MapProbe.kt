@@ -231,6 +231,9 @@ class MapProbe : Instrumentation() {
             check(requestPaymentLabel(latest) == "Forma de pago · Efectivo")
             check(requestPaymentLabel(free.copy(paymentMethod = "efectivo")) == "Forma de pago por confirmar")
             check(authorizedOfferPoints(latest).first != null && authorizedOfferPoints(latest).second != null)
+            val points = authorizedOfferPoints(latest)
+            val viewport = checkNotNull(offerViewport(points.first,points.second))
+            check(kotlin.math.abs(viewport.latitude + 2.194) < 0.001 && kotlin.math.abs(viewport.longitude + 79.8935) < 0.001 && viewport.zoom in 11f..16f)
             check(authorizedOfferPoints(latest.copy(broadcast = true)) == (null to null))
             val released = mutableSetOf<String>()
             var relaunchSent = false
@@ -460,7 +463,8 @@ class MapProbe : Instrumentation() {
                                         if (testActiveRelease) fixture.take(1).filter { accepted != null }.map { it.copy(status = RideStatus.ACCEPTED) }
                                         else if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED))
                                         else if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "https://maps.example/pickup", destination = "Avenida de prueba", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0, originHasGps = true, originReference = "Puerta azul", destinationReference = "Entrada lateral") else it } + earlier +
-                                        fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
+                                        fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0,
+                                            announcedAt = java.time.Instant.now().minusSeconds(120L).toString()) +
                                         if (progress == RideStatus.COMPLETED) listOf(
                                             earlier.copy(id = "PEND-CIERRE-1", number = "TEST-CIERRE-1", status = RideStatus.ACCEPTED, driverFare = "Por confirmar"),
                                             earlier.copy(id = "PEND-CIERRE-2", number = "TEST-CIERRE-2", status = RideStatus.ACCEPTED)

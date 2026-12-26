@@ -24,7 +24,11 @@ import com.google.android.gms.maps.GoogleMapOptions
 import com.google.android.gms.maps.MapView
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.CameraPosition
+import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.max
+import kotlin.math.roundToInt
 import com.google.android.gms.maps.model.MarkerOptions
 import java.time.Instant
 
@@ -57,9 +61,10 @@ internal fun authorizedOfferPoints(ride: AssignedRide): Pair<Pair<Double,Double>
 
 @Composable
 internal fun RideRequestCard(ride: AssignedRide, driverFix: Location?, newest: Boolean = false,
-    onOpen: (() -> Unit)? = null) {
+    compact: Boolean = false, onOpen: (() -> Unit)? = null) {
     val details: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(if (compact) 9.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(ride.number, color = requestNavy, fontWeight = FontWeight.SemiBold,
@@ -74,18 +79,18 @@ internal fun RideRequestCard(ride: AssignedRide, driverFix: Location?, newest: B
                 Column(Modifier.weight(1f)) {
                     Text("TU TARIFA", color = muted, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     Text(ride.driverFare, color = requestNavy, fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (ride.driverFare.length < 12) 32.sp else 22.sp)
+                        fontSize = if (ride.driverFare.length < 12) (if (compact) 27.sp else 32.sp) else 22.sp)
                 }
                 Surface(modifier = Modifier.widthIn(max = 132.dp), color = if (ride.broadcast) Color(0xFFFFF2CB) else Color(0xFFEAF3FC),
                     shape = RoundedCornerShape(10.dp)) {
-                    Text(rideAssignmentLabel(ride), Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    Text(if (!ride.broadcast && ride.assignedUnit.isNullOrBlank()) "ASIGNADA" else rideAssignmentLabel(ride), Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         color = requestNavy, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
             }
             RequestLocation("A", "Origen", ride.origin, ride.originReference, ride.originHasGps,
-                pickupDistanceLabel(ride, driverFix), requestNavy)
+                pickupDistanceLabel(ride, driverFix), requestNavy, compact)
             RequestLocation("B", "Destino", ride.destination, ride.destinationReference, ride.destinationHasGps,
-                null, Color(0xFF166546))
+                null, Color(0xFF166546), compact)
             Surface(color = Color(0xFFEAF3FC), shape = RoundedCornerShape(50)) {
                 Text(requestPaymentLabel(ride), Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                     color = requestNavy, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelMedium)
@@ -103,12 +108,12 @@ internal fun RideRequestCard(ride: AssignedRide, driverFix: Location?, newest: B
 
 @Composable
 private fun RequestLocation(letter: String, label: String, address: String, reference: String?,
-    hasGps: Boolean, distance: String?, color: Color) {
+    hasGps: Boolean, distance: String?, color: Color, compact: Boolean) {
     val place = address.trim()
     val link = place.startsWith("https://", true) || place.startsWith("http://", true)
     val description = if (link) "" else place
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(27.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (compact) 23.dp else 27.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
             Text(letter, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -123,6 +128,35 @@ private fun RequestLocation(letter: String, label: String, address: String, refe
                 Text("Sin referencia registrada", color = muted, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+internal data class RequestViewport(val latitude: Double, val longitude: Double, val zoom: Float)
+internal fun offerViewport(pickup: Pair<Double,Double>?, dropoff: Pair<Double,Double>?): RequestViewport? {
+    val a = pickup ?: dropoff ?: return null
+    val b = dropoff ?: a
+    // Fit confirmed pair independently of the lite map View's measured dimensions.
+    val deltaLon = ((b.second - a.second + 540.0) % 360.0) - 180.0
+    val centerLon = ((a.second + deltaLon / 2.0 + 540.0) % 360.0) - 180.0
+    val extent = max(abs(a.first - b.first), abs(deltaLon))
+    val zoom = if (extent < 0.00005) 16.5f else log2(90.0 / extent).coerceIn(2.0, 16.5).toFloat()
+    return RequestViewport((a.first + b.first) / 2.0, centerLon, zoom)
+}
+private fun requestMarker(context: android.content.Context, letter: String, color: Int): android.graphics.Bitmap {
+    val size = (28 * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(28)
+    val bitmap = android.graphics.Bitmap.createBitmap(size,size,android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    val c = size / 2f
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(c,c,c-1f,paint)
+    paint.color = color
+    canvas.drawCircle(c,c,c-3f,paint)
+    paint.color = android.graphics.Color.WHITE
+    paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+    paint.textSize = size*0.52f
+    paint.textAlign = android.graphics.Paint.Align.CENTER
+    canvas.drawText(letter,c,c-(paint.ascent()+paint.descent())/2f,paint)
+    return bitmap
 }
 
 /** Only a confirmed, already authorized point is rendered. No address geocoding, new
@@ -143,7 +177,10 @@ internal fun RequestMapPreview(ride: AssignedRide) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Mapa de solicitud", color = requestNavy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
         if (configured) {
-            val view = remember(context, pickup, dropoff) { MapView(context, GoogleMapOptions().liteMode(true)).apply {
+            val viewport = checkNotNull(offerViewport(pickup,dropoff))
+            val center = LatLng(viewport.latitude,viewport.longitude)
+            val view = remember(context, pickup, dropoff) { MapView(context, GoogleMapOptions().liteMode(true)
+                .camera(CameraPosition.Builder().target(center).zoom(viewport.zoom).build())).apply {
                 onCreate(null); onStart(); onResume()
             } }
             DisposableEffect(view) {
@@ -151,17 +188,12 @@ internal fun RequestMapPreview(ride: AssignedRide) {
                 view.getMapAsync { map ->
                     if (alive) {
                         map.uiSettings.isMapToolbarEnabled = false
-                        val points = listOfNotNull(pickup?.let { LatLng(it.first,it.second) }, dropoff?.let { LatLng(it.first,it.second) })
+                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(center,viewport.zoom))
                         pickup?.let { map.addMarker(MarkerOptions().position(LatLng(it.first,it.second)).title("A · Origen")
-                            .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE))) }
+                            .anchor(0.5f,0.5f).icon(BitmapDescriptorFactory.fromBitmap(requestMarker(context,"A",0xFF112A49.toInt())))) }
                         dropoff?.let { map.addMarker(MarkerOptions().position(LatLng(it.first,it.second)).title("B · Destino")
-                            .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN))) }
-                        if (points.distinct().size == 1) map.moveCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 16f))
-                        else {
-                            val bounds = LatLngBounds.Builder().apply { points.forEach { include(it) } }.build()
-                            view.post { if (alive && view.width > 0 && view.height > 0)
-                                runCatching { map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds,view.width,view.height,30)) } }
-                        }
+                            .anchor(0.5f,0.5f).icon(BitmapDescriptorFactory.fromBitmap(requestMarker(context,"B",0xFF166546.toInt())))) }
+                        view.post { if (alive) map.moveCamera(CameraUpdateFactory.newLatLngZoom(center,viewport.zoom)) }
                     }
                 }
                 onDispose { alive = false; view.onPause(); view.onStop(); view.onDestroy() }

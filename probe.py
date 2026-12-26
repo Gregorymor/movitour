@@ -8,7 +8,7 @@ def find(label,tap=False,exact=False):
  for i in range(6):
   time.sleep(0.35)
   try:
-   tree=ET.fromstring(adb('shell','uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'))
+   tree=ET.fromstring(adb('shell','rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'))
   except (sp.CalledProcessError, sp.TimeoutExpired, ET.ParseError) as exc:
    if i==5: raise
    print('Retry UI inspection:',str(exc),flush=True)
@@ -38,6 +38,27 @@ def find(label,tap=False,exact=False):
  shot('error-'+scenario)
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
 app='com.movitour.driver'
+
+def fresh_ui():
+ for attempt in range(4):
+  try:
+   data=adb('shell','rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml')
+   ET.fromstring(data)
+   return data
+  except (sp.CalledProcessError, sp.TimeoutExpired, ET.ParseError):
+   if attempt==3: raise
+   time.sleep(0.6)
+
+def find_scrolled(label,tap=False,exact=True):
+ width,height=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
+ for attempt in range(6):
+  tree=ET.fromstring(fresh_ui())
+  choices=[n for n in tree.iter('node') if (n.get('text','')==label if exact else n.get('text','').startswith(label))]
+  if any((int(re.findall(r'\d+',n.get('bounds'))[3])-int(re.findall(r'\d+',n.get('bounds'))[1]))>20 for n in choices):
+   return find(label,tap,exact)
+  adb('shell','input','swipe',str(width*22//100),str(height*75//100),str(width*22//100),str(height*41//100),'500')
+  time.sleep(0.7)
+ raise AssertionError(('Scrollable content not found',label))
 
 def field_snapshot(tag):
  ui=ET.fromstring(adb('shell','uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'))
@@ -215,11 +236,11 @@ def test_offer_and_checkout():
  find('Disponibles',True)
  find('TEST-002')
  find('En espera',True)
- find('TEST-001')
- find('Ubicación GPS',exact=True)
- find('Referencia: Puerta azul',exact=True)
- find('Avenida de prueba',exact=True)
- find('Referencia: Entrada lateral',exact=True)
+ find_scrolled('TEST-001')
+ find_scrolled('Ubicación GPS')
+ find_scrolled('Referencia: Puerta azul')
+ find_scrolled('Avenida de prueba')
+ find_scrolled('Referencia: Entrada lateral')
  assert b'maps.example/pickup' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I'), 'Dismissed offers must not write'
  find('Cerrar',True)
@@ -229,11 +250,13 @@ def test_offer_and_checkout():
  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'El aviso no debe reaparecer'
  print('OK el rechazo y el vencimiento conservan ambas carreras disponibles',flush=True)
  
- # Take the previously released offer from En espera, not an assigned ride.
+ # Tap the exact released offer in the new vertical list, not a neighboring card.
  find('Disponibles',True)
  find('En espera',True)
- find('Minutos para llegar al origen')
- find('10',True)
+ find_scrolled('TEST-001',True)
+ find('Solicitud de viaje',exact=True)
+ find_scrolled('Minutos para llegar al origen')
+ find_scrolled('10',True)
  find('Aceptar carrera',True)
  find('Carrera confirmada')
  find('Tu tarifa: $8.00',exact=True)
@@ -849,17 +872,19 @@ def test_request_cards():
   find('Omitir',True,exact=True)
   find('Solicitudes de viaje')
   time.sleep(5)
-  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'Duplicate alert without relaunch'
+  assert b'Nueva carrera' not in fresh_ui(), 'Duplicate alert without relaunch'
   find('Programadas',True)
   adb('shell','run-as',app,'touch','files/qa-request-relaunch')
   time.sleep(7)
-  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'Must not interrupt Programadas'
+  find('Mis programadas')
+  assert b'Nueva carrera' not in fresh_ui(), 'Must not interrupt Programadas'
   find('En Línea',True,exact=True)
   find('Nueva carrera')
   find('QA-OLD',exact=True)
   find('Rechazar',True,exact=True)
   time.sleep(6)
-  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml')
+  find('Solicitudes de viaje')
+  assert b'Nueva carrera' not in fresh_ui()
   logs=adb('logcat','-d','-s','MapProbe:I')
   assert logs.count(b'synthetic offer relaunch consumed once')==1
   assert logs.count(b'synthetic assignment rejected QA-LATEST')==1
