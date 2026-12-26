@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.movitour.driver.data.DispatchRideRepository
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.json.*
@@ -44,10 +46,12 @@ internal data class ShiftAlertSession(
 class ShiftService : Service() {
     companion object {
         internal val session = kotlinx.coroutines.flow.MutableStateFlow<ShiftAlertSession?>(null)
+        internal val chatSession = kotlinx.coroutines.flow.MutableStateFlow<ChatAlertSession?>(null)
         internal val briefs = kotlinx.coroutines.flow.MutableStateFlow<Map<String,RideAlertBrief>>(emptyMap())
     }
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var alertsJob: Job? = null
+    private var chatAlertsJob: Job? = null
     private val backgroundPosted=mutableSetOf<String>()
     private var currentDriver:String?=null
     override fun onBind(intent: Intent?) = null
@@ -55,8 +59,9 @@ class ShiftService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("shift","Turno activo",NotificationManager.IMPORTANCE_LOW))
         startForeground(60,Notification.Builder(this,"shift").setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Movitour · Avisos de despacho").setContentText("Cierra sesión para finalizar el turno")
+            .setContentTitle("Movitour · Avisos de despacho y mensajes").setContentText("Cierra sesión para finalizar el turno")
             .setContentIntent(openApp()).setOngoing(true).build())
+        if (chatAlertsJob == null) chatAlertsJob = worker.launch { runDriverChatNotices(this@ShiftService, chatSession) }
         if (alertsJob == null) alertsJob = worker.launch {
             val power = getSystemService(PowerManager::class.java)
             val keyguard = getSystemService(KeyguardManager::class.java)
@@ -177,15 +182,16 @@ internal fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boole
 @Composable
 fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<String>, deadlines: MutableMap<String,Long>,
                 paused: Boolean = false, sessionReady: Boolean = true, showPrompt: Boolean = true,
-                onAvailabilityError: (String?) -> Unit = {}) {
+                onAvailabilityError: (String?) -> Unit = {},
+                chatClient: SupabaseClient? = null, visibleChatRoom: String? = null) {
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(NotificationManager::class.java)
     val intent = remember(ctx) { Intent(ctx,ShiftService::class.java) }
     var enabled by remember(repo) { mutableStateOf(nm.areNotificationsEnabled()) }
     var prompt by remember(repo) { mutableStateOf(!nm.areNotificationsEnabled()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { enabled = it }
-    if (prompt && showPrompt) AlertDialog(onDismissRequest={prompt=false}, title={ Text("Avisos de carreras") },
-        text={Text("¿Recibir avisos con sonido al minimizar Movitour? Mantén tu sesión abierta. El turno termina al salir de la cuenta o cerrar la app. Este permiso es solo para avisos y no activa el GPS.")},
+    if (prompt && showPrompt) AlertDialog(onDismissRequest={prompt=false}, title={ Text("Avisos de carreras y mensajes") },
+        text={Text("¿Recibir avisos con sonido al minimizar Movitour? Mantén tu sesión abierta. El turno termina al salir de la cuenta o cerrar la app. Este permiso no activa el GPS.")},
         confirmButton={Button(onClick={
             prompt=false
             if(Build.VERSION.SDK_INT>=33 && !nm.areNotificationsEnabled()) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -198,13 +204,23 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
             android.widget.Toast.makeText(ctx,"No se pudo activar el turno",1).show()
         }
         onDispose {
-            if (ShiftService.session.value?.repo === repo) ShiftService.session.value = null
+            if (ShiftService.session.value?.repo === repo) {
+                ShiftService.session.value = null
+                ShiftService.chatSession.value = null
+            }
             if (enabled) ctx.stopService(intent)
         }
     }
     SideEffect {
-        if (enabled) ShiftService.session.value =
-            ShiftAlertSession(repo, driver, shown, deadlines, lifecycle, sessionReady && !paused)
+        if (enabled) {
+            ShiftService.session.value =
+                ShiftAlertSession(repo, driver, shown, deadlines, lifecycle, sessionReady && !paused)
+            // Chat is available even while ride offers are paused.
+            val userId = chatClient?.auth?.currentUserOrNull()?.id
+            ShiftService.chatSession.value = if (chatClient != null && userId != null)
+                ChatAlertSession(chatClient, userId, lifecycle, visibleChatRoom, sessionReady)
+            else null
+        }
     }
     DisposableEffect(repo) { onDispose { deadlines.keys.forEach { nm.cancel(it.hashCode()) } } }
     val requestedPaused by rememberUpdatedState(paused)

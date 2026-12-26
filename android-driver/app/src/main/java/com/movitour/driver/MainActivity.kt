@@ -43,6 +43,15 @@ private data class DriverAccess(@SerialName("id") val driverId: String, val vehi
 
 class MainActivity : ComponentActivity() {
     private var incomingRideAlert by mutableStateOf<RideAlertTarget?>(null)
+    internal var incomingChatAlert by mutableStateOf<ChatAlertTarget?>(null)
+        private set
+    private fun receiveChatAlert(intent: android.content.Intent?) {
+        val target = ChatAlertTarget.from(intent) ?: return
+        incomingChatAlert = target
+        intent?.removeExtra("account")
+        intent?.removeExtra("room")
+        intent?.removeExtra("request")
+    }
 
     private fun receiveRideAlert(intent: android.content.Intent?) {
         val target = RideAlertTarget.from(intent) ?: return
@@ -54,17 +63,22 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         receiveRideAlert(intent)
+        receiveChatAlert(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         receiveRideAlert(intent)
-        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) { DriverApp(incomingRideAlert) { incomingRideAlert = null } } }
+        receiveChatAlert(intent)
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) {
+            DriverApp(incomingRideAlert, { incomingRideAlert = null }, incomingChatAlert, { incomingChatAlert = null })
+        } }
     }
 }
 
 @Composable
-private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
+private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit,
+                      chatAlert: ChatAlertTarget?, clearChatAlert: () -> Unit) {
     var emailAddress by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     val publicKey = BuildConfig.MOVITOUR_KEY.ifBlank { "sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61" }
@@ -112,11 +126,25 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
     var destination by remember { mutableStateOf(DriverDestination.Online) }
     var assignmentCancellationDraft by remember { mutableStateOf<String?>(null) }
+    var chatRequest by remember(session) { mutableStateOf<ChatAlertTarget?>(null) }
+    var visibleChatRoom by remember(session) { mutableStateOf<String?>(null) }
     var fleet by remember { mutableStateOf(emptyList<Vehicle>()) }
     val pageScroll = rememberScrollState()
     LaunchedEffect(destination, session) { pageScroll.scrollTo(0) }
     var returnToMapRequest by remember(session) { mutableIntStateOf(0) }
-    val goOnline = { destination = DriverDestination.Online }
+    val goOnline = { chatRequest = null; destination = DriverDestination.Online }
+    LaunchedEffect(session, accountClient, chatAlert) {
+        val target = chatAlert ?: return@LaunchedEffect
+        if (session == null) return@LaunchedEffect
+        val signedIn = accountClient?.auth?.currentUserOrNull()?.id ?: return@LaunchedEffect
+        // An old notification may outlive logout; never open a room of another account.
+        if (authorizedChatAlert(target, signedIn) != null) {
+            assignmentCancellationDraft = null
+            chatRequest = target
+            destination = DriverDestination.Chat
+        }
+        clearChatAlert()
+    }
     LaunchedEffect(session, rideAlert) {
         if (session != null && rideAlert != null) {
             goOnline()
@@ -185,7 +213,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                 goOnline()
                 returnToMapRequest++
             }
-            else -> destination = it
+            else -> { chatRequest = null; destination = it }
         }
     }, sendFleetSafetyAlert = fleetSafetySender) { openMenu ->
     val chatPage = session != null && destination in listOf(DriverDestination.Chat, DriverDestination.PassengerChat)
@@ -206,7 +234,8 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                 val gpsPermissionFlow = com.movitour.driver.ui.DispatchGpsConsent(current.first, current.second, driverPaused, !reconnecting && !busy)
                 ShiftAlerts(current.first, current.second, offeredRideIds, deadlines,
                     paused = driverPaused, sessionReady = !reconnecting && !busy, showPrompt = !gpsPermissionFlow,
-                    onAvailabilityError = { offersSyncError = it })
+                    onAvailabilityError = { offersSyncError = it }, chatClient = accountClient,
+                    visibleChatRoom = visibleChatRoom)
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Intentando recuperar la sesión. Verifica tu conexión a Internet.", color = Color(0xFF52677E))
@@ -239,7 +268,8 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                     DriverDestination.Chat -> TripChat(accountClient, false, exit = {
                         assignmentCancellationDraft = null
                         goOnline()
-                    }, dispatchDraft = assignmentCancellationDraft)
+                    }, dispatchDraft = assignmentCancellationDraft, request = chatRequest,
+                        onRoomVisible = { visibleChatRoom = it }, onRequestHandled = { chatRequest = null })
                     DriverDestination.PassengerChat -> TripChat(accountClient, true) { destination = DriverDestination.Passenger }
                     DriverDestination.Profile -> accountClient?.let { DriverProfileScreen(it, current.second, goOnline) }
                     DriverDestination.Referrals -> DriverReferralsScreen(current.first, goOnline)

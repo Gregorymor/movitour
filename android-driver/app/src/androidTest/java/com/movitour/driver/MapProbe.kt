@@ -26,7 +26,8 @@ class MapProbe : Instrumentation() {
     private var testActiveRelease = false
     private var testChat = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    private var testChatNotices = false
+    override fun onCreate(arguments: Bundle?) { testChatNotices = arguments?.getString("chatNotices") == "yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -76,6 +77,115 @@ class MapProbe : Instrumentation() {
             android.Manifest.permission.HIDE_OVERLAY_WINDOWS, targetContext.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        if (testChatNotices) {
+            val account = "QA-ACCOUNT"
+            val room = "d:QA-ROOM"
+            val other = "c:QA-OTHER"
+            val tag = chatNoticeTag(account, room)
+            val otherTag = chatNoticeTag(account, other)
+            val manager = targetContext.getSystemService(android.app.NotificationManager::class.java)
+            val power = targetContext.getSystemService(android.os.PowerManager::class.java)
+            val keyguard = targetContext.getSystemService(android.app.KeyguardManager::class.java)
+            val currentRoom = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            val fixtureRead = java.util.concurrent.atomic.AtomicBoolean(false)
+            val ledger = "synthetic-chat-notices-" + java.util.UUID.randomUUID()
+            val controller = DriverChatNoticeController(targetContext, ledger)
+            fun active(tag: String) = manager.activeNotifications.firstOrNull { it.tag == tag && it.id == CHAT_ALERT_ID }
+            fun await(label: String, predicate: () -> Boolean) {
+                repeat(100) { if (predicate()) return; Thread.sleep(300) }
+                error("Timeout: " + label)
+            }
+            fun verifyNotice() : android.app.Notification {
+                val notice = checkNotNull(active(tag)).notification
+                check(notice.channelId == CHAT_ALERT_CHANNEL && notice.channelId != RIDE_ALERT_CHANNEL)
+                check(notice.category == android.app.Notification.CATEGORY_MESSAGE)
+                check(notice.fullScreenIntent == null)
+                check(notice.visibility == android.app.Notification.VISIBILITY_PRIVATE)
+                check(notice.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString() == "Movitour · Despacho")
+                check(notice.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() == "1 mensaje sin leer")
+                check(notice.publicVersion.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString() == "Movitour · Mensaje nuevo")
+                return notice
+            }
+            fun scan(marker: String, count: Int = 1, includeOther: Boolean = false) {
+                val visible = visibleDriverChatRoom(activity.lifecycle, power, keyguard, currentRoom.get())
+                val rows = listOf(ChatUnreadRoom(room, count, marker)) +
+                    if (includeOther) listOf(ChatUnreadRoom(other, 1, "1")) else emptyList()
+                controller.scan(account, rows, visible)
+            }
+            runOnMainSync {
+                activity.setContent {
+                    MaterialTheme {
+                        val request = authorizedChatAlert(activity.incomingChatAlert, account)
+                        TripChatScreen(null, false, exit = {}, requestedRoom = request?.room, requestId = request?.request,
+                            onRoomVisible = { currentRoom.set(it) }) { requested, body ->
+                            check(body == null) { "Synthetic chat must never send" }
+                            if (requested == null) buildJsonArray {
+                                add(buildJsonObject { put("sala", room); put("titulo", "Despacho QA dirigido"); put("pendientes", 1) })
+                                add(buildJsonObject { put("sala", other); put("titulo", "Otra sala QA"); put("pendientes", 0) })
+                            } else {
+                                check(requested == room) { "Wrong room opened by notification" }
+                                fixtureRead.set(true)
+                                buildJsonArray { add(buildJsonObject {
+                                    put("mensaje", "Mensaje sintético correcto"); put("autor", "Despacho QA"); put("propio", false)
+                                    put("hora", "2026-12-26T12:00:00Z")
+                                }) }
+                            }
+                        }
+                    }
+                }
+            }
+            Thread {
+                try {
+                    await("foreground chat list") { activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+                    check(authorizedChatAlert(ChatAlertTarget(account,room,"qa"), "OTHER-ACCOUNT") == null)
+                    val oldServer = decideChatAlert(null, ChatUnreadRoom(room, 2, null), false)
+                    check(oldServer.alert && !decideChatAlert(oldServer.seen, ChatUnreadRoom(room, 2, null), false).alert)
+                    val upgraded = decideChatAlert(oldServer.seen, ChatUnreadRoom(room, 2, "9007199254740993"), false)
+                    check(!upgraded.alert && decideChatAlert(upgraded.seen, ChatUnreadRoom(room, 2, "9007199254740994"), false).alert)
+                    check(parseUnreadRooms(buildJsonArray {
+                        add(buildJsonObject { put("sala", room); put("pendientes", 1); put("ultimo_entrante_id", "9007199254740993") })
+                    }).single().marker == "9007199254740993")
+                    scan("100", 0) // own message/read state must not alert
+                    check(active(tag) == null)
+                    scan("101")
+                    await("notification published") { active(tag) != null }
+                    verifyNotice()
+                    manager.cancel(tag, CHAT_ALERT_ID)
+                    await("notification dismissed") { active(tag) == null }
+                    scan("101")
+                    Thread.sleep(500)
+                    check(active(tag) == null) // do not repost the same message after dismissing
+                    scan("102") // same count, new immutable inbound marker
+                    await("new marker notified") { active(tag) != null }
+                    val pending = verifyNotice().contentIntent
+                    checkNotNull(pending).send() // exact immutable Activity pending intent used by notification tap
+                    await("notification opened the correct authorized room") { fixtureRead.get() && currentRoom.get() == room }
+                    scan("103") // currently visible room must not interrupt
+                    await("visible room notice cleared") { active(tag) == null }
+                    scan("103", includeOther = true)
+                    await("other room notified") { active(otherTag) != null }
+                    check(active(tag) == null)
+                    android.util.Log.i("MapProbe", "PASS chat notices foreground dedup and exact target")
+                    await("app in background") { !activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+                    scan("104")
+                    await("background chat notification") { active(tag) != null }
+                    verifyNotice()
+                    android.util.Log.i("MapProbe", "PASS chat notices background")
+                    await("screen locked or off") { !power.isInteractive }
+                    scan("105")
+                    await("locked chat notice") { active(tag) != null }
+                    verifyNotice()
+                    android.util.Log.i("MapProbe", "PASS chat notices screen locked/off: interactive=${power.isInteractive}, keyguard=${keyguard.isKeyguardLocked}")
+                    controller.clearAll()
+                    finish(android.app.Activity.RESULT_OK, android.os.Bundle())
+                } catch (failure: Throwable) {
+                    android.util.Log.e("MapProbe", "FAIL chat notices", failure)
+                    controller.clearAll()
+                    finish(android.app.Activity.RESULT_CANCELED, android.os.Bundle())
+                }
+            }.start()
+            return
+        }
         if (testChat) {
             runOnMainSync {
                 activity.setContent {

@@ -95,15 +95,27 @@ def set_exact_field(tag,label,expected,scroll=False):
   for _ in range(len(actual)): adb('shell','input','keyevent','KEYCODE_DEL')
   time.sleep(1)
   assert current()=='', ('Failed to clear actual editable field',tag)
- # Small chunks and UI acknowledgement prevent input events from racing the next tap.
- for attempt in range(12):
-  actual=current()
-  if actual==expected: break
-  assert expected.startswith(actual),('Unexpected value',tag,actual)
-  chunk=expected[len(actual):len(actual)+4]
+ # Never send the same suffix twice: Compose accessibility may lag several seconds
+ # behind real IME delivery on a loaded emulator. Wait for confirmed advancement and
+ # a settled prefix before sending only the remaining suffix.
+ for attempt in range(5):
+  before=current()
+  if before==expected: break
+  assert expected.startswith(before),('Unexpected value',tag,before)
   adb('shell','input','keyevent','KEYCODE_MOVE_END')
-  adb('shell','input','text',chunk.replace(' ','%s'))
-  time.sleep(0.8)
+  adb('shell','input','text',expected[len(before):].replace(' ','%s'))
+  last=before
+  stable=0
+  for poll in range(9):
+   time.sleep(1.5)
+   actual=current()
+   assert expected.startswith(actual),('Unexpected value',tag,actual)
+   if actual==expected: break
+   stable=stable+1 if actual==last else 0
+   last=actual
+   if len(actual)>len(before) and stable>=3: break
+  assert len(actual)>len(before),('Input not acknowledged; refusing to resend',tag,actual)
+  if actual==expected: break
  assert current()==expected,('Editable field input incomplete',tag,current())
  print('OK exact value in',tag,flush=True)
 def assert_no_driver_crash():
@@ -782,9 +794,35 @@ def test_active_assignment_release():
  assert b'synthetic active assignment released; no network write' in adb('logcat','-d','-s','MapProbe:I')
  assert_no_driver_crash()
 
+ 
+def test_chat_notifications():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
+ adb('shell','am','instrument','-e','chatNotices','yes',app+'.test/com.movitour.driver.MapProbe')
+ def await_log(message):
+  for attempt in range(35):
+   log=adb('logcat','-d','-s','MapProbe:I').decode(errors='replace')
+   assert 'FAIL chat notices' not in log,log
+   if message in log: return
+   time.sleep(1)
+  raise AssertionError(('Missing chat notification checkpoint',message,log))
+ try:
+  find('Mensaje sintético correcto')
+  await_log('PASS chat notices foreground dedup and exact target')
+  shot('chat-notice-directed')
+  adb('shell','input','keyevent','KEYCODE_HOME')
+  await_log('PASS chat notices background')
+  adb('shell','input','keyevent','KEYCODE_SLEEP')
+  await_log('PASS chat notices screen locked')
+  assert_no_driver_crash()
+ finally:
+  adb('shell','input','keyevent','KEYCODE_WAKEUP')
+  adb('shell','wm','dismiss-keyguard')
+
 
 errors=[]
-for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
+for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Notificaciones de chat: destino, duplicados y segundo plano",test_chat_notifications)]:
  try:
   scenario=re.sub(r"[^a-z0-9]+","-",name.lower()).strip("-")
   test()

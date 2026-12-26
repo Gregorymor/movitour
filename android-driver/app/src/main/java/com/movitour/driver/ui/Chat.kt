@@ -3,6 +3,8 @@ package com.movitour.driver.ui
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
+import com.movitour.driver.ChatAlertTarget
+import com.movitour.driver.validChatRoom
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.outlined.Mic
@@ -40,8 +42,11 @@ internal fun chatConversationTitle(value: String?) =
     value.orEmpty().substringBefore(" · Llegada en ").ifBlank { "Chat" }
 
 @Composable
-internal fun TripChat(client: SupabaseClient?, passenger: Boolean, dispatchDraft: String? = null, exit: () -> Unit) =
-    TripChatScreen(client, passenger, exit, dispatchDraft = dispatchDraft)
+internal fun TripChat(client: SupabaseClient?, passenger: Boolean, dispatchDraft: String? = null,
+                      request: ChatAlertTarget? = null, onRoomVisible: (String?) -> Unit = {},
+                      onRequestHandled: () -> Unit = {}, exit: () -> Unit) =
+    TripChatScreen(client, passenger, exit, dispatchDraft = dispatchDraft, requestedRoom = request?.room,
+        requestId = request?.request, onRoomVisible = onRoomVisible, onRequestHandled = onRequestHandled)
 
 @Composable
 internal fun TripChatScreen(
@@ -49,6 +54,10 @@ internal fun TripChatScreen(
     passenger: Boolean,
     exit: () -> Unit,
     dispatchDraft: String? = null,
+    requestedRoom: String? = null,
+    requestId: String? = null,
+    onRoomVisible: (String?) -> Unit = {},
+    onRequestHandled: () -> Unit = {},
     fixture: (suspend (String?, String?) -> JsonArray)? = null
 ) {
     var room by remember { mutableStateOf<JsonObject?>(null) }
@@ -78,6 +87,28 @@ internal fun TripChatScreen(
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val key = room?.label("sala")
+    var pendingRoom by remember { mutableStateOf<String?>(null) }
+    var requestedUnavailable by remember { mutableStateOf(false) }
+    val visibleChanged by rememberUpdatedState(onRoomVisible)
+    DisposableEffect(key, passenger) {
+        if (!passenger) visibleChanged(key)
+        onDispose { if (!passenger) visibleChanged(null) }
+    }
+    LaunchedEffect(requestId) {
+        val target = validChatRoom(requestedRoom)
+        if (!passenger && requestId != null && target != null) {
+            if (key == target) onRequestHandled()
+            else {
+                pendingRoom = target
+                requestedUnavailable = false
+                room = null
+                rows = emptyList()
+                text = ""
+                error = false
+                loading = true
+            }
+        }
+    }
     var dictatingRoom by remember { mutableStateOf<String?>(null) }
     var dictationStatus by remember(key) { mutableStateOf<String?>(null) }
     val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -109,7 +140,7 @@ internal fun TripChatScreen(
             body?.let { put("texto", it) }
         }).decodeAs<JsonArray>()
     }
-    LaunchedEffect(key, retry) {
+    LaunchedEffect(key, retry, pendingRoom) {
         while (isActive) {
             if (lifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && !sending) {
                 try {
@@ -117,6 +148,21 @@ internal fun TripChatScreen(
                     ensureActive()
                     if (!sending) {
                         val items = data.map { it.jsonObject }
+                        val wanted = pendingRoom
+                        if (key == null && wanted != null) {
+                            // Notification tap must resolve against authorized rooms before reading one.
+                            val authorized = items.singleOrNull { it.label("sala") == wanted }
+                            pendingRoom = null
+                            onRequestHandled()
+                            if (authorized != null) {
+                                room = authorized
+                                rows = emptyList()
+                                error = false
+                                loading = true
+                                return@LaunchedEffect
+                            }
+                            requestedUnavailable = true
+                        }
                         rows = if (key == null && dispatchDraft != null && !passenger)
                             items.filter { it.label("sala")?.startsWith("d:") == true }
                         else items
@@ -156,6 +202,10 @@ internal fun TripChatScreen(
                     Text(if (key == null && dispatchDraft != null) "Elige Despacho para revisar tu solicitud" else if (key == null) "Tus conversaciones por carrera" else subtitle, color = muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
+        }
+        if (requestedUnavailable && key == null) {
+            Text("La conversación ya no está disponible en tu cuenta.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = muted, style = MaterialTheme.typography.bodySmall)
         }
         if (error && rows.isNotEmpty()) {
             TextButton(onClick = { retryNow() }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("No se pudo actualizar · Reintentar", color = navy) }
