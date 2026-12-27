@@ -26,7 +26,8 @@ data class AssignedRide(
     val originReference: String? = null,
     val destinationReference: String? = null,
     val originHasGps: Boolean = false,
-    val destinationHasGps: Boolean = false
+    val destinationHasGps: Boolean = false,
+    val destinationGps: String? = null
 )
 
 enum class RideStatus { PENDING, ACCEPTED, BOARDED, COMPLETED, REJECTED }

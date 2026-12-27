@@ -171,7 +171,7 @@ class MapProbe : Instrumentation() {
             android.util.Log.i("MapProbe", "OK abrir la notificación no la cancela automáticamente")
         }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
-            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "\$8.00", RideStatus.PENDING, id, originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")
+            AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "\$8.00", RideStatus.PENDING, id, destinationGps = "-2.191,-79.882", originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")
         }
         if (testOffers) {
             targetContext.resources.openRawResourceFd(com.movitour.driver.R.raw.aviso_carrera).use { source ->

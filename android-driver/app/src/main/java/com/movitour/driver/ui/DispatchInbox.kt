@@ -398,7 +398,7 @@ fun DispatchInbox(
                 if (rejectAssignment(ride.id)) {
                     // Do not carry the driver's old private assignment data into a public offer.
                     rides = rides.map { if (it.id == ride.id) it.copy(origin = "", destination = "",
-                        passenger = "No disponible", originGps = null, noticeSeconds = 0, broadcast = true) else it }
+                        passenger = "No disponible", originGps = null, destinationGps = null, originReference = null, destinationReference = null, noticeSeconds = 0, broadcast = true) else it }
                 } else {
                     android.widget.Toast.makeText(context, "No se liberó la carrera. Verifica la asignación con Central.", android.widget.Toast.LENGTH_LONG).show()
                 }
@@ -495,41 +495,12 @@ fun DispatchInbox(
     offeredRide?.let { ride ->
         val active = offer?.takeIf { it.first == ride.id }
         val valid = pendingRides.any { it.id == ride.id } && error == null && !loading && acceptingRideId == null && !occupied
-        AlertDialog(
-            onDismissRequest = {},
-            properties = androidx.compose.ui.window.DialogProperties(
-                dismissOnBackPress = false, dismissOnClickOutside = false),
-            containerColor = Color.White,
-            titleContentColor = navy,
-            textContentColor = navy,
-            title = { Text("Nueva carrera", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (active != null) {
-                        Surface(color = Color(0xFFFFEDB1), contentColor = navy, shape = MaterialTheme.shapes.small) {
-                            Text("Responde en ${secondsLeft.coerceIn(0, OFFER_WINDOW_SECONDS)} s",
-                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    RideOfferDetails(ride, navy, driverOfferFix)
-                    ArrivalTimeChoices(eta, valid) { eta = it }
-                    if (!valid) Text("Verifica la disponibilidad de la carrera.", color = Color(0xFF9C2525))
-                }
-            },
-            dismissButton = { TextButton(enabled = active != null && valid, onClick = {
-                if (active != null && SystemClock.elapsedRealtime() < active.second) rejectRide(ride)
-            }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF912C39))) {
-                Text("Rechazar")
-            } },
-            confirmButton = {
-                Button(enabled = valid && eta != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White), onClick = {
-                    if (active != null && SystemClock.elapsedRealtime() < active.second) {
-                        eta?.let { commitAccept(ride, it) }
-                    }
-                }) { Text("Aceptar carrera") }
-            }
-        )
+        key(ride.id) {
+            OfferPanel(ride,driverOfferFix,secondsLeft,eta,valid && active!=null,
+                choose={ eta=it },
+                accept={ if(active!=null && SystemClock.elapsedRealtime()<active.second) eta?.let { commitAccept(ride,it) } },
+                reject={ if(active!=null && SystemClock.elapsedRealtime()<active.second) rejectRide(ride) })
+        }
     }
     var routeTarget by remember(authenticatedDriverId) { mutableStateOf<TripRouteTarget?>(null) }
     detailsForId?.let { id ->
@@ -879,11 +850,13 @@ fun DispatchInbox(
                 RideNavButton("Programadas", active = showScheduled && !pauseSelected, modifier = Modifier.weight(1.22f)) { refs=false;showScheduled=true }
                 RideNavButton("Referidos", active = refs && !pauseSelected, modifier = Modifier.weight(1f)) { showScheduled=false;refs=true }
                 if (onTimedPause != null || onTogglePause != null) {
-                    RideNavButton(if (driverPaused) "En pausa" else "Pausa",
-                        active = pauseSelected, modifier = Modifier.weight(0.90f),
-                        enabled = !timedPauseBusy) {
-                        if (onTimedPause != null) showPausePicker = true else onTogglePause?.invoke()
-                    }
+                    ShiftSlider(Modifier.weight(1.12f),driverPaused,timedPauseBusy, occupied, offersSyncError!=null,
+                        open={ if(onTimedPause!=null) showPausePicker=true else onTogglePause?.invoke() },
+                        resume={
+                            refs=false
+                            showScheduled=false
+                            if(onTimedPause!=null) onTimedPause(0) else onTogglePause?.invoke()
+                        })
                 }
             }
         } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1198,7 +1171,7 @@ private fun ActiveCancellationDialog(number: String, canReleaseNow: Boolean, bus
 }
 
 @Composable
-private fun ArrivalTimeChoices(selected: Int?, enabled: Boolean, onChoose: (Int) -> Unit) {
+internal fun ArrivalTimeChoices(selected: Int?, enabled: Boolean, onChoose: (Int) -> Unit) {
     val navy = Color(0xFF112A49)
     Text("Minutos para llegar al origen", fontWeight = FontWeight.SemiBold)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

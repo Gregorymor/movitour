@@ -216,6 +216,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 id = row.id,
                 origin = row.origen,
                 originGps = row.gpsOrigen,
+                destinationGps = row.gpsDestino,
                 destination = row.destino,
                 originReference = row.referenciaOrigen,
                 destinationReference = row.referenciaDestino,
