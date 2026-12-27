@@ -67,9 +67,7 @@ internal fun RideRequestCard(ride: AssignedRide, driverFix: Location?, newest: B
             verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                if (onOpen != null) TextButton(onClick = onOpen, modifier = Modifier.weight(1f).semantics { contentDescription = "Abrir solicitud ${ride.number}" }, contentPadding = PaddingValues(0.dp)) {
-                    Text(ride.number, color = requestNavy, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                } else Text(ride.number, color = requestNavy, fontWeight = FontWeight.SemiBold,
+                Text(ride.number, color = requestNavy, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 if (newest) Surface(color = requestGold, shape = RoundedCornerShape(50)) {
                     Text("ÚLTIMA SOLICITUD", Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -103,7 +101,7 @@ internal fun RideRequestCard(ride: AssignedRide, driverFix: Location?, newest: B
     }
     val shape = RoundedCornerShape(16.dp)
     val border = BorderStroke(if (newest) 2.dp else 1.dp, if (newest) requestGold else Color(0xFFD9E3EE))
-    if (onOpen != null) Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth(), color = Color.White,
+    if (onOpen != null) Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Abrir solicitud ${ride.number}" }, color = Color.White,
         shape = shape, border = border) { details() }
     else Surface(modifier = Modifier.fillMaxWidth(), color = Color.White, shape = shape, border = border) { details() }
 }

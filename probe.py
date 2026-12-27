@@ -836,7 +836,10 @@ def test_active_assignment_release():
  find('Seleccionar motivo',exact=True)
  find('Carrera equivocada',True,exact=True)
  find('Carrera equivocada',exact=True)
- assert 'Otro motivo' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Elegir un motivo debe cerrar la lista'
+ for _ in range(5):
+  if b'Otro motivo' not in fresh_ui(): break
+  time.sleep(0.5)
+ else: raise AssertionError('Elegir un motivo debe cerrar la lista')
  shot('motivo-carrera-equivocada')
  find('Liberar asignación',True,exact=True)
  find('Asignación liberada. La carrera sigue en Despacho.',exact=True)
