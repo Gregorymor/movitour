@@ -121,6 +121,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit,
         savePause(false, null)
     }
     var offersSyncError by remember(session) { mutableStateOf<String?>(null) }
+    var offerPresenceConfirmedAt by remember(session) { mutableStateOf<java.time.Instant?>(null) }
     var checkoutSupported by remember(session) { mutableStateOf<Boolean?>(null) }
     var fleetSafetySupported by remember(session) { mutableStateOf(false) }
     var accountClient by remember { mutableStateOf<io.github.jan.supabase.SupabaseClient?>(null) }
@@ -234,7 +235,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit,
                 val gpsPermissionFlow = com.movitour.driver.ui.DispatchGpsConsent(current.first, current.second, driverPaused, !reconnecting && !busy)
                 ShiftAlerts(current.first, current.second, offeredRideIds, deadlines,
                     paused = driverPaused, sessionReady = !reconnecting && !busy, showPrompt = !gpsPermissionFlow,
-                    onAvailabilityError = { offersSyncError = it }, chatClient = accountClient,
+                    onAvailabilityError = { offersSyncError = it }, onPresenceConfirmation = { offerPresenceConfirmedAt = it }, chatClient = accountClient,
                     visibleChatRoom = visibleChatRoom)
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -299,6 +300,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit,
                             locationConsentManaged = true,
                             driverPaused = driverPaused,
                             offersSyncError = offersSyncError,
+                            offerPresenceConfirmedAt = offerPresenceConfirmedAt,
                             timedPauseUntil = pauseUntil,
                             timedPauseBusy = pauseBusy,
                             timedPauseError = pauseError,

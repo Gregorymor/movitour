@@ -97,6 +97,7 @@ fun DispatchInbox(
     waitAssignment: suspend (String) -> Boolean = { id -> repository.markWaiting(id) },
     driverPaused: Boolean = false,
     offersSyncError: String? = null,
+    offerPresenceConfirmedAt: java.time.Instant? = null,
     onTogglePause: (() -> Unit)? = null,
     onTimedPause: ((Int) -> Unit)? = null,
     timedPauseUntil: java.time.Instant? = null,
@@ -148,6 +149,7 @@ fun DispatchInbox(
     }
     var loading by remember { mutableStateOf(false) }
     var assignmentsLoaded by remember(repository, authenticatedDriverId) { mutableStateOf(false) }
+    var assignmentsCheckedAt by remember(repository, authenticatedDriverId) { mutableStateOf<java.time.Instant?>(null) }
     var relaunchRevision by remember(repository, authenticatedDriverId) { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var acceptingRideId by remember { mutableStateOf<String?>(null) }
@@ -231,6 +233,7 @@ fun DispatchInbox(
                             waitStartedAt = next.waitStartedAt ?: old.waitStartedAt)
                     }
                     assignmentsLoaded = true
+                    assignmentsCheckedAt = java.time.Instant.now()
                 }
                 consecutiveFailures = 0
                 error = null
@@ -1202,9 +1205,10 @@ fun DispatchInbox(
         } else Modifier
         Column(Modifier.fillMaxWidth().then(ridesArea), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!historyOnly) {
-        if (fixedGpsPage && !showScheduled && featuredRide == null && !occupied && !showRequestList && error == null) {
+        if (fixedGpsPage && !showScheduled && featuredRide == null && !occupied && !showRequestList) {
             Text("Solicitudes de viaje", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-            Text(if (loading) "Consultando carreras…" else "No hay carreras disponibles por ahora.", color = Color(0xFF52677E))
+            DriverWaitingPanel(vehicles, driverPaused, loading, error, offersSyncError, offerPresenceConfirmedAt,
+                assignmentsCheckedAt, now, onRefresh = { refresh++ })
         }
         if (showRequestList) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1452,6 +1456,59 @@ fun DispatchInbox(
                     }
                 }
             }
+        }
+    }
+}
+
+internal fun presenceFresh(confirmed: java.time.Instant?, now: java.time.Instant): Boolean =
+    confirmed != null && java.time.Duration.between(confirmed, now).seconds in 0..15
+
+@Composable
+private fun DriverWaitingPanel(vehicles: List<Vehicle>, paused: Boolean, loading: Boolean, readError: String?,
+    offerError: String?, confirmed: java.time.Instant?, checked: java.time.Instant?, now: java.time.Instant, onRefresh: () -> Unit) {
+    val ink = Color(0xFF112A49)
+    val good = !paused && readError == null && offerError == null && presenceFresh(confirmed, now)
+    val accent = if (good) Color(0xFF146347) else Color(0xFF825000)
+    val status = when {
+        paused -> "EN PAUSA"
+        readError != null || offerError != null -> "CONEXIÓN POR VERIFICAR"
+        good -> "DISPONIBLE EN CENTRAL"
+        else -> "EN LÍNEA · VERIFICANDO"
+    }
+    val units = vehicles.mapNotNull { it.unidad }.distinct()
+    val unitLabel = when (units.size) { 0 -> "Conductor Movitour"; 1 -> "Conductor · Unidad " + units.first(); else -> "Unidades · " + units.joinToString(", ") }
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = ink,
+        contentColor = Color.White) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(unitLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Surface(color = if (good) Color(0xFFDDF3E7) else Color(0xFFFFE7A3), contentColor = accent,
+                shape = MaterialTheme.shapes.small) {
+                Text(status, Modifier.padding(horizontal = 10.dp, vertical = 7.dp), fontWeight = FontWeight.Bold)
+            }
+            if (good) Text("Central confirmó tu disponibilidad.", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            else if (paused) Text("Las ofertas libres están pausadas.", color = Color.White)
+            else Text("La disponibilidad aún no está confirmada.", color = Color.White)
+        }
+    }
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD6E2ED))) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Surface(Modifier.size(70.dp), color = Color(0xFFFFE7A3), shape = androidx.compose.foundation.shape.CircleShape) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("•••", color = ink, fontWeight = FontWeight.ExtraBold, fontSize = 27.sp)
+                }
+            }
+            Text(when { readError != null -> "No se pudo consultar"; offerError != null -> "Ofertas por verificar"; loading || checked == null -> "Consultando carreras…"; else -> "No hay carreras disponibles por ahora." },
+                color = ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(when { readError != null || offerError != null -> "Comprueba tu conexión y actualiza la consulta.";
+                paused -> "Vuelve a En Línea para recibir nuevas ofertas.";
+                else -> "Las solicitudes nuevas aparecerán aquí. No necesitas mantener el mapa abierto." },
+                color = Color(0xFF52677E), textAlign = TextAlign.Center)
+            checked?.let { Text("Última consulta de asignaciones · " + it.atZone(java.time.ZoneId.of("America/Guayaquil")).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")),
+                color = Color(0xFF52677E), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center) }
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            OutlinedButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text("Actualizar carreras") }
         }
     }
 }

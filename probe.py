@@ -528,7 +528,13 @@ def test_map_and_navigation():
  adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
  time.sleep(6)
  find('Solicitudes de viaje')
+ find('Conductor · Unidad 105',exact=True)
+ find('No hay carreras disponibles por ahora.',exact=True)
+ find('Última consulta de asignaciones')
+ find('Actualizar carreras',True,exact=True)
+ find('No hay carreras disponibles por ahora.',exact=True)
  assert_no_map()
+ shot('en-linea-en-espera')
  adb('shell','run-as',app,'touch','files/qa-active-map')
  find('EN CAMINO',exact=True)
  def verify_point(lat,lon,name):

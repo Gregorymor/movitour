@@ -183,6 +183,7 @@ internal fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boole
 fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<String>, deadlines: MutableMap<String,Long>,
                 paused: Boolean = false, sessionReady: Boolean = true, showPrompt: Boolean = true,
                 onAvailabilityError: (String?) -> Unit = {},
+                onPresenceConfirmation: (java.time.Instant?) -> Unit = {},
                 chatClient: SupabaseClient? = null, visibleChatRoom: String? = null) {
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -227,6 +228,7 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
     val requestedReady by rememberUpdatedState(sessionReady)
     val backgroundAllowed by rememberUpdatedState(enabled)
     val reportAvailability by rememberUpdatedState(onAvailabilityError)
+    val reportPresence by rememberUpdatedState(onPresenceConfirmation)
     LaunchedEffect(repo) {
         // Serialize presence changes: an in-flight heartbeat must finish before sending Pause.
         var confirmed: Boolean? = null
@@ -243,6 +245,7 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
                     if (!desired && confirmed == false) true
                     else kotlinx.coroutines.withTimeoutOrNull(8_000L) { repo.sharedOffersOnline(desired) } == true
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+                reportPresence(if (ok && desired) java.time.Instant.now() else null)
                 if (ok) confirmed = desired
                 else confirmed = null
                 failures = if (ok || !requestedReady) 0 else failures + 1

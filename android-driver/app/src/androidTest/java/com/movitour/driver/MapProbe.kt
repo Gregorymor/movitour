@@ -367,6 +367,10 @@ class MapProbe : Instrumentation() {
             check(com.movitour.driver.ui.pickupCoordinates("https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886") == (-2.178 to -79.886))
             android.util.Log.i("MapProbe","pickup distance checks passed")
         }
+        val probeNow = java.time.Instant.now()
+        check(com.movitour.driver.ui.presenceFresh(probeNow.minusSeconds(5), probeNow))
+        check(!com.movitour.driver.ui.presenceFresh(probeNow.minusSeconds(16), probeNow))
+        check(!com.movitour.driver.ui.presenceFresh(null, probeNow))
         check(com.movitour.driver.ui.checkoutSameAmount(true, 4.0, "\$4.00"))
         check(!com.movitour.driver.ui.checkoutSameAmount(true, 5.50, "\$8.00"))
         check(!com.movitour.driver.ui.checkoutSameAmount(false, 4.0, "\$4.00"))
