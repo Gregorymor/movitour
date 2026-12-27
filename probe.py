@@ -53,7 +53,7 @@ def find_scrolled(label,tap=False,exact=True):
  width,height=map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1])
  for attempt in range(6):
   tree=ET.fromstring(fresh_ui())
-  choices=[n for n in tree.iter('node') if (n.get('text','')==label if exact else n.get('text','').startswith(label))]
+  choices=[n for n in tree.iter('node') if (n.get('text','')==label if exact else n.get('text','').startswith(label)) or n.get('content-desc','')==label]
   if any((int(re.findall(r'\d+',n.get('bounds'))[3])-int(re.findall(r'\d+',n.get('bounds'))[1]))>20 for n in choices):
    return find(label,tap,exact)
   adb('shell','input','swipe',str(width*22//100),str(height*75//100),str(width*22//100),str(height*41//100),'500')
@@ -250,11 +250,13 @@ def test_offer_and_checkout():
  assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'El aviso no debe reaparecer'
  print('OK el rechazo y el vencimiento conservan ambas carreras disponibles',flush=True)
  
- # Tap the exact released offer in the new vertical list, not a neighboring card.
- find('Disponibles',True)
- find('En espera',True)
- find_scrolled('TEST-001',True)
+ # Find the exact action by its accessibility description, not a possibly overlapping label.
+ find('Solicitudes de viaje',exact=True)
+ find_scrolled('Abrir solicitud TEST-001',True,exact=True)
  find('Solicitud de viaje',exact=True)
+ find('TEST-001',exact=True)
+ find('Referencia: Puerta azul',exact=True)
+ assert_no_map()
  find_scrolled('Minutos para llegar al origen')
  find_scrolled('10',True)
  find('Aceptar carrera',True)
@@ -301,7 +303,9 @@ def test_offer_and_checkout():
   else: adb('shell','settings','delete','global','stay_on_while_plugged_in')
  print('OK pantalla despierta durante carrera aceptada',flush=True)
  boarding_button=find('A bordo')
+ find('Centrar en mi ubicación',exact=True)
  map_lines=[line for line in adb('logcat','-d','-s','MapProbe:I').decode().splitlines() if 'mapBounds ' in line]
+ assert map_lines, 'Accepted trip must create a GPS map'
  if map_lines:
   map_top,map_bottom=map(int,map_lines[-1].split('mapBounds ')[1].split())
   assert heading[1] < map_top < map_bottom <= boarding_button[1], (heading,map_top,map_bottom,boarding_button)

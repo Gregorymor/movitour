@@ -473,7 +473,7 @@ class MapProbe : Instrumentation() {
                                     readRelaunches = { emptySet() },
                                     confirmAssignment = { id,minutes -> check(minutes==10); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
                                     rejectAssignment = { id -> check(testOffers && id == "TEST-001"); released = id; true },
-                                    confirmBroadcast = { id,minutes -> check(testOffers && released == id && minutes == 10 && accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
+                                    confirmBroadcast = { id,minutes -> android.util.Log.i("MapProbe","synthetic accept requested $id, released=$released, eta=$minutes, accepted=$accepted"); check(testOffers && released == id && minutes == 10 && accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
                                     readPassenger = { id ->
                                         check(testOffers && accepted == id && progress in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED))
                                         com.movitour.driver.data.AssignedPassenger("Pasajero Ejemplo", "0900000000", "Parque Centenario", "Puerta de prueba", "-2.178,-79.886", "Malecón 2000", "Entrada de prueba", "https://maps.google.com/?q=-2.192,-79.878")

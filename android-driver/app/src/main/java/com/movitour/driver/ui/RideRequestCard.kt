@@ -101,7 +101,7 @@ internal fun RideRequestCard(ride: AssignedRide, driverFix: Location?, newest: B
     }
     val shape = RoundedCornerShape(16.dp)
     val border = BorderStroke(if (newest) 2.dp else 1.dp, if (newest) requestGold else Color(0xFFD9E3EE))
-    if (onOpen != null) Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth(), color = Color.White,
+    if (onOpen != null) Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Abrir solicitud ${ride.number}" }, color = Color.White,
         shape = shape, border = border) { details() }
     else Surface(modifier = Modifier.fillMaxWidth(), color = Color.White, shape = shape, border = border) { details() }
 }
