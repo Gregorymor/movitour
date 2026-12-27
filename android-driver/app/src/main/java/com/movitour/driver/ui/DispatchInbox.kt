@@ -717,6 +717,9 @@ fun DispatchInbox(
                         val sec = ms.coerceAtLeast(0L) / 1000
                         return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", sec/3600, sec/60%60, sec%60)
                     }
+                    Text("Pasajero · "+currentRide.passenger, color = finishBlue, fontWeight = FontWeight.SemiBold)
+                    Text("Servicio · "+ecuadorRideDate(currentRide.requestedTime), color = finishSlate)
+                    currentRide.assignedUnit?.takeIf { it.isNotBlank() }?.let { Text("Unidad · "+it, color = finishSlate) }
                     Surface(color = Color(0xFFE5F6EF), contentColor = Color(0xFF11553E),
                         shape = finishShape, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
@@ -727,19 +730,17 @@ fun DispatchInbox(
                                 Text("Confirma con Central si incluye los adicionales.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Text("Pasajero · "+currentRide.passenger, color = finishBlue, fontWeight = FontWeight.SemiBold)
-                    Text("Servicio · "+ecuadorRideDate(currentRide.requestedTime), color = finishSlate)
-                    currentRide.assignedUnit?.takeIf { it.isNotBlank() }?.let { Text("Unidad · "+it, color = finishSlate) }
                     Surface(color = Color(0xFFEDF3F9), shape = finishShape, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("ORIGEN", color = finishSlate, style = MaterialTheme.typography.labelMedium)
+                            Text("ORIGEN", color = finishBlue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                             Text(currentRide.origin.ifBlank { "Sin dirección" }, color = finishBlue)
                             currentRide.originReference?.takeIf { it.isNotBlank() }?.let { Text(it, color = finishSlate) }
                             data.stops.forEachIndexed { index, address ->
                                 Text("PARADA ADICIONAL "+(index+1), color = Color(0xFF795000), style = MaterialTheme.typography.labelMedium)
                                 Text(address, color = finishBlue)
                             }
-                            Text("DESTINO ASIGNADO", color = finishSlate, style = MaterialTheme.typography.labelMedium)
+                            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Color(0xFFCCD9E7))
+                            Text("DESTINO ASIGNADO", color = finishBlue, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                             Text(currentRide.destination.ifBlank { "Sin dirección" }, color = finishBlue)
                             currentRide.destinationReference?.takeIf { it.isNotBlank() }?.let { Text(it, color = finishSlate) }
                         }
@@ -908,54 +909,49 @@ fun DispatchInbox(
                             "" -> "FORMA DE PAGO SIN REGISTRAR"
                             else -> method.uppercase(java.util.Locale.ROOT)
                         }
-                        if (checkout.direct) {
-                            val amountInk = if (amountReady) Color(0xFF14553C) else Color(0xFF915300)
-                            Surface(modifier = Modifier.fillMaxWidth().heightIn(min = 146.dp),
-                                shape = MaterialTheme.shapes.large, shadowElevation = 3.dp,
-                                border = androidx.compose.foundation.BorderStroke(2.dp, amountInk),
-                                color = if (amountReady) Color(0xFFE8F4ED) else Color(0xFFFFF2CB), contentColor = amountInk) {
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
-                                    Text("TARIFA A COBRAR", fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        val driverAmount = ride.driverFare.trim().ifBlank { "Por confirmar" }
+                        val duplicateAmount = checkoutSameAmount(checkout.direct, checkout.amount, driverAmount)
+                        val amountInk = if (checkout.direct && !amountReady) Color(0xFF915300) else Color(0xFF14553C)
+                        Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, shadowElevation = 2.dp,
+                            color = if (checkout.direct && !amountReady) Color(0xFFFFF2CB) else Color(0xFFE8F4ED),
+                            border = androidx.compose.foundation.BorderStroke(2.dp, amountInk)) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (checkout.direct) {
+                                    Text("TARIFA A COBRAR", color = amountInk, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                                     Text(if (amountReady) java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US).format(checkout.amount!!) else "IMPORTE SIN CONFIRMAR",
-                                        fontSize = if (amountReady) 48.sp else 24.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                                        color = amountInk, fontSize = if (amountReady) 46.sp else 24.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                                    HorizontalDivider(color = Color(0xFFB7CDDF))
+                                } else {
+                                    Text("No cobres al pasajero.", color = navy, fontWeight = FontWeight.Bold)
+                                    if (registered in listOf("efectivo","transferencia")) Text("La forma registrada en Central difiere del crédito. Solicita revisión antes de cerrar.", color = Color(0xFF8C4500))
                                 }
-                            }
-                            if (needsCashConfirmation) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = received, onCheckedChange = { received = it })
-                                Text("Confirmo que recibí el pago")
-                            } else if (!amountReady) Text("Central no registró un precio al pasajero. Solicita el importe antes de cerrar.")
-                        } else {
-                            Text("No cobres al pasajero.", fontWeight = FontWeight.Bold)
-                            if (registered in listOf("efectivo","transferencia")) Text("La forma registrada en Central difiere del crédito. Solicita revisión antes de cerrar.", color = Color(0xFF8C4500))
-                        }
-                        Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-                            color = Color(0xFFEAF3FC), contentColor = navy,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6B98BB))) {
-                            Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("FORMA DE PAGO", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text("FORMA DE PAGO", color = navy, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 if (canSwitch) {
                                     listOf("efectivo", "transferencia").forEach { option ->
                                         Row(Modifier.fillMaxWidth().selectable(selected = method == option, enabled = !closing,
                                             role = Role.RadioButton, onClick = { if (method != option) { method = option; received = false } }),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             RadioButton(selected = method == option, onClick = null)
-                                            Text(option.replaceFirstChar { it.uppercase() }, Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+                                            Text(option.replaceFirstChar { it.uppercase() }, Modifier.padding(12.dp), color = navy, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                } else Text(methodLabel, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center)
-                                Spacer(Modifier.height(8.dp))
-                                HorizontalDivider(color = Color(0xFFB7CDDF))
-                                Spacer(Modifier.height(8.dp))
-                                // Only the assigned driver's fare, never the confidential passenger/company fare.
-                                val driverAmount = ride.driverFare.trim().ifBlank { "Por confirmar" }
-                                Text("TU TARIFA", fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center, color = Color(0xFF14553C))
-                                Text(driverAmount, modifier = Modifier.fillMaxWidth(),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = if (driverAmount.contains('$')) 42.sp else 22.sp,
-                                    color = Color(0xFF14553C), textAlign = TextAlign.Center)
+                                } else Text(methodLabel, color = navy, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, textAlign = TextAlign.Center)
+                                // Retain a distinct driver fare; a numerically equal direct total needs no second label/value.
+                                if (!duplicateAmount) {
+                                    HorizontalDivider(color = Color(0xFFB7CDDF))
+                                    Text("TU TARIFA", fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center, color = Color(0xFF14553C))
+                                    Text(driverAmount, modifier = Modifier.fillMaxWidth(), fontWeight = FontWeight.ExtraBold,
+                                        fontSize = if (driverAmount.contains('$')) 32.sp else 22.sp,
+                                        color = Color(0xFF14553C), textAlign = TextAlign.Center)
+                                }
                             }
                         }
+                        if (needsCashConfirmation) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = received, onCheckedChange = { received = it })
+                            Text("Confirmo que recibí el pago")
+                        } else if (checkout.direct && !amountReady) Text("Central no registró un precio al pasajero. Solicita el importe antes de cerrar.")
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth().selectableGroup()) {
                             for (n in 1..5) {
@@ -1458,6 +1454,12 @@ fun DispatchInbox(
             }
         }
     }
+}
+
+internal fun checkoutSameAmount(direct: Boolean, amount: Double?, driverFare: String): Boolean {
+    if (!direct || amount == null || !amount.isFinite() || amount <= 0 || amount > 100_000) return false
+    val driver = driverFare.trim().removePrefix("$").replace(",", "").trim().toBigDecimalOrNull() ?: return false
+    return java.math.BigDecimal.valueOf(amount).setScale(2, java.math.RoundingMode.HALF_UP).compareTo(driver.setScale(2, java.math.RoundingMode.HALF_UP)) == 0
 }
 
 internal fun combineTripNote(existing: String, spoken: String): String =
