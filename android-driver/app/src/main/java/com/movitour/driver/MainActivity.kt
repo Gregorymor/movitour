@@ -126,6 +126,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
     val scope = rememberCoroutineScope()
     val quick = remember { QuickAccess(availabilityContext as MainActivity) }
     var enrollQuick by remember { mutableStateOf(false) }
+    var passwordLoginAt by remember { mutableLongStateOf(0L) }
     fun enter(refresh: String?, phone: String?, code: String?) {
         if (busy || session != null) return
         busy = true
@@ -155,8 +156,8 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                     phone != null && code != null -> client.auth.verifyPhoneOtp(
                         io.github.jan.supabase.auth.OtpType.Phone.SMS, phone, code)
                     else -> client.auth.signInWith(Email) {
-                    email = loginEmail
-                    password = loginPassword
+                        email = loginEmail
+                        password = loginPassword
                     }
                 }
                 checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
@@ -180,6 +181,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                             }
                         }
                     }
+                    passwordLoginAt = if (refresh == null && phone == null) android.os.SystemClock.elapsedRealtime() else 0L
                     enrollQuick = false
                     logoutAction = { quick.clear(); client.auth.signOut() }
                     accountClient = client
@@ -340,7 +342,10 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                         goOnline()
                     }, dispatchDraft = assignmentCancellationDraft)
                     DriverDestination.PassengerChat -> TripChat(accountClient, true) { destination = DriverDestination.Passenger }
-                    DriverDestination.Profile -> accountClient?.let { DriverProfileScreen(it, current.second, goOnline) }
+                    DriverDestination.Profile -> accountClient?.let {
+                        LinkWhatsApp(it, publicKey, passwordLoginAt)
+                        DriverProfileScreen(it, current.second, goOnline)
+                    }
                     DriverDestination.Referrals -> DriverReferralsPanel()
                     DriverDestination.Account -> accountClient?.let { FinanceScreen(it) }
                     else -> key(destination) {

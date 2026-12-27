@@ -80,7 +80,7 @@ internal class QuickAccess(private val activity: MainActivity) {
 internal const val AUTH_HOST = "https://proqjyarbrwqfzoottng.supabase.co"
 
 // The bundled SDK's OTP sender cannot specify WhatsApp. Never fall back to SMS.
-internal suspend fun requestWhatsApp(number: String, key: String): Boolean = withContext(Dispatchers.IO) {
+internal suspend fun requestWhatsApp(number: String, key: String, linkToken: String? = null): Boolean = withContext(Dispatchers.IO) {
     require(number.matches(Regex("\\+[1-9][0-9]{7,14}")))
     fun connection(path: String) = (java.net.URL("$AUTH_HOST/auth/v1/$path").openConnection() as HttpsURLConnection).apply {
         connectTimeout = 10000
@@ -91,20 +91,40 @@ internal suspend fun requestWhatsApp(number: String, key: String): Boolean = wit
     val settings = connection("settings")
     val enabled = try {
         val json = JSONObject(settings.inputStream.bufferedReader().use { it.readText() })
-        json.getJSONObject("external").optBoolean("phone") &&
+        json.getJSONObject("external").optBoolean("phone") && !json.optBoolean("phone_autoconfirm", true) &&
             json.optString("sms_provider") in setOf("twilio", "twilio_verify")
     } finally { settings.disconnect() }
     if (!enabled) return@withContext false
-    val send = connection("otp")
+    val send = connection(if (linkToken == null) "otp" else "user")
     try {
-        send.requestMethod = "POST"
+        send.requestMethod = if (linkToken == null) "POST" else "PUT"
+        if (linkToken != null) send.setRequestProperty("Authorization", "Bearer $linkToken")
         send.doOutput = true
         send.setRequestProperty("Content-Type", "application/json")
         send.outputStream.bufferedWriter().use {
             it.write(JSONObject().put("phone", number).put("channel", "whatsapp")
-                .put("create_user", false).toString())
+                .apply { if (linkToken == null) put("create_user", false) }.toString())
         }
         check(send.responseCode in 200..299)
         true
     } finally { send.disconnect() }
+}
+
+// Confirm the change without replacing the signed-in driver's session.
+internal suspend fun confirmPhone(key: String, phone: String, code: String) = withContext(Dispatchers.IO) {
+    val verify = java.net.URL("$AUTH_HOST/auth/v1/verify").openConnection() as HttpsURLConnection
+    try {
+        verify.connectTimeout = 10000
+        verify.readTimeout = 12000
+        verify.instanceFollowRedirects = false
+        verify.requestMethod = "POST"
+        verify.doOutput = true
+        verify.setRequestProperty("apikey", key)
+        verify.setRequestProperty("Content-Type", "application/json")
+        verify.outputStream.bufferedWriter().use {
+            it.write(JSONObject().put("phone", phone).put("type", "phone_change")
+                .put("token", code).toString())
+        }
+        check(verify.responseCode in 200..299)
+    } finally { verify.disconnect() }
 }

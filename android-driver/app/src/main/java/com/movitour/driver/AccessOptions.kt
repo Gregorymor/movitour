@@ -12,6 +12,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.SupabaseClient
 
 @Composable
 internal fun AccessOptions(
@@ -71,7 +73,27 @@ internal fun AccessOptions(
 }
 
 @Composable
-private fun WhatsAppAccess(key: String, dismiss: () -> Unit, verify: (String,String) -> Unit) {
+internal fun LinkWhatsApp(client: SupabaseClient, key: String, lastLogin: Long) {
+    var open by remember(client) { mutableStateOf(false) }
+    var linked by remember(client) { mutableStateOf(client.auth.currentUserOrNull()?.phoneConfirmedAt != null) }
+    var expired by remember(client) { mutableStateOf(false) }
+    if (linked) Text("Teléfono verificado para el acceso")
+    else {
+        OutlinedButton(onClick = {
+            expired = lastLogin == 0L || android.os.SystemClock.elapsedRealtime() - lastLogin > 300000L
+            open = !expired
+        }) { Text("Vincular WhatsApp") }
+        if (expired) Text("Para vincular tu número, ingresa con correo y contraseña y vuelve aquí en los primeros 5 minutos.")
+        if (open) WhatsAppAccess(key, { open = false }, client, lastLogin) { _, _ ->
+            open = false
+            linked = true
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppAccess(key: String, dismiss: () -> Unit, link: SupabaseClient? = null,
+    lastLogin: Long = 0L, verify: (String,String) -> Unit) {
     val scope = rememberCoroutineScope()
     var phone by remember { mutableStateOf("+593") }
     var code by remember { mutableStateOf("") }
@@ -85,18 +107,23 @@ private fun WhatsAppAccess(key: String, dismiss: () -> Unit, verify: (String,Str
         notice = ""
         scope.launch {
             try {
-                if (requestWhatsApp(phone,key)) {
+                if (link != null) {
+                    check(android.os.SystemClock.elapsedRealtime() - lastLogin <= 300000L)
+                    check(link.auth.retrieveUserForCurrentSession().phone.isNullOrBlank())
+                }
+                val token = link?.let { checkNotNull(it.auth.currentAccessTokenOrNull()) }
+                if (requestWhatsApp(phone,key,token)) {
                     wait = 60
                     code = ""
                     sent = true
-                } else notice = "WhatsApp aún no está habilitado en Movitour. Ingresa con tu correo."
+                } else notice = "WhatsApp aún no está habilitado en Movitour. Puedes seguir usando tu correo."
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { notice = "No se pudo solicitar el código. Revisa el número o usa tu correo." }
             finally { sending = false }
         }
     }
     AlertDialog(onDismissRequest = dismiss,
-        title = { Text(if (sent) "Ingresa el código" else "Acceso por WhatsApp") },
+        title = { Text(if (sent) "Ingresa el código" else if (link != null) "Vincular WhatsApp" else "Acceso por WhatsApp") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (sent) {
@@ -108,7 +135,7 @@ private fun WhatsAppAccess(key: String, dismiss: () -> Unit, verify: (String,Str
                         Text(if (wait > 0) "Reenviar en $wait s" else "Reenviar código")
                     }
                 } else {
-                    Text("Usa el teléfono verificado de tu cuenta de conductor, con el código de país.")
+                    Text(if (link != null) "Este número permitirá entrar a tu cuenta. Usa solo tu número personal con el código de país." else "Usa el teléfono verificado de tu cuenta de conductor, con el código de país.")
                     OutlinedTextField(phone, { phone = "+" + it.filter(Char::isDigit).take(15) },
                         enabled = !sending, label = { Text("Teléfono") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
@@ -117,7 +144,23 @@ private fun WhatsAppAccess(key: String, dismiss: () -> Unit, verify: (String,Str
             }
         },
         confirmButton = { Button(enabled = !sending && (if (sent) code.length == 6 else phone.length >= 9),
-            onClick = { if (sent) verify(phone,code) else send() }) {
+            onClick = {
+                if (!sent) send()
+                else if (link == null) verify(phone,code)
+                else {
+                    sending = true
+                    scope.launch {
+                        try {
+                            confirmPhone(key, phone, code)
+                            val user = link.auth.retrieveUserForCurrentSession()
+                            check(user.phoneConfirmedAt != null && user.phone?.trimStart('+') == phone.drop(1))
+                            verify(phone,code)
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { notice = "No se confirmó el número. Revisa tu código." }
+                        finally { sending = false }
+                    }
+                }
+            }) {
             Text(if (sending) "Solicitando…" else if (sent) "Verificar" else "Enviar código")
         } },
         dismissButton = { TextButton(onClick = dismiss) { Text("Volver") } }
