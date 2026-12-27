@@ -88,6 +88,7 @@ def test_driver_safety():
  assert b'Seguridad y emergencias' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert_no_driver_crash()
 def test_offer_and_checkout():
+ adb('emu','geo','fix','-79.889','-2.181')
  # Test the real offer UI against fictional assignments without making any API calls.
  adb('shell','am','force-stop',app)
  adb('logcat','-c')

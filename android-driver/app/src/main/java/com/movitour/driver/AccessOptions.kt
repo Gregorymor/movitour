@@ -40,7 +40,7 @@ internal fun AccessOptions(
                 }
             }) {
             Icon(Icons.Outlined.Fingerprint, null, Modifier.size(22.dp))
-            Text(if (enroll) " Al ingresar" else " Huella")
+            Text(if (enroll) "Al ingresar" else "Huella", modifier = Modifier.padding(start = 4.dp))
         }
         OutlinedButton(enabled = !busy && !prompting, modifier = Modifier.weight(1f),
             onClick = { whatsapp = true }) { Text("WhatsApp") }

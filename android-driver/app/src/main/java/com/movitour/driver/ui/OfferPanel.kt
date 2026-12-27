@@ -99,7 +99,9 @@ private fun OfferMap(ride:AssignedRide,fix:Location?,height:Dp) {
         }
         here?.let { map.addCircle(CircleOptions().center(it).radius(9.0).strokeWidth(3*density).strokeColor(-1).fillColor(0xff1466ea.toInt())) }
         pin(a,"A",blue);pin(b,"B",green)
-        val points=listOfNotNull(a,b,here).distinct()
+        val stops=listOfNotNull(a,b).distinct()
+        // A remote fix must not shrink the pickup and destination into a single pin.
+        val points=if(stops.size==2) stops else stops.ifEmpty { listOfNotNull(here) }
         val camera=when(points.size) {
             0 -> CameraUpdateFactory.newLatLngZoom(LatLng(-2.19,-79.89),11f)
             1 -> CameraUpdateFactory.newLatLngZoom(points.first(),16f)
