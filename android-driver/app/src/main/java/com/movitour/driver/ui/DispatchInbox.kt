@@ -1215,7 +1215,7 @@ fun DispatchInbox(
                 Text("Solicitudes de viaje", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 Text(if (newestPending.size == 1) "1 disponible" else "${newestPending.size} disponibles", color = navy, style = MaterialTheme.typography.labelMedium)
             }
-            newestPending.forEach { ride ->
+            newestPending.forEach { ride -> key(ride.id) {
                 RideRequestCard(ride, driverOfferFix, newest = ride.id == newestPending.firstOrNull()?.id,
                     compact = true, onOpen = {
                         if (acceptingRideId == null && !occupied && error == null) {
@@ -1226,7 +1226,7 @@ fun DispatchInbox(
                             picker = "Seleccionada"
                         }
                     })
-            }
+            } }
         }
         if (!fixedGpsPage || showScheduled) {
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

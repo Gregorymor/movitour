@@ -465,7 +465,7 @@ class MapProbe : Instrumentation() {
                                         else if (!testOffers && java.io.File(targetContext.filesDir, "qa-active-map").exists()) listOf(fixture.first().copy(status = RideStatus.ACCEPTED))
                                         else if (!testOffers) emptyList() else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "https://maps.example/pickup", destination = "Avenida de prueba", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0, originHasGps = true, originReference = "Puerta azul", destinationReference = "Entrada lateral") else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0,
-                                            announcedAt = java.time.Instant.now().minusSeconds(120L).toString()) +
+                                            announcedAt = java.time.Instant.parse(fixture.first().announcedAt!!).minusSeconds(120L).toString()) +
                                         if (progress == RideStatus.COMPLETED) listOf(
                                             earlier.copy(id = "PEND-CIERRE-1", number = "TEST-CIERRE-1", status = RideStatus.ACCEPTED, driverFare = "Por confirmar"),
                                             earlier.copy(id = "PEND-CIERRE-2", number = "TEST-CIERRE-2", status = RideStatus.ACCEPTED)
