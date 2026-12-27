@@ -283,7 +283,7 @@ fun DispatchInbox(
     androidx.activity.compose.BackHandler(enabled = canReturn, onBack = returnToRides)
     val scheduledRides = rides.filter { isScheduledRide(it, now) }.sortedBy { it.requestedTime }
     val activeRides = rides.filter { (it.status == RideStatus.PENDING || it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED) && !isScheduledRide(it, now) }
-    val started = activeRides.filter { it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED }
+    val started = activeRides.filter { !it.broadcast && (it.status == RideStatus.ACCEPTED || it.status == RideStatus.BOARDED) }
     val currentInProgress = started.firstOrNull { it.id == focusedRideId && (it.status == RideStatus.BOARDED || it.waitingForPassenger) }
         ?: started.firstOrNull { it.status == RideStatus.BOARDED }
         ?: started.firstOrNull { it.waitingForPassenger }
@@ -554,7 +554,6 @@ fun DispatchInbox(
                             reviewedRideIds = reviewedRideIds + ride.id
                             picker = "Seleccionada"
                         }) else null)
-                    if (action == "Seleccionada") RequestMapPreview(ride)
                     if(atrasada(ride)){Text("PENDIENTE ANTERIOR · Revisa con Central; no es una oferta nueva.",color=Color(0xFF912C39),fontWeight=FontWeight.Bold);HorizontalDivider();return@forEach}
                     val choice = inlineEta?.takeIf { it.first == ride.id }?.second
                     val available = !occupied && !loading && acceptingRideId == null
@@ -596,7 +595,6 @@ fun DispatchInbox(
                         }
                     }
                     RideRequestCard(ride, driverOfferFix, newest = true)
-                    RequestMapPreview(ride)
                     ArrivalTimeChoices(eta, valid) { eta = it }
                     if (!valid) Text("Verifica la disponibilidad de la carrera.", color = Color(0xFF9C2525))
                 }
@@ -1091,9 +1089,7 @@ fun DispatchInbox(
         val navRows = (navLabels.size + navColumns - 1)/navColumns
         val navHeight = if(fixedGpsPage) 48.dp * navRows + 5.dp * (navRows-1) else 18.dp
         val showRequestList = fixedGpsPage && !showScheduled && !occupied && newestPending.isNotEmpty() && error == null
-        val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else if(showRequestList)
-            minOf(198.dp, (maxHeight - navHeight - 12.dp).coerceAtLeast(56.dp) * 0.36f)
-        else minOf(524.dp, maxHeight*0.80f, (maxHeight - activeControlsHeight - navHeight - 12.dp).coerceAtLeast(56.dp))
+        val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else minOf(524.dp, maxHeight*0.80f, (maxHeight - activeControlsHeight - navHeight - 12.dp).coerceAtLeast(56.dp))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         if (canReturn && (historyOnly || page == DriverDestination.Alerts)) {
             Button(
@@ -1194,7 +1190,7 @@ fun DispatchInbox(
                     Text("Asignación liberada. La carrera sigue en Despacho.", color = navy)
                 }
                 acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                IntegratedDriverGps(vehicles, mapHeight, autoRequestLocation = !locationConsentManaged) { fix ->
+                IntegratedDriverGps(vehicles, mapHeight, autoRequestLocation = !locationConsentManaged, showMap = featuredRide != null) { fix ->
                     driverOfferFix = fix
                     if (showDispatchGpsSharing && fix != null) {
                         com.movitour.driver.DispatchLocationService.offerForegroundFix(repository, fix)
@@ -1210,6 +1206,10 @@ fun DispatchInbox(
         } else Modifier
         Column(Modifier.fillMaxWidth().then(ridesArea), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!historyOnly) {
+        if (fixedGpsPage && !showScheduled && featuredRide == null && !occupied && !showRequestList && error == null) {
+            Text("Solicitudes de viaje", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(if (loading) "Consultando carreras…" else "No hay carreras disponibles por ahora.", color = Color(0xFF52677E))
+        }
         if (showRequestList) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Solicitudes de viaje", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
@@ -1246,7 +1246,7 @@ fun DispatchInbox(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isScheduledRide(ride, now)) Text("PROGRAMADA", fontWeight = FontWeight.Bold, color = navy)
                     RideSummary(ride.number, ecuadorRideDate(ride.requestedTime), ride.passenger, ride.origin, ride.destination, ride.driverFare)
-                    if (!showScheduled) IntegratedRideNavigation(ride)
+                    if (!showScheduled && !ride.broadcast && ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED)) IntegratedRideNavigation(ride)
                     val status = when (ride.status) {
                         RideStatus.PENDING -> if (showScheduled) "Programada" else "Asignada"
                         RideStatus.ACCEPTED -> if (showScheduled) "Reservada" else "En camino"
@@ -1667,7 +1667,7 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
     ride.status in setOf(RideStatus.PENDING, RideStatus.ACCEPTED) && ride.scheduledRelease?.isAfter(now) == true
 
 @Composable
-internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoRequestLocation: Boolean = true, onFreshFix: (android.location.Location?) -> Unit = {}) {
+internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoRequestLocation: Boolean = true, showMap: Boolean = true, onFreshFix: (android.location.Location?) -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
@@ -1746,7 +1746,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
     DisposableEffect(Unit) { onDispose { notifyFix(null) } }
     val needsLocationSettings = !active || !listOf(android.location.LocationManager.GPS_PROVIDER,
         android.location.LocationManager.NETWORK_PROVIDER).any { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
-    DriverGoogleMap(fix, vehicles, mapHeight, foreground, hasFreshFix,
+    if (showMap) DriverGoogleMap(fix, vehicles, mapHeight, foreground, hasFreshFix,
         locationControlDescription = if (needsLocationSettings) "Ajustes GPS" else "Centrar en mi ubicación",
         onLocationUnavailable = if (needsLocationSettings) ({
             val settings = if (!permitted())
@@ -1762,7 +1762,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
 internal fun IntegratedRideNavigation(ride: AssignedRide) {
     var target by remember(ride.id) { mutableStateOf<TripRouteTarget?>(null) }
     val pickup = TripRouteTarget("Recogida", ride.origin, ride.originGps)
-    val dropoff = TripRouteTarget("Destino", ride.destination, null)
+    val dropoff = TripRouteTarget("Destino", ride.destination, ride.destinationGps)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RideNavButton("Mapa origen", Modifier.weight(1f), enabled = ride.origin.isNotBlank()) { target = pickup }
         RideNavButton("Mapa destino", Modifier.weight(1f), enabled = ride.destination.isNotBlank()) { target = dropoff }

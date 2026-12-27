@@ -326,7 +326,7 @@ def test_offer_and_checkout():
  active_labels={n.get('text') for n in active_xml.iter('node')}
  assert not {'Aceptar','Rechazar','Disponibles'} & active_labels, active_labels
  assert not any((label or '').startswith('TEST-001') for label in active_labels)
- shot('carrera-activa-controles-abajo')
+ shot('carrera-activa-mapa-despues-aceptar')
  # The mock confirms ETA is exactly 10; the transient success caption can be missed.
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
  assert_no_driver_crash()
@@ -443,6 +443,7 @@ def test_offer_and_checkout():
  adb('shell','run-as',app,'rm','-f','files/test-poll-unavailable')
  print('OK cierre confirmado por servidor pese al fallo de la lista',flush=True)
  find('Disponibles')
+ assert_no_map()
  assert not any('En destino' == (n.get('text') or '') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node'))
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
  print('OK progreso del conductor y pantalla En Línea sin registros anteriores',flush=True)
@@ -504,11 +505,20 @@ def test_compact_controls():
   adb('shell','wm','density','reset')
   adb('shell','settings','put','system','font_scale','1.0')
 
+def assert_no_map():
+ xml=fresh_ui()
+ assert all(x not in xml for x in [b"Mapa de solicitud", b"Mapa pendiente de puntos GPS", b"Centrar en mi ubicaci", b"Acercar mapa", b"Alejar mapa", b"Ajustes GPS"]), xml[:1000]
+
 def test_map_and_navigation():
  adb('shell','cmd','statusbar','collapse')
  adb('shell','am','force-stop',app)
+ adb('shell','run-as',app,'rm','-f','files/qa-active-map')
  adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
  time.sleep(6)
+ find('Solicitudes de viaje')
+ assert_no_map()
+ adb('shell','run-as',app,'touch','files/qa-active-map')
+ find('EN CAMINO',exact=True)
  def verify_point(lat,lon,name):
   for i in range(8):
    if i%2==0:adb('emu','geo','fix',str(lon),str(lat))
@@ -550,7 +560,7 @@ def test_map_and_navigation():
   lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
   top,bottom=map(int,[l for l in lines if 'mapBounds ' in l][-1].split('mapBounds ')[1].split())
   tab=find('En Línea')
-  footer=find('Disponibles')
+  footer=find('Detalles de la carrera')
   assert 0 < tab[3] <= top < bottom <= footer[1],(tab,top,bottom,footer)
   return top,bottom
  map_bounds=fixed_bounds()
@@ -567,8 +577,11 @@ def test_map_and_navigation():
  print('OK controles de mapa compactos, sin rótulo Ubicación',flush=True)
  size=adb('shell','wm','size').decode()
  w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
- assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
- print('OK mapa ampliado conserva su marco',flush=True)
+ assert map_bounds[1]-map_bounds[0]>=h*0.40,(map_bounds,h)
+ print('OK mapa de carrera confirmada conserva su marco',flush=True)
+ adb('shell','run-as',app,'rm','-f','files/qa-active-map')
+ find('Disponibles')
+ assert_no_map()
  def validate_responsive_controls(rects, max_rows=2):
   assert all(0<=a<c<=w and 0<=b<d<=h for a,b,c,d in rects),rects
   rows=[]
@@ -760,6 +773,8 @@ def test_map_and_navigation():
  find('En Línea',True)
  find('Programadas',True)
  adb('shell','input','keyevent','KEYCODE_BACK')
+ adb('shell','run-as',app,'touch','files/qa-active-map')
+ find('EN CAMINO',exact=True)
  adb('logcat','-c')
  verify_point(-2.186,-79.891,'regreso')
  fixed_bounds()
@@ -780,6 +795,9 @@ def test_map_and_navigation():
  verify_point(-2.179,-79.886,'mapa-recuperado')
  fixed_bounds()
  assert b'GPS conectado' not in adb('exec-out','cat','/sdcard/ui.xml')
+ adb('shell','run-as',app,'rm','-f','files/qa-active-map')
+ find('Disponibles')
+ assert_no_map()
  assert_no_driver_crash()
 
 def test_scheduled_assignment():
@@ -814,6 +832,7 @@ def test_active_assignment_release():
  find('Liberar asignación',True,exact=True)
  find('Asignación liberada. La carrera sigue en Despacho.',exact=True)
  find('Disponibles',exact=True)
+ assert_no_map()
  assert b'synthetic active assignment released; no network write' in adb('logcat','-d','-s','MapProbe:I')
  assert_no_driver_crash()
 
@@ -853,22 +872,22 @@ def test_request_cards():
   find('QA-OLD',exact=True)
   find('$4.25',exact=True)
   assert b'Nueva carrera' not in adb('exec-out','cat','/sdcard/ui.xml'), 'Previously seen offer must not re-alert'
-  shot('solicitudes-vertical')
+  assert_no_map()
+  shot('solicitudes-vertical-sin-mapa')
   adb('shell','run-as',app,'touch','files/qa-request-new')
   find('Nueva carrera')
   find('QA-LATEST',exact=True)
   find('$9.75',exact=True)
   find('Forma de pago · Efectivo',exact=True)
   find('Aceptar por $9.75',exact=True)
-  find('Mapa de solicitud',exact=True)
-  find('A y B · Puntos GPS confirmados; ruta por calles no calculada',exact=True)
-  shot('solicitud-mapa-precio')
+  assert_no_map()
+  shot('solicitud-precio-sin-mapa')
   find('Rechazar',True,exact=True)
   find('Nueva carrera')
   find('QA-NEW-FREE',exact=True)
   find('$6.10',exact=True)
   find('Forma de pago por confirmar',exact=True)
-  find('Mapa pendiente de puntos GPS autorizados',exact=True)
+  assert_no_map()
   find('Omitir',True,exact=True)
   find('Solicitudes de viaje')
   time.sleep(5)
@@ -896,7 +915,7 @@ def test_request_cards():
 
 
 errors=[]
-for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Notificaciones de chat: destino, duplicados y segundo plano",test_chat_notifications),("Solicitudes nuevas: lista, mapa, privacidad y relanzamiento",test_request_cards)]:
+for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Notificaciones de chat: destino, duplicados y segundo plano",test_chat_notifications),("Solicitudes nuevas: lista sin mapa, privacidad y relanzamiento",test_request_cards)]:
  try:
   scenario=re.sub(r"[^a-z0-9]+","-",name.lower()).strip("-")
   test()
