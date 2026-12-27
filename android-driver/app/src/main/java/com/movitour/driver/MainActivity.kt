@@ -1,7 +1,7 @@
 package com.movitour.driver
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -38,7 +38,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 private data class DriverAccess(@SerialName("id") val driverId: String, val vehiculos_asignados: List<Vehicle> = emptyList())
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var incomingRideAlert by mutableStateOf<RideAlertTarget?>(null)
 
     private fun receiveRideAlert(intent: android.content.Intent?) {
@@ -124,6 +124,101 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
     var logoutAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val quick = remember { QuickAccess(availabilityContext as MainActivity) }
+    var enrollQuick by remember { mutableStateOf(false) }
+    fun enter(refresh: String?, phone: String?, code: String?) {
+        if (busy || session != null) return
+        busy = true
+        error = null
+        val loginEmail = emailAddress.trim()
+        val loginPassword = secret
+        scope.launch {
+            var authenticated = false
+            try {
+                val client = createSupabaseClient(
+                    supabaseUrl = AUTH_HOST,
+                    supabaseKey = publicKey.trim()
+                ) {
+                    install(Auth) {
+                        autoLoadFromStorage = false
+                        autoSaveToStorage = false
+                        alwaysAutoRefresh = true
+                        // Keep the SDK retry job alive across background/foreground transitions.
+                        enableLifecycleCallbacks = false
+                    }
+                    install(Postgrest)
+                    install(Storage)
+                }
+                client.auth.awaitInitialization()
+                when {
+                    refresh != null -> client.auth.importSession(client.auth.refreshSession(refresh))
+                    phone != null && code != null -> client.auth.verifyPhoneOtp(
+                        io.github.jan.supabase.auth.OtpType.Phone.SMS, phone, code)
+                    else -> client.auth.signInWith(Email) {
+                    email = loginEmail
+                    password = loginPassword
+                    }
+                }
+                checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
+                authenticated = true
+                val access = client.postgrest.rpc("movitour_conductor", buildJsonObject {
+                    put("accion", "resumen")
+                    put("datos", buildJsonObject { put("modo", "portal") })
+                }).decodeAs<DriverAccess>()
+                if (access.driverId.isBlank()) {
+                    error = "La cuenta necesita un acceso activo de conductor."
+                } else {
+                    secret = ""
+                    if (refresh == null) {
+                        quick.clear()
+                        if (enrollQuick) {
+                            try {
+                                quick.enroll(access.driverId, checkNotNull(client.auth.currentSessionOrNull()).refreshToken)
+                            } catch (_: Exception) {
+                                quick.clear()
+                                error = "No se pudo activar la huella. Puedes continuar con tu cuenta."
+                            }
+                        }
+                    }
+                    enrollQuick = false
+                    logoutAction = { quick.clear(); client.auth.signOut() }
+                    accountClient = client
+                    fleet = access.vehiculos_asignados
+                    scope.launch {
+                        try {
+                            val vehicles = client.postgrest.rpc("movitour_mis_vehiculos_mapa").decodeList<Vehicle>()
+                            if (accountClient === client && vehicles.isNotEmpty()) {
+                                val registered = access.vehiculos_asignados.associateBy { it.placa?.trim()?.uppercase(java.util.Locale.ROOT) }
+                                fleet = vehicles.map { vehicle ->
+                                    val details = vehicle.placa?.trim()?.uppercase(java.util.Locale.ROOT)?.let(registered::get)
+                                    if (vehicle.unidadValor == null && details?.unidadValor != null)
+                                        vehicle.copy(unidadValor = details.unidadValor) else vehicle
+                                }
+                            }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { /* Conservar las placas del resumen. */ }
+                    }
+                    goOnline()
+                    session = DispatchRideRepository(client) to access.driverId
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: Exception) {
+                val detail = ex.message.orEmpty().lowercase()
+                error = when {
+                    authenticated -> "Identidad confirmada, pero no se pudo verificar el acceso de conductor. Contacta al administrador."
+                    refresh != null -> "No se pudo recuperar tu sesión. Ingresa con tu correo."
+                    phone != null -> "No se pudo verificar el código. Revisa si venció o intenta de nuevo."
+                    "invalid_credentials" in detail || "invalid login credentials" in detail -> "Correo o contraseña incorrectos."
+                    "email_not_confirmed" in detail || "email not confirmed" in detail -> "Confirma tu correo antes de ingresar."
+                    else -> "No se pudo autenticar. Comprueba la conexión o intenta ingresar en el portal web."
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     var reconnecting by remember { mutableStateOf(false) }
     LaunchedEffect(session, reconnecting) {
         val active = session ?: return@LaunchedEffect
@@ -157,11 +252,18 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
         activeClient.auth.sessionStatus.collect { status ->
             if (accountClient !== activeClient) return@collect
             reconnecting = status is SessionStatus.RefreshFailure || (status is SessionStatus.Initializing && activeClient.auth.currentSessionOrNull() == null)
+            if (status is SessionStatus.Authenticated && quick.exists()) {
+                session?.second?.let { driver ->
+                    runCatching { quick.rotate(driver, status.session.refreshToken) }
+                        .onFailure { quick.clear(); error = "Vuelve a activar la huella en tu próximo ingreso." }
+                }
+            }
             if (status is SessionStatus.NotAuthenticated) {
                 kotlinx.coroutines.delay(1500)
                 if (accountClient !== activeClient || activeClient.auth.sessionStatus.value !is SessionStatus.NotAuthenticated) return@collect
                 reconnecting = false
                 session?.first?.let { DispatchLocationService.stop(availabilityContext,it) }
+                quick.clear()
                 session = null
                 accountClient = null
                 logoutAction = null
@@ -308,82 +410,14 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                 Text("Bienvenido a Movitour", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF112A49), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text("Ingresa a tu cuenta para gestionar tus servicios.", color = Color(0xFF52677E), style = MaterialTheme.typography.bodyMedium)
                 HorizontalDivider(color = Color(0xFFE4EAF1))
+                AccessOptions(quick, publicKey, busy, enrollQuick, { enrollQuick = it }, ::enter)
                 OutlinedTextField(emailAddress, { emailAddress = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Contraseña") }, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Ver") } })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://viper.moviturs.com/conductores"))) }) { Text("¿Olvidaste tu contraseña?") }
                 Button(modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFCF27), contentColor = Color(0xFF112A49), disabledContainerColor = Color(0xFFFFE8A0), disabledContentColor = Color(0xFF48566A)), enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty(), onClick = {
-                    busy = true
-                    error = null
-                    val loginEmail = emailAddress.trim()
-                    val loginPassword = secret
-                    scope.launch {
-                        var authenticated = false
-                        try {
-                            val client = createSupabaseClient(
-                                supabaseUrl = "https://proqjyarbrwqfzoottng.supabase.co",
-                                supabaseKey = publicKey.trim()
-                            ) {
-                                install(Auth) {
-                                    autoLoadFromStorage = false
-                                    autoSaveToStorage = false
-                                    alwaysAutoRefresh = true
-                                    // Keep the SDK retry job alive across background/foreground transitions.
-                                    enableLifecycleCallbacks = false
-                                }
-                                install(Postgrest)
-                                install(Storage)
-                            }
-                            client.auth.awaitInitialization()
-                            client.auth.signInWith(Email) {
-                                email = loginEmail
-                                password = loginPassword
-                            }
-                            checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
-                            authenticated = true
-                            val access = client.postgrest.rpc("movitour_conductor", buildJsonObject {
-                                put("accion", "resumen")
-                                put("datos", buildJsonObject { put("modo", "portal") })
-                            }).decodeAs<DriverAccess>()
-                            if (access.driverId.isBlank()) {
-                                error = "La cuenta necesita un acceso activo de conductor."
-                            } else {
-                                secret = ""
-                                logoutAction = { client.auth.signOut() }
-                                accountClient = client
-                                fleet = access.vehiculos_asignados
-                                scope.launch {
-                                    try {
-                                        val vehicles = client.postgrest.rpc("movitour_mis_vehiculos_mapa").decodeList<Vehicle>()
-                                        if (accountClient === client && vehicles.isNotEmpty()) {
-                                            val registered = access.vehiculos_asignados.associateBy { it.placa?.trim()?.uppercase(java.util.Locale.ROOT) }
-                                            fleet = vehicles.map { vehicle ->
-                                                val details = vehicle.placa?.trim()?.uppercase(java.util.Locale.ROOT)?.let(registered::get)
-                                                if (vehicle.unidadValor == null && details?.unidadValor != null)
-                                                    vehicle.copy(unidadValor = details.unidadValor) else vehicle
-                                            }
-                                        }
-                                    } catch (e: CancellationException) { throw e }
-                                    catch (_: Exception) { /* Conservar las placas del resumen. */ }
-                                }
-                                goOnline()
-                                session = DispatchRideRepository(client) to access.driverId
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (ex: Exception) {
-                            val detail = ex.message.orEmpty().lowercase()
-                            error = when {
-                                authenticated -> "Contraseña aceptada, pero no se pudo verificar el acceso de conductor. Contacta al administrador."
-                                "invalid_credentials" in detail || "invalid login credentials" in detail -> "Correo o contraseña incorrectos."
-                                "email_not_confirmed" in detail || "email not confirmed" in detail -> "Confirma tu correo antes de ingresar."
-                                else -> "No se pudo autenticar. Comprueba la conexión o intenta ingresar en el portal web."
-                            }
-                        } finally {
-                            busy = false
-                        }
-                    }
+                    enter(null,null,null)
                 }) { Text(if (busy) "Ingresando…" else "Iniciar sesión", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
                     }
                 }

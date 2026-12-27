@@ -13,7 +13,7 @@ android {
         testInstrumentationRunner = "com.movitour.driver.MapProbe"
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1) + 100
-        versionName = "0.3.89"
+        versionName = "0.3.90"
         val ownerRouter = System.getenv("VIPER_ANDROID_ROUTE_ENDPOINT").orEmpty().trimEnd('/')
         require(ownerRouter.isBlank() || ownerRouter.matches(Regex("https://viper\\.moviturs\\.com/[A-Za-z0-9/_-]+")))
         buildConfigField("String", "VIPER_ROUTE_ENDPOINT", "\"$ownerRouter\"")
@@ -33,6 +33,7 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.compose.material3:material3")
     implementation("com.google.android.gms:play-services-maps:19.2.0")

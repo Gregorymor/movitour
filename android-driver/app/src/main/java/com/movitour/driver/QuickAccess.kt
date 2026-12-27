@@ -1,0 +1,110 @@
+package com.movitour.driver
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+// Only the public key can be used unattended (including during refresh).
+// Each use of the private key requires a new strong biometric match.
+internal class QuickAccess(private val activity: MainActivity) {
+    private val prefs = activity.getSharedPreferences("driver_access", 0)
+    private val alias = "movitour.quick.v1"
+    private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private fun cipher() = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
+    fun exists() = prefs.contains("sealed")
+    fun supported() = BiometricManager.from(activity).canAuthenticate(
+        BiometricManager.Authenticators.BIOMETRIC_STRONG
+    ) == BiometricManager.BIOMETRIC_SUCCESS
+
+    fun clear() {
+        prefs.edit().clear().apply()
+        runCatching { store.deleteEntry(alias) }
+    }
+
+    fun rotate(driver: String, token: String) {
+        if (prefs.getString("driver", null) != driver) return
+        require(token.isNotBlank())
+        val sealed = cipher().run {
+            init(Cipher.ENCRYPT_MODE, store.getCertificate(alias).publicKey)
+            doFinal(token.toByteArray())
+        }
+        prefs.edit().putString("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+    }
+
+    fun enroll(driver: String, token: String) {
+        check(supported())
+        clear()
+        KeyPairGenerator.getInstance("RSA", "AndroidKeyStore").apply {
+            initialize(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(2048)
+                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
+                .setUserAuthenticationRequired(true)
+                .setInvalidatedByBiometricEnrollment(true)
+                .build())
+            generateKeyPair()
+        }
+        prefs.edit().putString("driver", driver).apply()
+        rotate(driver, token)
+    }
+
+    fun unlock(result: (String?) -> Unit) {
+        runCatching {
+            val encrypted = Base64.decode(checkNotNull(prefs.getString("sealed", null)), Base64.NO_WRAP)
+            val operation = cipher().apply { init(Cipher.DECRYPT_MODE, store.getKey(alias, null)) }
+            val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) {
+                        result(runCatching { String(checkNotNull(auth.cryptoObject?.cipher).doFinal(encrypted)) }.getOrNull())
+                    }
+                    override fun onAuthenticationError(code: Int, message: CharSequence) = result(null)
+                })
+            prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Entrar a Movitour")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setNegativeButtonText("Cancelar").build(), BiometricPrompt.CryptoObject(operation))
+        }.onFailure { result(null) }
+    }
+}
+
+internal const val AUTH_HOST = "https://proqjyarbrwqfzoottng.supabase.co"
+
+// The bundled SDK's OTP sender cannot specify WhatsApp. Never fall back to SMS.
+internal suspend fun requestWhatsApp(number: String, key: String): Boolean = withContext(Dispatchers.IO) {
+    require(number.matches(Regex("\\+[1-9][0-9]{7,14}")))
+    fun connection(path: String) = (java.net.URL("$AUTH_HOST/auth/v1/$path").openConnection() as HttpsURLConnection).apply {
+        connectTimeout = 10000
+        readTimeout = 12000
+        instanceFollowRedirects = false
+        setRequestProperty("apikey", key)
+    }
+    val settings = connection("settings")
+    val enabled = try {
+        val json = JSONObject(settings.inputStream.bufferedReader().use { it.readText() })
+        json.getJSONObject("external").optBoolean("phone") &&
+            json.optString("sms_provider") in setOf("twilio", "twilio_verify")
+    } finally { settings.disconnect() }
+    if (!enabled) return@withContext false
+    val send = connection("otp")
+    try {
+        send.requestMethod = "POST"
+        send.doOutput = true
+        send.setRequestProperty("Content-Type", "application/json")
+        send.outputStream.bufferedWriter().use {
+            it.write(JSONObject().put("phone", number).put("channel", "whatsapp")
+                .put("create_user", false).toString())
+        }
+        check(send.responseCode in 200..299)
+        true
+    } finally { send.disconnect() }
+}
