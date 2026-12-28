@@ -53,6 +53,7 @@ for mode in ['enroll']:
 import json,http.server,threading
 n=0
 profiles=0
+dispatched=False
 class Handler(http.server.BaseHTTPRequestHandler):
  def log_message(self,*a):pass
  def do_GET(self):self.do_POST()
@@ -70,6 +71,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
    assert self.headers['Authorization']=='Bearer driver-test'+str(n)
    profiles+=1
    data=dict(id='demo',vehiculos_asignados=[])
+  elif self.path.startswith("/rest/v1/operaciones") and dispatched:
+   from datetime import datetime, timezone
+   stamp=datetime.now(timezone.utc).isoformat()
+   data=[dict(id="RIDE-94",estado="asignada",origen="Punto alfa",destino="Punto beta",valor_conductor=9.0,fecha_servicio=stamp,creado_en=stamp,numero_servicio="SIM-094")]
   payload=json.dumps(data).encode()
   self.send_response(status)
   self.send_header('Content-Type','application/json')
@@ -139,3 +144,20 @@ time.sleep(3)
 shot('vuelta')
 assert any(node.get('text')=='Disponibles' for node in ui())
 print('OK taxi flotante',flush=True)
+shell('input','keyevent','3')
+time.sleep(3)
+dispatched=True
+for attempt in range(12):
+ time.sleep(2)
+ labels=[node.get('text') for node in ui() if node.get('text')]
+ if 'Nueva carrera' in labels:
+  print('Oferta',labels,flush=True)
+  shot('alerta')
+  assert 'Punto alfa' in labels and 'Punto beta' in labels
+  print('OK oferta automática al minimizar',flush=True)
+  break
+else:
+ shot('sinoferta')
+ print(labels[:15])
+ print(adb('logcat','-d','-s','ActivityTaskManager:W')[-900:])
+ raise AssertionError('Sin apertura')
