@@ -203,6 +203,14 @@ def test_offer_and_checkout():
  find('Continuar carrera',True)
  heading=find('En camino',exact=True)
  verify_top_pixels('Ocupado')
+ # Active work cannot be paused even if the user drags or taps the availability status.
+ a,b,c,d=find('Ocupado',True,exact=True)
+ size=adb('shell','wm','size').decode()
+ width,height=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
+ adb('shell','input','swipe',str(min(c-10,width-int(width*.085))),str((b+d)//2),str(a+12),str((b+d)//2),'360')
+ find('Ocupado',exact=True)
+ assert b'Vuelvo' not in adb('exec-out','cat','/sdcard/ui.xml') and b'En pausa' not in adb('exec-out','cat','/sdcard/ui.xml')
+ shot('ocupado-protegido')
  # Temporarily shorten the idle timeout on the emulator, never on user devices.
  old_timeout=adb('shell','settings','get','system','screen_off_timeout').decode().strip()
  old_stay=adb('shell','settings','get','global','stay_on_while_plugged_in').decode().strip()
@@ -818,6 +826,15 @@ def test_relaunch():
  find('RELAUNCH-001')
  find('Responde en')
  shot('relanzamiento-segundo-plano')
+ assert b'relaunch decision open_exact' in adb('logcat','-d','-s','MapProbe:I')
+ # Simulate the notification shade/activity briefly leaving RESUMED after verified handoff.
+ adb('shell','input','keyevent','KEYCODE_HOME')
+ time.sleep(1)
+ adb('shell','am','start','-n',app+'/.MainActivity')
+ find('RELAUNCH-001')
+ find('Responde en')
+ shot('relanzamiento-retorno-lifecycle')
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'relaunch decision open_exact')==1
  assert b'synthetic relaunch ledger dedupe and persistent restart pass' in adb('logcat','-d','-s','MapProbe:I')
  assert b'Must never autoaccept' not in adb('logcat','-d','-s','MapProbe:I')
  print('OK mismo voucher relanzado, nuevo evento alerta en primer y segundo plano sin duplicado',flush=True)
@@ -844,7 +861,7 @@ def test_route_search():
 
 errors=[]
 all_tests=[("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([all_tests[i] for i in (0,1,5,9)] if FOCUS else all_tests):
+for name,test in ([all_tests[i] for i in (0,1,5,9)] if FOCUS and '--full-functional' not in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)

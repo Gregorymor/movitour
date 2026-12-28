@@ -86,6 +86,7 @@ fun DispatchInbox(
     alertRelaunchEvent: String? = null,
     relaunchState: com.movitour.driver.data.RelaunchAlertState? = null,
     onAlertHandled: () -> Unit = {},
+    onAlertDecision: ((String)->Unit)? = null,
     timedPauseError: String? = null,
     checkoutSupported: Boolean? = true,
     showDispatchGpsSharing: Boolean = false,
@@ -140,6 +141,8 @@ fun DispatchInbox(
     var offer by remember(repository, authenticatedDriverId) { mutableStateOf<Pair<String, Long>?>(null) }
     var secondsLeft by remember { mutableIntStateOf(OFFER_WINDOW_SECONDS) }
     var offerSoundInForeground by remember { mutableStateOf(false) }
+    // Keep a user-opened native alert through transient Activity pause/resume (notification shade).
+    var explicitNativeOffer by remember(repository,authenticatedDriverId) { mutableStateOf(false) }
     val context = LocalContext.current
     val relaunches = relaunchState ?: remember(repository, authenticatedDriverId) {
         com.movitour.driver.data.RelaunchAlertState(context.getSharedPreferences("driver-relaunch-alerts", android.content.Context.MODE_PRIVATE), authenticatedDriverId)
@@ -164,7 +167,7 @@ fun DispatchInbox(
     DisposableEffect(owner) {
         val listener = LifecycleEventObserver { source, _ ->
             foreground = source.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-            if (!foreground) offer = null
+            if (!foreground && !explicitNativeOffer) offer = null
         }
         owner?.lifecycle?.addObserver(listener)
         onDispose { owner?.lifecycle?.removeObserver(listener) }
@@ -184,7 +187,7 @@ fun DispatchInbox(
                     val changed = relaunches.reconcile(latest.mapNotNull { it.relaunch }, offeredIds, deadlines) { id ->
                         context.getSystemService(android.app.NotificationManager::class.java).cancel(id.hashCode())
                     }
-                    if (offer?.first?.let { it in changed } == true) offer = null
+                    if (offer?.first?.let { it in changed } == true) { offer = null; explicitNativeOffer = false }
                     val previous = rides.associateBy { it.id }
                     rides = latest.map { next ->
                         val old = previous[next.id]?.takeIf { !it.broadcast && !next.broadcast && it.status == next.status }
@@ -323,6 +326,7 @@ fun DispatchInbox(
     var confirmedEta by remember { mutableStateOf(mapOf<String, Int>()) }
     LaunchedEffect(driverPaused) {
         if (driverPaused) {
+            explicitNativeOffer = false
             offer = null
         }
     }
@@ -334,6 +338,7 @@ fun DispatchInbox(
         offeredIds.add(ride.id)
         relaunches.markPresented(ride.id)
         lastPresentedId = ride.id
+        explicitNativeOffer = false
         offerSoundInForeground = deadlines?.containsKey(ride.id) != true
         eta = null
         secondsLeft = OFFER_WINDOW_SECONDS
@@ -373,14 +378,17 @@ fun DispatchInbox(
                     relaunches.markPresented(id)
                     lastPresentedId = id
                     offerSoundInForeground = false
+                    explicitNativeOffer = true
                     eta = null
                     secondsLeft = ((end - nowMs + 999) / 1000).toInt()
                     offer = id to end
+                    onAlertDecision?.invoke("open_exact")
                     onAlertHandled()
                     return@LaunchedEffect
                 }
             }
         }
+        onAlertDecision?.invoke(when { alertExpiry <= nowMs -> "expired"; driverPaused -> "paused"; occupied -> "occupied"; pendingRides.none { it.id==id } -> "not_pending"; alertRelaunchEvent != relaunches.event(id) -> "event_mismatch"; else -> "unavailable" })
         // A notification from an older launch cannot consume the new event.
         if (alertWasScheduled || alertRelaunchEvent == relaunches.event(id)) offeredIds.add(id)
         android.widget.Toast.makeText(context, if (driverPaused) "Estás en pausa."
@@ -394,7 +402,7 @@ fun DispatchInbox(
         try {
             while (offer == active) {
                 val remaining = active.second - SystemClock.elapsedRealtime()
-                if (remaining <= 0L) { offer = null; break }
+                if (remaining <= 0L) { offer = null; explicitNativeOffer = false; break }
                 secondsLeft = ((remaining + 999L) / 1000L).toInt()
                 kotlinx.coroutines.delay(minOf(remaining, 200L))
             }
@@ -403,6 +411,7 @@ fun DispatchInbox(
     fun rejectRide(ride: AssignedRide) {
         if (acceptingRideId != null) return
         offer = null
+        explicitNativeOffer = false
         offeredIds.add(ride.id)
         relaunches.markPresented(ride.id)
         context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
@@ -530,9 +539,9 @@ fun DispatchInbox(
     }
     val offerSnapshot = offer
     val offeredRide = offerSnapshot?.let { active -> pendingRides.firstOrNull { it.id == active.first } }
-    LaunchedEffect(offerSnapshot, offeredRide?.id) {
+    LaunchedEffect(offerSnapshot, offeredRide?.id,foreground,assignmentsLoaded,loading,error) {
         // A previous dialog's cleanup must not clear the next offer queued by another effect.
-        if (offerSnapshot != null && offeredRide == null && offer == offerSnapshot) offer = null
+        if (offerSnapshot != null && offeredRide == null && offer == offerSnapshot && foreground && assignmentsLoaded && !loading && error == null) { offer = null; explicitNativeOffer = false }
     }
     offeredRide?.let { ride ->
         val active = offer?.takeIf { it.first == ride.id }
@@ -868,11 +877,11 @@ fun DispatchInbox(
             submittedPauseMinutes = null
         }
     }
-    if (showPausePicker && !pauseActionConfirmed && onTimedPause != null) {
+    LaunchedEffect(occupied) { if(occupied) showPausePicker = false }
+    if (showPausePicker && !occupied && !pauseActionConfirmed && onTimedPause != null) {
         DriverPausePicker(driverPaused, timedPauseUntil, timedPauseBusy, timedPauseError,
             onDismiss = { showPausePicker = false }, onSubmit = { requested ->
-                submittedPauseMinutes = requested
-                onTimedPause(requested)
+                if (!occupied) { submittedPauseMinutes = requested; onTimedPause(requested) }
             })
     }
     Column(modifier = if (fixedGpsPage) modifier.fillMaxSize()

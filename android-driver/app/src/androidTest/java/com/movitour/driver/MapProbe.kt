@@ -203,6 +203,7 @@ class MapProbe : Instrumentation() {
                                 alertExpiry=activity.incomingRideAlert?.expiresAt ?: 0L,
                                 alertRelaunchEvent=activity.incomingRideAlert?.relaunchEvent,
                                 onAlertHandled={android.util.Log.i("MapProbe","relaunch handoff processed");activity.clearIncomingRideAlert()},
+                                onAlertDecision={android.util.Log.i("MapProbe","relaunch decision "+it)},
                                 confirmAssignment={_,_->error("Must never autoaccept")},rejectAssignment={true})
                         }
                     }

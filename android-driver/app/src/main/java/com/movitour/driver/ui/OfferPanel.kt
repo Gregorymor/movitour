@@ -42,29 +42,41 @@ internal fun DriverTopTab(label: String, modifier: Modifier, active: Boolean = f
 
 @Composable
 internal fun ShiftSlider(modifier: Modifier, paused: Boolean, busy: Boolean, occupied: Boolean, offline: Boolean, open: ()->Unit, resume: ()->Unit) {
+    val interactive = !busy && !occupied
     BoxWithConstraints(modifier.topTabFrame(if(busy||offline||occupied) Color(0xFFE1E6EC) else if(paused) Color(0xFFDFE6EF) else Color(0xFFB9EBCF)), contentAlignment=Alignment.Center) {
-        val labelSize = ((maxWidth.value - 28f) / (0.57f * 8f * LocalDensity.current.fontScale)).coerceIn(10f, 14f)
-        val span = (maxWidth-18.dp).coerceAtLeast(1.dp)
+        val label = when { busy -> "…"; occupied -> "Ocupado"; paused -> "En pausa"; offline -> "Sin red"; else -> "En línea" }
+        val labelSize = ((maxWidth.value - 31f) / (0.57f * label.length.coerceAtLeast(1) * LocalDensity.current.fontScale)).coerceIn(11f,15f)
+        val span = (maxWidth-26.dp).coerceAtLeast(1.dp)
         val width = with(LocalDensity.current) { span.toPx() }
-        var drag by remember(paused,busy) { mutableFloatStateOf(0f) }
+        var drag by remember(paused,busy,occupied) { mutableFloatStateOf(0f) }
         val direction = if(paused) 1 else -1
         val slide = rememberDraggableState { delta ->
-            drag = (drag+direction*delta).coerceIn(0f,width)
+            if(interactive) drag = (drag+direction*delta).coerceIn(0f,width)
         }
+        val knobOnLeft=paused && !occupied
+        val trackColor = if(occupied||offline||busy) Color(0xFFD0D8E1) else if(paused) Color(0xFFC3D1E0) else Color(0xFFA1D8B7)
+        val knobColor = if(occupied||offline||busy||paused) Color(0xFF52677E) else green
         Box(Modifier.fillMaxSize()
-            .semantics { stateDescription=if(paused) "En pausa. Desliza a la derecha para volver en línea" else "En línea. Desliza a la izquierda para pausar" }
-            .clickable(enabled=!busy,onClick=open)
-            .draggable(slide,Orientation.Horizontal,enabled=!busy,onDragStopped={
-                val changed=drag>=width*0.45f
+            .semantics { stateDescription=when {
+                occupied -> "Ocupado. Finaliza la carrera para cambiar disponibilidad"
+                busy -> "Confirmando estado"
+                paused -> "En pausa. Desliza a la derecha para volver en línea"
+                else -> "En línea. Desliza a la izquierda para pausar"
+            }}
+            .clickable(enabled=interactive,onClick=open)
+            .draggable(slide,Orientation.Horizontal,enabled=interactive,onDragStopped={
+                val changed=interactive && drag>=width*0.45f
                 drag=0f
                 if(changed) { if(paused) resume() else open() }
             }),contentAlignment=Alignment.CenterStart) {
-            Text(when {busy->"…";paused->"En pausa";occupied->"Ocupado";offline->"Sin red";else->"En línea"},
-                Modifier.fillMaxWidth().padding(horizontal=14.dp),
+            Box(Modifier.fillMaxWidth().padding(horizontal=4.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(trackColor))
+            Text(label, Modifier.fillMaxWidth().padding(start=if(knobOnLeft) 27.dp else 5.dp,end=if(knobOnLeft) 5.dp else 27.dp),
                 textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=ink,fontWeight=FontWeight.Bold,
                 fontSize=labelSize.sp,lineHeight=15.sp,maxLines=2)
-            Box(Modifier.offset(x=4.dp+span*(if(paused) drag/width else 1f-drag/width))
-                .size(10.dp).background(if(paused||offline||busy) Color(0xFF52677E) else green,CircleShape))
+            Box(Modifier.offset(x=4.dp+span*(if(knobOnLeft) drag/width else 1f-drag/width))
+                .size(20.dp).background(knobColor,CircleShape),contentAlignment=Alignment.Center) {
+                Text(if(occupied) "•" else if(paused) "›" else "‹",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp,lineHeight=16.sp)
+            }
         }
     }
 }
