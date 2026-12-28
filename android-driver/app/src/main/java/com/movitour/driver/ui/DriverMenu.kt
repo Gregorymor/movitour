@@ -82,6 +82,8 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var showSafety by remember { mutableStateOf(false) }
     var showLockAlertSettings by remember { mutableStateOf(false) }
+    var showBubble by remember { mutableStateOf(false) }
+    if (driverId != null) DriverBubble(driverId, showBubble) { showBubble = false }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val navy = Color(0xFF112A49)
@@ -180,6 +182,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Seguridad", Icons.Outlined.Security) {
                     showSafety = true
                 }
+                if (driverId != null) entry("Botón flotante", Icons.Outlined.DirectionsCar) { scope.launch { drawer.close() }; showBubble = true }
                 entry("Configuración", Icons.Outlined.Settings) {
                     launchIntent(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
                 }
