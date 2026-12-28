@@ -304,6 +304,9 @@ def test_offer_and_checkout():
  print('OK sincronización fallida no tapa la vista ni bloquea el cierre verificado',flush=True)
  find('Confirmar fin de la carrera')
  assert find('Pasajero ·')[1] < find('Tu tarifa asignada')[1]
+ centers=[(b[0]+b[2])/2 for b in (find('TEST-001',exact=True),find('Tu tarifa asignada',exact=True),find('$8.00',exact=True))]
+ assert max(centers)-min(centers)<8,centers
+ shot('fin-viaje-tarifa-centrada')
  tap_exact('Confirmar')
  find('TARIFA A COBRAR')
  find('TU TARIFA')
@@ -757,8 +760,47 @@ def test_route_recalculate():
  shot('ruta-recalculada-activa')
  print('OK Iniciar ruta y Recalcular mantienen seguimiento activo, no cambian etapa',flush=True)
 
+def test_relaunch():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
+ adb('shell','cmd','appops','set',app,'USE_FULL_SCREEN_INTENT','allow')
+ adb('shell','run-as',app,'rm','-f','files/qa-relaunch-mode')
+ adb('shell','am','instrument','-e','relaunchFlow','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Disponibles')
+ def mode(value):
+  adb('shell','run-as',app,'sh','-c',"'echo "+value+" > files/qa-relaunch-mode'")
+ mode('released')
+ time.sleep(5)
+ mode('first')
+ find('RELAUNCH-001')
+ find('Responde en')
+ shot('relanzamiento-frente')
+ find('Rechazar',True,exact=True)
+ find('Disponibles')
+ time.sleep(6)
+ adb('shell','uiautomator','dump','/sdcard/ui.xml')
+ assert b'Responde en' not in adb('exec-out','cat','/sdcard/ui.xml')
+ mode('released')
+ time.sleep(5)
+ adb('shell','input','keyevent','KEYCODE_HOME')
+ mode('second')
+ time.sleep(5)
+ active=adb('shell','dumpsys','notification','--noredact')
+ assert b'Nueva carrera de Movitour' in active and b'dispatch_ride_alert_v5' in active, 'missing relaunch native alert'
+ adb('shell','uiautomator','dump','/sdcard/ui.xml')
+ if b'Ver oferta' not in adb('exec-out','cat','/sdcard/ui.xml'):
+  adb('shell','cmd','statusbar','expand-notifications')
+ find('Ver oferta',True,exact=True)
+ find('RELAUNCH-001')
+ find('Responde en')
+ shot('relanzamiento-segundo-plano')
+ assert b'synthetic relaunch ledger dedupe and persistent restart pass' in adb('logcat','-d','-s','MapProbe:I')
+ assert b'Must never autoaccept' not in adb('logcat','-d','-s','MapProbe:I')
+ print('OK mismo voucher relanzado, nuevo evento alerta en primer y segundo plano sin duplicado',flush=True)
+
 errors=[]
-for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]:
+for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate),("Relanzamiento repetido: primer y segundo plano",test_relaunch)]:
  try:
   test()
   print("PASS",name,flush=True)

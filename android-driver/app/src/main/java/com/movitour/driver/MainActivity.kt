@@ -77,6 +77,9 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
     val offeredRideIds = remember(session) { mutableSetOf<String>() }
     val deadlines = remember(session) { mutableMapOf<String,Long>() }
     val availabilityContext = androidx.compose.ui.platform.LocalContext.current
+    val relaunchState = remember(session) { session?.let { (_, driver) ->
+        com.movitour.driver.data.RelaunchAlertState(availabilityContext.getSharedPreferences("driver-relaunch-alerts", android.content.Context.MODE_PRIVATE), driver)
+    } }
     val availabilityPrefs = availabilityContext
         .getSharedPreferences("driver-availability", android.content.Context.MODE_PRIVATE)
     val pauseKey = session?.second?.let { "paused:" + it }
@@ -346,7 +349,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                 val gpsPermissionFlow = com.movitour.driver.ui.DispatchGpsConsent(current.first, current.second, driverPaused, !reconnecting && !busy)
                 ShiftAlerts(current.first, current.second, offeredRideIds, deadlines,
                     paused = driverPaused, sessionReady = !reconnecting && !busy, showPrompt = !gpsPermissionFlow,
-                    onAvailabilityError = { offersSyncError = it })
+                    onAvailabilityError = { offersSyncError = it }, relaunchState = relaunchState, onlineScreen = destination == DriverDestination.Online)
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Intentando recuperar la sesión. Verifica tu conexión a Internet.", color = Color(0xFF52677E))
@@ -402,6 +405,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                             alertRideId = rideAlert?.id?.takeIf { destination == DriverDestination.Online },
                             alertExpiry = rideAlert?.expiresAt ?: 0L,
                             alertWasScheduled = rideAlert?.scheduled == true,
+                            alertRelaunchEvent = rideAlert?.relaunchEvent, relaunchState = relaunchState,
                             onAlertHandled = clearRideAlert,
                             checkoutSupported = checkoutSupported,
                             onDispatchChat = { destination = DriverDestination.Chat },

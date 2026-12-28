@@ -83,6 +83,8 @@ fun DispatchInbox(
     alertRideId: String? = null,
     alertExpiry: Long = 0L,
     alertWasScheduled: Boolean = false,
+    alertRelaunchEvent: String? = null,
+    relaunchState: com.movitour.driver.data.RelaunchAlertState? = null,
     onAlertHandled: () -> Unit = {},
     timedPauseError: String? = null,
     checkoutSupported: Boolean? = true,
@@ -139,6 +141,9 @@ fun DispatchInbox(
     var secondsLeft by remember { mutableIntStateOf(OFFER_WINDOW_SECONDS) }
     var offerSoundInForeground by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val relaunches = relaunchState ?: remember(repository, authenticatedDriverId) {
+        com.movitour.driver.data.RelaunchAlertState(context.getSharedPreferences("driver-relaunch-alerts", android.content.Context.MODE_PRIVATE), authenticatedDriverId)
+    }
     val tripExtras = remember(context, authenticatedDriverId) {
         TripAdditionStore(context.getSharedPreferences("trip_additions", android.content.Context.MODE_PRIVATE), authenticatedDriverId)
     }
@@ -176,6 +181,10 @@ fun DispatchInbox(
                 val startedRefresh = refresh
                 val latest = kotlinx.coroutines.withTimeout(12_000L) { currentAssignmentsReader() }
                 if (acceptingRideId == null && refresh == startedRefresh) {
+                    val changed = relaunches.reconcile(latest.mapNotNull { it.relaunch }, offeredIds, deadlines) { id ->
+                        context.getSystemService(android.app.NotificationManager::class.java).cancel(id.hashCode())
+                    }
+                    if (offer?.first?.let { it in changed } == true) offer = null
                     val previous = rides.associateBy { it.id }
                     rides = latest.map { next ->
                         val old = previous[next.id]?.takeIf { !it.broadcast && !next.broadcast && it.status == next.status }
@@ -317,12 +326,13 @@ fun DispatchInbox(
             offer = null
         }
     }
-    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { it.id to it.noticeSeconds }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, scheduledNotice, alertRideId) {
+    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { Triple(it.id,it.noticeSeconds,it.relaunch?.evento) }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, scheduledNotice, alertRideId) {
         if (alertRideId != null) return@LaunchedEffect
         if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null || scheduledNotice != null ||
             picker != null || acceptingRideId != null || offer != null) return@LaunchedEffect
-        val ride = pendingRides.firstOrNull { it.id !in offeredIds && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && (it.scheduledRelease != null || rideLocalDay(it.requestedTime) == today) } ?: return@LaunchedEffect
+        val ride = pendingRides.firstOrNull { it.id !in offeredIds && (!relaunches.alreadyPresented(it.id) || deadlines?.containsKey(it.id)==true) && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && (it.scheduledRelease != null || rideLocalDay(it.requestedTime) == today) } ?: return@LaunchedEffect
         offeredIds.add(ride.id)
+        relaunches.markPresented(ride.id)
         lastPresentedId = ride.id
         offerSoundInForeground = deadlines?.containsKey(ride.id) != true
         eta = null
@@ -351,7 +361,7 @@ fun DispatchInbox(
                 return@LaunchedEffect
             }
             val pending = pendingRides.firstOrNull { it.id == id }
-            if (!alertWasScheduled && pending != null && !occupied && (pending.noticeSeconds ?: 60) > 0) {
+            if (!alertWasScheduled && pending != null && !occupied && (pending.noticeSeconds ?: 60) > 0 && alertRelaunchEvent == relaunches.event(id)) {
                 val end = minOf(alertExpiry, deadlines?.get(id) ?: alertExpiry,
                     nowMs + (pending.noticeSeconds ?: OFFER_WINDOW_SECONDS) * 1000L)
                 if (end > nowMs) {
@@ -360,6 +370,7 @@ fun DispatchInbox(
                     detailsForId = null
                     picker = null
                     offeredIds.add(id)
+                    relaunches.markPresented(id)
                     lastPresentedId = id
                     offerSoundInForeground = false
                     eta = null
@@ -370,7 +381,8 @@ fun DispatchInbox(
                 }
             }
         }
-        offeredIds.add(id)
+        // A notification from an older launch cannot consume the new event.
+        if (alertWasScheduled || alertRelaunchEvent == relaunches.event(id)) offeredIds.add(id)
         android.widget.Toast.makeText(context, if (driverPaused) "Estás en pausa."
             else if (occupied && pendingRides.any { it.id == id }) "Ya tienes una carrera activa. Consulta Disponibles."
             else "Esta oferta ya no está disponible.", android.widget.Toast.LENGTH_SHORT).show()
@@ -392,6 +404,7 @@ fun DispatchInbox(
         if (acceptingRideId != null) return
         offer = null
         offeredIds.add(ride.id)
+        relaunches.markPresented(ride.id)
         context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
         if (ride.broadcast) return
         acceptingRideId = ride.id
@@ -418,6 +431,7 @@ fun DispatchInbox(
         picker = null
         offer = null
         offeredIds.add(ride.id)
+        relaunches.markPresented(ride.id)
         context.getSystemService(android.app.NotificationManager::class.java).cancel(ride.id.hashCode())
        acceptingRideId = ride.id
        acceptanceError = null
@@ -580,6 +594,7 @@ fun DispatchInbox(
                         try {
                             if (releaseActive(id, reason)) {
                                 offeredIds.add(id)
+                                relaunches.markPresented(id)
                                 if (offer?.first == id) offer = null
                                 context.getSystemService(android.app.NotificationManager::class.java).cancel(id.hashCode())
                                 rides = rides.filterNot { it.id == id }
@@ -621,7 +636,7 @@ fun DispatchInbox(
                     Text("Pasajero · "+ride.passenger, fontWeight = FontWeight.Bold)
                     Text("Servicio · "+ecuadorRideDate(ride.requestedTime))
                     Surface(color = Color(0xFFE8F4ED), contentColor = Color(0xFF14553C), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) { Text(ride.number, fontWeight = FontWeight.Bold); Text("Tu tarifa asignada"); Text(ride.driverFare, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp) }
+                        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(ride.number, fontWeight = FontWeight.Bold); Text("Tu tarifa asignada"); Text(ride.driverFare, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp) }
                     }
                     Text("ORIGEN", fontWeight = FontWeight.Bold, color = navy); Text(ride.origin)
                     ride.originReference?.let { Text(it) }

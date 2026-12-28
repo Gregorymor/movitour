@@ -215,9 +215,16 @@ class DispatchRideRepository(private val client: SupabaseClient,
     internal suspend fun routeTo(ride: String, pickup: Boolean, source: RoutePoint) =
         directions(checkNotNull(client.auth.currentSessionOrNull()).accessToken, ride, pickup, source)
 
+    private suspend fun relaunchEvents(): Map<String,RelaunchEvent> = try {
+        kotlinx.coroutines.withTimeoutOrNull(1_500L) {
+            latestRelaunchEvents(client.postgrest.rpc("viper_mis_relanzamientos_v1").decodeAs<List<RelaunchEvent>>())
+        }.orEmpty()
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
+
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }
+        val events = relaunchEvents()
         val assigned = client.from("operaciones").select(Columns.list("id", "origen", "gps_origen", "destino", "referencia_origen", "referencia_destino", "gps_destino", "fecha_servicio", "valor_conductor", "estado", "numero_servicio", "creado_en")) {
             filter { eq("conductor_id", driverId) }
             order("fecha_servicio", Order.ASCENDING)
@@ -246,7 +253,8 @@ class DispatchRideRepository(private val client: SupabaseClient,
                 driverFare = row.valorConductor?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
                 status = status,
                 number = row.numero ?: "Sin número",
-                scheduledRelease = if (early) null else DispatchSchedule.releaseAt(row.fechaServicio, row.creadoEn)
+                scheduledRelease = if (early) null else DispatchSchedule.releaseAt(row.fechaServicio, row.creadoEn),
+                relaunch = events[row.id]?.takeIf { status == RideStatus.PENDING }
             )
         }
         val offers = try { kotlinx.coroutines.withTimeoutOrNull(1_500L) { sharedOffers(includeRoute = true) }.orEmpty() }
@@ -336,7 +344,7 @@ class DispatchRideRepository(private val client: SupabaseClient,
         }
         check(client.postgrest.rpc("mv_aceptar_eta",buildJsonObject { put("viaje",rideId); put("minutos",minutes) }).decodeAs<Boolean>())
     }
-    internal data class RideAlerts(val pending: Set<String>, val reserved: Set<String>, val seconds: Map<String, Int>)
+    internal data class RideAlerts(val pending: Set<String>, val reserved: Set<String>, val seconds: Map<String, Int>, val relaunches: Map<String,RelaunchEvent> = emptyMap())
 
     internal suspend fun rideAlerts(driver: String): RideAlerts {
         val rows = client.from("operaciones").select(Columns.list("id","estado","fecha_servicio","creado_en")) {
@@ -358,7 +366,7 @@ class DispatchRideRepository(private val client: SupabaseClient,
             sharedOffers().filter { it.noticeSeconds > 0 }.map { seconds[it.id] = it.noticeSeconds; it.id }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
           catch (_: Exception) { emptyList() }).toSet()
-        return RideAlerts(pending, reserved, seconds)
+        return RideAlerts(pending, reserved, seconds, relaunchEvents().filterKeys { it in pending })
     }
     suspend fun referrals():List<String> {
         val user=checkNotNull(client.auth.currentUserOrNull()).id

@@ -25,12 +25,13 @@ class MapProbe : Instrumentation() {
     private var testOffers = false
     private var testAlertHandoff = false
     private var testRouteFlow = false
+    private var testRelaunchFlow = false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -132,6 +133,57 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
+        if(testRelaunchFlow) {
+            val id = "12345678-1234-1234-1234-123456789abc"
+            val first = com.movitour.driver.data.RelaunchEvent(id,"23345678-1234-1234-1234-123456789abc",java.time.Instant.now().minusSeconds(2).toString())
+            val second = first.copy(evento="33345678-1234-1234-1234-123456789abc",sentAt=java.time.Instant.now().toString())
+            val prefs=targetContext.getSharedPreferences("qa-relaunch-events",0)
+            check(prefs.edit().clear().commit())
+            val probeFlag=java.io.File(targetContext.filesDir,"qa-relaunch-mode")
+            fun snapshot(): List<AssignedRide> {
+                val mode = runCatching { probeFlag.readText().trim() }.getOrDefault("")
+                if(mode=="released") return emptyList()
+                val event = when(mode) { "first" -> first; "second" -> second; else -> null }
+                return listOf(AssignedRide(id,"Origen ficticio","Destino ficticio",java.time.Instant.now().toString(),
+                    "\$8.00",RideStatus.PENDING,"RELAUNCH-001",relaunch=event))
+            }
+            // The previous presentation already used this UUID. Both old/repeated events and
+            // restart persistence are checked independently before rendering real UI.
+            val seen=mutableSetOf(id)
+            val ds=mutableMapOf(id to 123L)
+            val ledger=com.movitour.driver.data.RelaunchAlertState(prefs,"driver-fixture")
+            val checkLedger=com.movitour.driver.data.RelaunchAlertState(prefs,"ledger-only")
+            val probeSeen=mutableSetOf(id)
+            check(checkLedger.reconcile(listOf(first),probeSeen,null,{})==setOf(id) && id !in probeSeen)
+            checkLedger.markPresented(id)
+            check(checkLedger.reconcile(listOf(first),probeSeen,null,{}).isEmpty())
+            check(checkLedger.reconcile(listOf(second),probeSeen,null,{})==setOf(id))
+            check(checkLedger.reconcile(listOf(first),probeSeen,null,{}).isEmpty())
+            checkLedger.markPresented(id)
+            val reloaded=com.movitour.driver.data.RelaunchAlertState(prefs,"ledger-only")
+            check(reloaded.reconcile(listOf(second),probeSeen,null,{}).isEmpty() && id in probeSeen)
+            runOnMainSync {
+                activity.setContent {
+                    MaterialTheme {
+                        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                            ShiftAlerts(repo,"driver-fixture",seen,ds,showPrompt=false,relaunchState=ledger,
+                                readAlerts={
+                                    val rows=snapshot()
+                                    DispatchRideRepository.RideAlerts(rows.map { it.id }.toSet(),emptySet(),emptyMap(),rows.mapNotNull { it.relaunch }.associateBy { it.id })
+                                },publishPresence={true})
+                            DispatchInbox(repo,"driver-fixture",modifier=Modifier.weight(1f),offeredRideIds=seen,deadlines=ds,relaunchState=ledger,
+                                readAssignments={snapshot()},readPassenger={null},alertRideId=activity.incomingRideAlert?.id,
+                                alertExpiry=activity.incomingRideAlert?.expiresAt ?: 0L,
+                                alertRelaunchEvent=activity.incomingRideAlert?.relaunchEvent,
+                                onAlertHandled={activity.clearIncomingRideAlert()},
+                                confirmAssignment={_,_->error("Must never autoaccept")},rejectAssignment={true})
+                        }
+                    }
+                }
+            }
+            android.util.Log.i("MapProbe","synthetic relaunch ledger dedupe and persistent restart pass")
+            return
+        }
         if (testRouteFlow) {
             val sample = com.movitour.driver.data.decodeDirections(org.json.JSONObject("""{"byAddress":false,"route":{"distanceMeters":567,"duration":"83s","polyline":{"geoJsonLinestring":{"coordinates":[[-79.9,-2.1],[-79.89,-2.12]]}},"legs":[{"steps":[{"endLocation":{"latLng":{"latitude":-2.12,"longitude":-79.89}},"navigationInstruction":{"instructions":"Gira a la derecha"}}]}]}}"""))
             runOnMainSync { activity.setContent { MaterialTheme { EmbeddedTripRouteDialog(TripRouteTarget("Recogida","Punto de prueba","-2.12,-79.89"), emptyList(), "TEST-ROUTE", null, readRoute = { android.util.Log.i("MapProbe","synthetic route loaded"); sample }, onDismiss = {}) } } }

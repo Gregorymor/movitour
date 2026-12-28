@@ -30,7 +30,7 @@ class ShiftService : Service() {
 }
 
 internal const val OPEN_RIDE_ALERT = "com.movitour.driver.OPEN_RIDE_ALERT"
-internal data class RideAlertTarget(val id: String, val scheduled: Boolean, val expiresAt: Long) {
+internal data class RideAlertTarget(val id: String, val scheduled: Boolean, val expiresAt: Long, val relaunchEvent: String? = null) {
     companion object {
         fun from(intent: Intent?, allowExpired: Boolean = false): RideAlertTarget? {
             if (intent?.action != OPEN_RIDE_ALERT) return null
@@ -38,15 +38,16 @@ internal data class RideAlertTarget(val id: String, val scheduled: Boolean, val 
             val expires = intent.getLongExtra("expiry", 0)
             val delta = expires - SystemClock.elapsedRealtime()
             if (expires <= 0L || delta > 60_000L || (!allowExpired && delta <= 0L) || delta < -86_400_000L) return null
-            return RideAlertTarget(id, intent.getBooleanExtra("scheduled", false), expires)
+            val event = intent.getStringExtra("relaunchEvent")?.takeIf { runCatching { java.util.UUID.fromString(it); true }.getOrDefault(false) }
+            return RideAlertTarget(id, intent.getBooleanExtra("scheduled", false), expires, event)
         }
     }
 }
 
-fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = false) {
+fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = false, relaunchEvent: String? = null) {
     val expiry = SystemClock.elapsedRealtime() + seconds * 1000L
     val openOffer = PendingIntent.getActivity(ctx, id.hashCode(),
-        rideAlertIntent(ctx, MainActivity::class.java, id, scheduled, expiry), PendingIntent.FLAG_IMMUTABLE)
+        rideAlertIntent(ctx, MainActivity::class.java, id, scheduled, expiry, relaunchEvent), PendingIntent.FLAG_IMMUTABLE)
     val nm = ctx.getSystemService(NotificationManager::class.java)
     val channel = rideAlertChannel(ctx, nm)
     val publicNotice = Notification.Builder(ctx, RIDE_ALERT_CHANNEL)
@@ -64,7 +65,7 @@ fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = fals
         .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
     if (channel.importance >= NotificationManager.IMPORTANCE_HIGH && fullScreenRideAlertsRequested(ctx)) {
         val lockedAlert = PendingIntent.getActivity(ctx, id.hashCode(),
-            rideAlertIntent(ctx, RideLockAlertActivity::class.java, id, scheduled, expiry).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            rideAlertIntent(ctx, RideLockAlertActivity::class.java, id, scheduled, expiry, relaunchEvent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE)
         notice.setFullScreenIntent(lockedAlert, true)
     }
@@ -74,7 +75,8 @@ fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = fals
 @Composable
 fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<String>, deadlines: MutableMap<String,Long>,
                 paused: Boolean = false, sessionReady: Boolean = true, showPrompt: Boolean = true,
-                onAvailabilityError: (String?) -> Unit = {}) {
+                onAvailabilityError: (String?) -> Unit = {}, relaunchState: com.movitour.driver.data.RelaunchAlertState? = null,
+                onlineScreen: Boolean = true) {
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(NotificationManager::class.java)
     val intent = remember(ctx) { Intent(ctx,ShiftService::class.java) }
@@ -101,6 +103,7 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
     val requestedReady by rememberUpdatedState(sessionReady)
     val backgroundAllowed by rememberUpdatedState(enabled)
     val reportAvailability by rememberUpdatedState(onAvailabilityError)
+    val requestedOnlineScreen by rememberUpdatedState(onlineScreen)
     LaunchedEffect(repo) {
         // Serialize presence changes: an in-flight heartbeat must finish before sending Pause.
         var confirmed: Boolean? = null
@@ -139,12 +142,13 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
         }
         if (!enabled) return@LaunchedEffect
         while(isActive) {
-            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || !requestedOnlineScreen) {
                 try {
                     val alerts=repo.rideAlerts(driver)
                     val pending=alerts.pending
                     ensureActive()
-                    if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    val resumed = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                    if (resumed && requestedOnlineScreen) {
                         delay(500)
                         continue
                     }
@@ -152,22 +156,25 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
                         nm.cancel(id.hashCode())
                         deadlines.remove(id)
                     }
-                    for (id in alerts.reserved) if (shown.add("programada:$id")) {
+                    relaunchState?.reconcile(alerts.relaunches.values, shown, deadlines) { id -> nm.cancel(id.hashCode()) }
+                    for (id in alerts.reserved) if (!resumed && shown.add("programada:$id")) {
                         notifyRide(ctx, id, 60, scheduled = true)
                     }
                     // Keep the notification as a fallback on devices that disallow background launches.
                     val now = SystemClock.elapsedRealtime()
                     var opening = deadlines.any { (id, end) -> id in pending && end > now && id !in shown }
-                    for(id in pending) if(id !in shown && id !in deadlines) {
+                    for(id in pending) if(id !in shown && id !in deadlines && relaunchState?.alreadyPresented(id) != true && (!resumed || id in alerts.relaunches)) {
                         val seconds = (alerts.seconds[id] ?: 60).coerceIn(1,60)
                         val end = now + seconds * 1000L
                         deadlines[id] = end
-                        notifyRide(ctx, id, seconds)
-                        if (!opening && requestedReady && !requestedPaused &&
+                        val event = relaunchState?.event(id)
+                        notifyRide(ctx, id, seconds, relaunchEvent = event)
+                        relaunchState?.markPresented(id)
+                        if (!resumed && !opening && requestedReady && !requestedPaused &&
                             com.movitour.driver.ui.canShowRide(ctx, driver)) {
                             opening = true
                             runCatching {
-                                ctx.startActivity(rideAlertIntent(ctx, MainActivity::class.java, id, false, end)
+                                ctx.startActivity(rideAlertIntent(ctx, MainActivity::class.java, id, false, end, event)
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             }
                         }

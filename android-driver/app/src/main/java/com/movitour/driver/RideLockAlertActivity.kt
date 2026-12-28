@@ -39,11 +39,11 @@ private fun systemAllowsFullScreenRideAlert(manager: NotificationManager): Boole
 internal fun fullScreenRideAlertsAllowed(context: Context, manager: NotificationManager): Boolean =
     fullScreenRideAlertsRequested(context) && systemAllowsFullScreenRideAlert(manager)
 
-internal fun rideAlertIntent(context: Context, cls: Class<*>, id: String, scheduled: Boolean, expiry: Long): Intent =
+internal fun rideAlertIntent(context: Context, cls: Class<*>, id: String, scheduled: Boolean, expiry: Long, relaunchEvent: String? = null): Intent =
     Intent(context, cls).setAction(OPEN_RIDE_ALERT)
         .setData(Uri.Builder().scheme("viper-driver").authority("alert").appendPath(id).appendPath(expiry.toString()).build())
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        .putExtra("rideId", id).putExtra("scheduled", scheduled).putExtra("expiry", expiry)
+        .putExtra("rideId", id).putExtra("scheduled", scheduled).putExtra("expiry", expiry).putExtra("relaunchEvent", relaunchEvent)
 
 /** Only this neutral card may appear over the lock screen. Details stay behind Android authentication. */
 class RideLockAlertActivity : ComponentActivity() {
@@ -134,7 +134,7 @@ class RideLockAlertActivity : ComponentActivity() {
             opening = false; issue = "Desbloquea el teléfono para ver la oferta."; return
         }
         runCatching {
-            startActivity(rideAlertIntent(this, MainActivity::class.java, alert.id, alert.scheduled, alert.expiresAt))
+            startActivity(rideAlertIntent(this, MainActivity::class.java, alert.id, alert.scheduled, alert.expiresAt, alert.relaunchEvent))
         }.onSuccess {
             if (alert.scheduled) getSystemService(NotificationManager::class.java).cancel(alert.id.hashCode())
             finish()
