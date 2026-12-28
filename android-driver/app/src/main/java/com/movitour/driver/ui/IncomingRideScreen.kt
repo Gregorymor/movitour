@@ -23,6 +23,7 @@ data class AssignedRide(
     val waitingForPassenger: Boolean = false,
     val waitStartedAt: String? = null,
     val scheduledRelease: java.time.Instant? = null,
+    val advanced: Boolean = false,
     val originReference: String? = null,
     val destinationReference: String? = null,
     val originHasGps: Boolean = false,

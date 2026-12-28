@@ -46,7 +46,7 @@ internal fun ShiftSlider(modifier: Modifier, paused: Boolean, busy: Boolean, occ
                 drag=0f
                 if(changed) { if(paused) resume() else open() }
             }),contentAlignment=Alignment.CenterStart) {
-            Text(when {busy->"…";paused->"En pausa";occupied->"Ocupado";offline->"Sin red";else->"Libre"},
+            Text(when {busy->"…";paused->"En pausa";occupied->"Ocupado";offline->"Sin red";else->"En línea"},
                 Modifier.fillMaxWidth().padding(start=if(paused) 27.dp else 2.dp,end=if(paused) 2.dp else 27.dp),
                 textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=ink,fontWeight=FontWeight.Bold,
                 fontSize=if(paused||occupied||offline) 10.sp else 12.sp,lineHeight=11.sp,maxLines=2)

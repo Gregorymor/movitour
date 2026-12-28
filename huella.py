@@ -46,7 +46,7 @@ for mode in ['enroll','first','second']:
   log=adb('logcat','-d','-s','BioTest:I','AndroidRuntime:E')
   if any(v in log for v in ['SAVED','UNLOCKED','ERROR','FATAL EXCEPTION']): break
   if k==4:shot(mode)
-  if k>=5 and mode!='enroll':
+  if k>=5:
    adb('emu','finger','touch','1');time.sleep(.4);adb('emu','finger','remove')
  print(mode,log[-1700:],flush=True)
  assert ('SAVED' if mode=='enroll' else 'UNLOCKED '+mode) in log

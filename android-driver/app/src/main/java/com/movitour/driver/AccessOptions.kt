@@ -20,7 +20,7 @@ internal fun AccessOptions(
     quick: QuickAccess, publicKey: String, busy: Boolean, enroll: Boolean,
     choose: (Boolean) -> Unit, enter: (String?, String?, String?) -> Unit
 ) {
-    var saved by remember { mutableStateOf(quick.exists()) }
+    var saved by remember(busy) { mutableStateOf(quick.exists()) }
     var info by remember { mutableStateOf(!saved && !enroll && quick.supported()) }
     var unavailable by remember { mutableStateOf(false) }
     var whatsapp by remember { mutableStateOf(false) }
@@ -50,14 +50,14 @@ internal fun AccessOptions(
         saved = false
         message = "Acceso rápido eliminado de este teléfono."
     }) { Text("Quitar acceso con huella") }
-    if (enroll) Text("Se activará al verificar tu cuenta. Al cerrar sesión se elimina el acceso rápido.")
+    if (enroll) Text("Ingresa con tu cuenta y confirma la huella cuando Android te la pida. Cerrar sesión elimina el acceso rápido.")
     if (message.isNotBlank()) Text(message)
     if (info) AlertDialog(
         onDismissRequest = { info = false },
         icon = { Icon(Icons.Outlined.Fingerprint, null, Modifier.size(64.dp)) },
         title = { Text(if (unavailable) "Huella no disponible" else "Ingreso rápido y seguro") },
         text = { Text(if (unavailable) "Configura una huella o biometría fuerte en Ajustes de Android y vuelve a intentarlo."
-            else "Primero ingresa con tu cuenta de conductor. Después podrás volver a entrar con la huella o el rostro compatible de este teléfono. Android verifica tu identidad. Movitour no guarda tus datos biométricos.\n\nActívalo solo en tu teléfono personal. Cualquier huella registrada podrá abrir tu sesión.") },
+            else "Pulsa Activar al ingresar, entra con tu cuenta y confirma tu huella en Android. La próxima vez toca Huella. Android verifica tu identidad. Movitour no guarda tus datos biométricos.\n\nActívalo solo en tu teléfono personal. Cualquier huella registrada podrá abrir tu sesión.") },
         confirmButton = { Button(onClick = {
             unavailable = !quick.supported()
             if (!unavailable) { choose(true); info = false }
