@@ -6,6 +6,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -73,7 +76,7 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
                 if (target.address.isNotBlank()) Text(target.address, maxLines = 3)
                 manualPoint?.let { Text("Punto elegido para navegar · "+it.label, color=Color(0xFF166546),maxLines=2) }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    IntegratedDriverGps(vehicles.take(1), maxHeight, autoRequestLocation = false,
+                    IntegratedDriverGps(vehicles, maxHeight, autoRequestLocation = false,
                         destination = destination, road = route?.road, navigating = started) { fix = it }
                 }
                 when {
@@ -93,20 +96,15 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
                         if (route.byAddress) Text("Ubicación por dirección. Verifica el marcador antes de iniciar.")
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onDismiss) { Text("Volver a detalles") }
-                    if (canNavigate && officialPoint==null) TextButton(onClick = { manualSearch = true }) { Text("Buscar dirección") }
-                    if (canNavigate) Button(enabled = current != null && (failure != null || route != null), onClick = {
-                        if (officialPoint==null && manualPoint==null) { manualSearch=true }
-                        else if (failure != null || started) {
-                            // A recalculation must never deactivate an already started navigation.
-                            directions = null
-                            failure = null
-                            step = 0
-                            attempt++
-                        } else started = true
-                    }) { Text(if (failure != null || started) "Recalcular" else "Iniciar ruta") }
-                }
+                RouteFooter(showSearch=canNavigate&&officialPoint==null,canNavigate=canNavigate,
+                    primaryEnabled=current!=null&&(failure!=null||route!=null),
+                    primaryLabel=if(failure!=null||started)"Recalcular" else "Iniciar ruta",
+                    onBack=onDismiss,onSearch={manualSearch=true},onPrimary={
+                        if(officialPoint==null && manualPoint==null) manualSearch=true
+                        else if(failure!=null||started) {
+                            directions=null;failure=null;step=0;attempt++
+                        } else started=true
+                    })
             }
         }
     }
@@ -121,4 +119,27 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
             manualSearch=false
         },
         onDismiss={ manualSearch=false; if(directions==null && failure==null) failure="Busca y confirma el punto para navegar." })
+}
+
+/** Same controls in the real route and responsive UI tests. */
+@Composable
+internal fun RouteFooter(showSearch:Boolean,canNavigate:Boolean,primaryEnabled:Boolean,primaryLabel:String,
+    onBack:()->Unit,onSearch:()->Unit,onPrimary:()->Unit,onLabelLayout:((String,TextLayoutResult)->Unit)?=null) {
+    val labelText:@Composable (String)->Unit={ label ->
+        Text(label,maxLines=2,softWrap=true,overflow=TextOverflow.Clip,textAlign=TextAlign.Center,
+            onTextLayout={onLabelLayout?.invoke(label,it)})
+    }
+    val padding=PaddingValues(horizontal=6.dp,vertical=4.dp)
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        if(showSearch) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick=onBack,modifier=Modifier.weight(1f).height(56.dp),contentPadding=padding){labelText("Volver a detalles")}
+                OutlinedButton(onClick=onSearch,modifier=Modifier.weight(1f).height(56.dp),contentPadding=padding){labelText("Buscar dirección")}
+            }
+            if(canNavigate) Button(onClick=onPrimary,enabled=primaryEnabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),contentPadding=padding){labelText(primaryLabel)}
+        } else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick=onBack,modifier=Modifier.weight(1f).height(56.dp),contentPadding=padding){labelText("Volver a detalles")}
+            if(canNavigate) Button(onClick=onPrimary,enabled=primaryEnabled,modifier=Modifier.weight(1f).height(56.dp),contentPadding=padding){labelText(primaryLabel)}
+        }
+    }
 }

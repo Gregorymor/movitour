@@ -2,18 +2,40 @@ package com.movitour.driver.ui
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import com.movitour.driver.R
 import kotlin.math.roundToInt
-/** Taxi alone, centered on the GPS point and rotated by the observed course. */
+
+internal fun driverUnitLabel(unit:String?):String? = unit?.trim()?.takeIf { it.matches(Regex("[A-Za-z0-9-]{1,12}")) }
+
+/** Car stays at GPS anchor. The authentic unit label sits beside it and does not rotate. */
 internal fun unitTaxiMarker(resources: Resources, unit: String?, heading: Int? = null): Bitmap {
-    val size = (64f * resources.displayMetrics.density).roundToInt().coerceAtLeast(64)
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    canvas.scale(size / 64f, size / 64f)
-    canvas.rotate((heading ?: 0).toFloat(), 32f, 32f)
-    resources.getDrawable(R.drawable.viper_taxi_amarillo, null).apply {
-        setBounds(16,16,48,48)
+    val dp=resources.displayMetrics.density.coerceAtLeast(1f)
+    val label=driverUnitLabel(unit)
+    val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=Typeface.DEFAULT_BOLD;textSize=12f;textAlign=Paint.Align.CENTER}
+    val labelWidth=label?.let{paint.measureText(it)+12f}?:0f
+    val widthDp=if(label==null)64f else maxOf(64f,2f*(26f+labelWidth+2f))
+    val width=(widthDp*dp).roundToInt().coerceAtLeast(64)
+    val height=(64f*dp).roundToInt().coerceAtLeast(64)
+    val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+    val canvas=Canvas(bitmap)
+    canvas.scale(width/widthDp,height/64f)
+    val cx=widthDp/2f;val cy=32f
+    canvas.save()
+    canvas.rotate((heading?:0).toFloat(),cx,cy)
+    resources.getDrawable(R.drawable.viper_taxi_amarillo,null).apply{
+        setBounds((cx-16).roundToInt(),16,(cx+16).roundToInt(),48)
         draw(canvas)
+    }
+    canvas.restore()
+    if(label!=null){
+        val left=cx+26f;val right=left+labelWidth
+        paint.color=Color.parseColor("#112A49")
+        canvas.drawRoundRect(left,22f,right,42f,4f,4f,paint)
+        paint.color=Color.WHITE
+        canvas.drawText(label,(left+right)/2f,cy-(paint.ascent()+paint.descent())/2f,paint)
     }
     return bitmap
 }

@@ -926,10 +926,10 @@ internal fun DispatchInbox(
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
-        val activeControlsHeight = if (featuredRide != null && !showScheduled) (if (featuredRide.checkout == null) 110.dp else 54.dp) else 0.dp
-        val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
-            (maxHeight - activeControlsHeight - 60.dp).coerceAtLeast(56.dp)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
+        // bodySpace already excludes the measured bottom trip card. Do not reserve its height twice.
+        val activeMapFill = fixedGpsPage && !showScheduled && featuredRide != null
+        val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else (maxHeight - 60.dp).coerceAtLeast(56.dp)
+        Column(Modifier.fillMaxWidth().then(if(activeMapFill) Modifier.fillMaxHeight() else Modifier), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         if (canReturn && (historyOnly || page == DriverDestination.Alerts)) {
             Button(
                 onClick = returnToRides,
@@ -1009,12 +1009,17 @@ internal fun DispatchInbox(
                     Text("Asignación liberada. La carrera sigue en Despacho.", color = navy)
                 }
                 acceptanceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                IntegratedDriverGps(vehicles, mapHeight, autoRequestLocation = !locationConsentManaged) { fix ->
-                    driverOfferFix = fix
-                    if (showDispatchGpsSharing && fix != null) {
-                        com.movitour.driver.DispatchLocationService.offerForegroundFix(repository, fix)
+                val gpsPane: @Composable (Dp)->Unit = { availableHeight ->
+                    IntegratedDriverGps(vehicles, availableHeight, autoRequestLocation = !locationConsentManaged) { fix ->
+                        driverOfferFix = fix
+                        if (showDispatchGpsSharing && fix != null) {
+                            com.movitour.driver.DispatchLocationService.offerForegroundFix(repository, fix)
+                        }
                     }
                 }
+                if(activeMapFill) BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    gpsPane(maxHeight.coerceAtLeast(1.dp))
+                } else gpsPane(mapHeight)
             }
         }
         }
@@ -1023,7 +1028,8 @@ internal fun DispatchInbox(
         val ridesArea = if (fixedGpsPage) {
             Modifier.weight(1f).clipToBounds().verticalScroll(panelScroll)
         } else Modifier
-        Column(Modifier.fillMaxWidth().then(ridesArea), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // An active map has no list underneath; omit the empty weighted panel that created white space.
+        if(!activeMapFill || showHistory) Column(Modifier.fillMaxWidth().then(ridesArea), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!historyOnly) {
         if (!fixedGpsPage || showScheduled) {
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -1043,7 +1049,7 @@ internal fun DispatchInbox(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isScheduledRide(ride, now)) Text("PROGRAMADA", fontWeight = FontWeight.Bold, color = navy)
                     RideSummary(ride.number, ecuadorRideDate(ride.requestedTime), ride.passenger, ride.origin, ride.destination, ride.driverFare)
-                    if (!showScheduled) IntegratedRideNavigation(ride, repository)
+                    if (!showScheduled) IntegratedRideNavigation(ride, repository,vehicles)
                     val status = when (ride.status) {
                         RideStatus.PENDING -> if (showScheduled) "Programada" else "Asignada"
                         RideStatus.ACCEPTED -> if (showScheduled) "Reservada" else "En camino"
@@ -1543,7 +1549,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
 }
 
 @Composable
-internal fun IntegratedRideNavigation(ride: AssignedRide, repository: DispatchRideRepository) {
+internal fun IntegratedRideNavigation(ride: AssignedRide, repository: DispatchRideRepository, vehicles:List<Vehicle> = emptyList()) {
     var target by remember(ride.id) { mutableStateOf<TripRouteTarget?>(null) }
     val pickup = TripRouteTarget("Recogida", ride.origin, ride.originGps)
     val dropoff = TripRouteTarget("Destino", ride.destination, ride.destinationGps)
@@ -1557,7 +1563,7 @@ internal fun IntegratedRideNavigation(ride: AssignedRide, repository: DispatchRi
             Text(if (ride.status == RideStatus.ACCEPTED) "Navegar hacia recogida" else "Navegar hacia destino")
         }
     }
-    target?.let { EmbeddedTripRouteDialog(it, emptyList(), ride.id, repository.takeIf { ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }, onDismiss = { target = null }) }
+    target?.let { EmbeddedTripRouteDialog(it, vehicles, ride.id, repository.takeIf { ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }, onDismiss = { target = null }) }
 }
 
 /** Embedded map is opt-in; location is sent to the map provider only after consent. */

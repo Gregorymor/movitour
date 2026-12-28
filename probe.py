@@ -445,6 +445,25 @@ def test_compact_controls():
   for label,(l,t,r,b) in positions.items():
    assert 0<l<r<640 and 0<t<b<1280,(label,l,t,r,b)
   assert positions['Detalles de la carrera'][1]>positions['✓ A bordo'][1],positions
+  nav=find('Navegar',exact=True)
+  raw=adb('logcat','-d','-s','MapProbe:I').decode()
+  matches=re.findall(r'mapBounds (\d+) (\d+)',raw)
+  assert matches,raw
+  end=int(matches[-1][1])
+  # Locate the actual light card surface, not the text label's vertical padding.
+  raw_pixels=adb('exec-out','screencap')
+  width,height,pf=struct.unpack_from('<III',raw_pixels)
+  offset=len(raw_pixels)-width*height*4
+  assert pf in (1,2) and offset in (12,16)
+  x=width//2
+  cards=[]
+  for y in range(end,min(nav[1]+1,height)):
+   pos=offset+(y*width+x)*4
+   if raw_pixels[pos:pos+3]==bytes((241,245,250)): cards.append(y)
+  assert cards,(end,nav)
+  gap=min(cards)-end
+  assert 0<=gap<=28,(end,nav,gap)
+  print('OK mapa activo termina junto a tarjeta Navegar, gap '+str(gap)+'px a 320dp',flush=True)
   shot('botonera-activa-adaptable')
   print('OK botonera activa completa a 320 dp y fuente ampliada',flush=True)
  finally:
@@ -960,9 +979,26 @@ def test_arrival_template():
  shot('notificar-llegada-10min')
  print('OK primer nombre, negrilla, 10 minutos, URI exacta, espera una sola vez y no envío',flush=True)
 
+def test_route_footer():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','routeFooter','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('QA 320dp fuente 1.0')
+ time.sleep(3)
+ log=adb('logcat','-d','-s','MapProbe:I').decode()
+ for w in (320,360,411):
+  for scale in ('1.0','1.3'):
+   for flag,labels in (('true',('Volver a detalles','Buscar dirección','Recalcular')),('false',('Volver a detalles','Recalcular'))):
+    for label in labels:
+     assert f'footer size={w} scale={scale} search={flag} label={label}' in log,(w,scale,flag,label,log)
+ shot('footer-adaptable-320-360')
+ adb('shell','input','swipe','540','1900','540','300','500')
+ shot('footer-adaptable-411')
+ print('OK 30 mediciones reales de Compose a 320/360/411dp y fuente 1.0/1.3, sin palabra cortada',flush=True)
+
 errors=[]
 all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
+for name,test in ([("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
@@ -980,7 +1016,7 @@ if errors:
 # Separate synthetic conversation to verify header and composer while the IME is open.
 adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
 try:
- if '--navigation-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
+ if '--navigation-only' not in sys.argv and '--visual-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
 finally:
  adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
  adb('shell','am','force-stop',app)

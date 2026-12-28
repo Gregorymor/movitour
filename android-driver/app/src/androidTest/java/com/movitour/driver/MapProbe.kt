@@ -29,12 +29,13 @@ class MapProbe : Instrumentation() {
     private var testNavigationChoice = false
     private var testArrivalFlow = false
     private var testCheckoutVariant:String? = null
+    private var testRouteFooter=false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val llegada=arrivalWhatsAppMessage("  Kimberly   Wang ")
         check(llegada=="Hola, Kimberly. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia.")
@@ -71,14 +72,22 @@ class MapProbe : Instrumentation() {
         course.speed=10f;course.bearingAccuracyDegrees=95f
         check(estimatedDriverHeading(course,null)==null)
         android.util.Log.i("MapProbe","heading checks passed: south, stationary, noisy GPS")
-        val car105 = unitTaxiMarker(targetContext.resources, "105", 0)
-        val car127 = unitTaxiMarker(targetContext.resources, "127", 0)
-        check(car105.sameAs(car127))
-        check(android.graphics.Color.alpha(car105.getPixel(car105.width / 2, car105.height * 5 / 64)) == 0)
-        val reverse = unitTaxiMarker(targetContext.resources, "105", 180)
+        val car105 = unitTaxiMarker(targetContext.resources,"105",0)
+        val car127 = unitTaxiMarker(targetContext.resources,"127",0)
+        val noUnit=unitTaxiMarker(targetContext.resources,null,0)
+        val badUnit=unitTaxiMarker(targetContext.resources,"",0)
+        check(driverUnitLabel("105")=="105" && driverUnitLabel("127")=="127" && driverUnitLabel(null)==null)
+        check(!car105.sameAs(car127)&&noUnit.sameAs(badUnit)&&car105.width>noUnit.width)
+        check(android.graphics.Color.alpha(car105.getPixel(car105.width/2,car105.height*5/64))==0)
+        val reverse=unitTaxiMarker(targetContext.resources,"105",180)
         check(!car105.sameAs(reverse))
-        listOf(car105, car127, reverse).forEach { it.recycle() }
-        android.util.Log.i("MapProbe", "OK carrito sin círculo, número ni flecha")
+        // The label remains upright, while only the car rotates around the GPS anchor.
+        val x=(car105.width/2+car105.height*24/64).coerceAtMost(car105.width-1)
+        val leftLabel=android.graphics.Bitmap.createBitmap(car105,x,0,car105.width-x,car105.height)
+        val reverseLabel=android.graphics.Bitmap.createBitmap(reverse,x,0,reverse.width-x,reverse.height)
+        check(leftLabel.sameAs(reverseLabel))
+        listOf(car105,car127,noUnit,badUnit,reverse,leftLabel,reverseLabel).forEach{it.recycle()}
+        android.util.Log.i("MapProbe","OK unidad 105/127 real junto al carrito, sin unidad no inventa, etiqueta no gira; GPS centrado")
         check(isUsableDispatchFix(south,6_000_000_000L))
         check(!isUsableDispatchFix(south,30_000_000_000L))
         check(!isUsableDispatchFix(android.location.Location(south).apply { accuracy=100f },6_000_000_000L))
@@ -145,6 +154,45 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
+        if(testRouteFooter) {
+            runOnMainSync {
+                activity.setContent { MaterialTheme {
+                    val density=androidx.compose.ui.platform.LocalDensity.current.density
+                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        for (width in listOf(320,360,411)) for(scale in listOf(1f,1.3f)) {
+                            Text("QA ${width}dp fuente ${scale}")
+                            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density,scale)) {
+                                Box(Modifier.width(width.dp)) {
+                                    RouteFooter(showSearch=true,canNavigate=true,primaryEnabled=true,primaryLabel="Recalcular",
+                                        onBack={},onSearch={},onPrimary={},onLabelLayout={label,layout->
+                                            check(!layout.hasVisualOverflow && layout.lineCount<=2)
+                                            if(label=="Recalcular")check(layout.lineCount==1)
+                                            for(line in 0 until layout.lineCount-1) {
+                                                val end=layout.getLineEnd(line,visibleEnd=false)
+                                                check(end>0&&(label.getOrNull(end-1)?.isWhitespace()==true||label.getOrNull(end)?.isWhitespace()==true))
+                                            }
+                                            android.util.Log.i("MapProbe","footer size="+width+" scale="+scale+" search=true label="+label+" count="+layout.lineCount)
+                                        })
+                                }
+                                Box(Modifier.width(width.dp)) {
+                                    RouteFooter(showSearch=false,canNavigate=true,primaryEnabled=true,primaryLabel="Recalcular",
+                                        onBack={},onSearch={},onPrimary={},onLabelLayout={label,layout->
+                                            check(!layout.hasVisualOverflow && layout.lineCount<=2)
+                                            if(label=="Recalcular")check(layout.lineCount==1)
+                                            for(line in 0 until layout.lineCount-1) {
+                                                val end=layout.getLineEnd(line,visibleEnd=false)
+                                                check(end>0&&(label.getOrNull(end-1)?.isWhitespace()==true||label.getOrNull(end)?.isWhitespace()==true))
+                                            }
+                                            android.util.Log.i("MapProbe","footer size="+width+" scale="+scale+" search=false label="+label+" count="+layout.lineCount)
+                                        })
+                                }
+                            }
+                        }
+                    }
+                } }
+            }
+            return
+        }
         if(testArrivalFlow) {
             var waiting=false
             val ride=AssignedRide("TEST-ARRIVAL","Origen ficticio","Destino ficticio",java.time.Instant.now().toString(),"\$8.00",
@@ -220,7 +268,7 @@ class MapProbe : Instrumentation() {
                 activity.setContent {
                     MaterialTheme {
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                            DispatchInbox(repo,"nav-fixture",modifier=Modifier.weight(1f),
+                            DispatchInbox(repo,"nav-fixture",modifier=Modifier.weight(1f),vehicles=listOf(Vehicle("QA-0000","Amarillo",JsonPrimitive("105"))),
                                 readAssignments={listOf(ride.copy(status=stage))},readPassenger={null},
                                 sharedNavigationText=activity.incomingNavigationText,onSharedNavigationHandled={activity.clearIncomingNavigationText()},
                                 readNavigationRoute={source ->
