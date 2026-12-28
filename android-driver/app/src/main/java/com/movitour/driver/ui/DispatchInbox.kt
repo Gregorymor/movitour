@@ -405,7 +405,7 @@ fun DispatchInbox(
     var earlyId by remember(authenticatedDriverId) { mutableStateOf<String?>(null) }
     fun commitAccept(ride: AssignedRide, minutes: Int, early: Boolean = false) {
         val eligible = if (early) scheduledRides.filterNot { it.broadcast } else pendingRides
-        if (minutes !in listOf(10, 15, 20) || acceptingRideId != null || occupied ||
+        if ((minutes !in listOf(10, 15, 20) && !(early && minutes == 5)) || acceptingRideId != null || occupied ||
             loading || error != null || eligible.none { it.id == ride.id && it.status == ride.status }) return
         picker = null
         offer = null
@@ -443,7 +443,13 @@ fun DispatchInbox(
                 title = { Text("Aceptar ahora · ${ride.number}") },
                 text = { Column {
                     Text("La carrera pasará a En camino antes de la hora prevista.")
-                    ArrivalTimeChoices(choice, ready) { choice = it }
+                    Text("Minutos para llegar al origen", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(5, 10, 15, 20).forEach { minutes ->
+                            RideNavButton("$minutes", Modifier.weight(1f), active = choice == minutes,
+                                enabled = ready) { choice = minutes }
+                        }
+                    }
                 } },
                 confirmButton = { Button(enabled = ready && choice != null, onClick = {
                     choice?.let { commitAccept(ride, it, early = true) }
@@ -521,7 +527,7 @@ fun DispatchInbox(
         val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
         val target = routeTarget
         if (target != null && confirmedRide != null) {
-            EmbeddedTripRouteDialog(target, driverOfferFix, vehicles, foreground,
+            EmbeddedTripRouteDialog(target, vehicles, confirmedRide.id, repository,
                 onDismiss = { routeTarget = null })
         } else {
             AssignedPassengerDialog(confirmedRide, readPassenger, onRoute = { routeTarget = it },
@@ -931,7 +937,7 @@ fun DispatchInbox(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isScheduledRide(ride, now)) Text("PROGRAMADA", fontWeight = FontWeight.Bold, color = navy)
                     RideSummary(ride.number, ecuadorRideDate(ride.requestedTime), ride.passenger, ride.origin, ride.destination, ride.driverFare)
-                    if (!showScheduled) IntegratedRideNavigation(ride)
+                    if (!showScheduled) IntegratedRideNavigation(ride, repository)
                     val status = when (ride.status) {
                         RideStatus.PENDING -> if (showScheduled) "Programada" else "Asignada"
                         RideStatus.ACCEPTED -> if (showScheduled) "Reservada" else "En camino"
@@ -1300,7 +1306,10 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
     ride.status in setOf(RideStatus.PENDING, RideStatus.ACCEPTED) && ride.scheduledRelease?.isAfter(now) == true
 
 @Composable
-internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoRequestLocation: Boolean = true, onFreshFix: (android.location.Location?) -> Unit = {}) {
+internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoRequestLocation: Boolean = true,
+    destination: com.movitour.driver.data.RoutePoint? = null,
+    road: com.movitour.driver.data.RoadRoute? = null, navigating: Boolean = false,
+    onFreshFix: (android.location.Location?) -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
     var active by remember { mutableStateOf(false) }
@@ -1380,6 +1389,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
     val needsLocationSettings = !active || !listOf(android.location.LocationManager.GPS_PROVIDER,
         android.location.LocationManager.NETWORK_PROVIDER).any { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
     DriverGoogleMap(fix, vehicles, mapHeight, foreground, hasFreshFix,
+        routePoint = destination, roadRoute = road, embeddedRoute = destination != null, navigating = navigating,
         locationControlDescription = if (needsLocationSettings) "Ajustes GPS" else "Centrar en mi ubicación",
         onLocationUnavailable = if (needsLocationSettings) ({
             val settings = if (!permitted())
@@ -1392,10 +1402,10 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
 }
 
 @Composable
-internal fun IntegratedRideNavigation(ride: AssignedRide) {
+internal fun IntegratedRideNavigation(ride: AssignedRide, repository: DispatchRideRepository) {
     var target by remember(ride.id) { mutableStateOf<TripRouteTarget?>(null) }
     val pickup = TripRouteTarget("Recogida", ride.origin, ride.originGps)
-    val dropoff = TripRouteTarget("Destino", ride.destination, null)
+    val dropoff = TripRouteTarget("Destino", ride.destination, ride.destinationGps)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RideNavButton("Mapa origen", Modifier.weight(1f), enabled = ride.origin.isNotBlank()) { target = pickup }
         RideNavButton("Mapa destino", Modifier.weight(1f), enabled = ride.destination.isNotBlank()) { target = dropoff }
@@ -1406,7 +1416,7 @@ internal fun IntegratedRideNavigation(ride: AssignedRide) {
             Text(if (ride.status == RideStatus.ACCEPTED) "Navegar hacia recogida" else "Navegar hacia destino")
         }
     }
-    target?.let { EmbeddedTripRouteDialog(it, null, emptyList(), true, onDismiss = { target = null }) }
+    target?.let { EmbeddedTripRouteDialog(it, emptyList(), ride.id, repository.takeIf { ride.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }, onDismiss = { target = null }) }
 }
 
 /** Embedded map is opt-in; location is sent to the map provider only after consent. */

@@ -7,70 +7,89 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.movitour.driver.BuildConfig
-import com.movitour.driver.data.RoadRoute
-import com.movitour.driver.data.RoutePoint
-import com.movitour.driver.data.RouteService
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.movitour.driver.data.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 internal data class TripRouteTarget(val label: String, val address: String, val gps: String?)
 
+private fun Location.distance(point: RoutePoint): Float {
+    val result = FloatArray(1)
+    Location.distanceBetween(latitude, longitude, point.latitude, point.longitude, result)
+    return result[0]
+}
+
 @Composable
-internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, current: Location?, vehicles: List<Vehicle>,
-    foreground: Boolean, onDismiss: () -> Unit) {
-    val point = remember(target) { (pickupCoordinates(target.gps) ?: pickupCoordinates(target.address))?.let { RoutePoint(it.first, it.second) } }
-    val source = current?.takeIf {
-        it.hasAccuracy() && it.accuracy.isFinite() && it.accuracy in 0.01f..75f &&
-            android.os.SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos in 0L..30_000_000_000L
-    }?.let { RoutePoint(it.latitude, it.longitude) }
-    val endpoint = BuildConfig.VIPER_ROUTE_ENDPOINT
-    val scope = rememberCoroutineScope()
-    var route by remember(target) { mutableStateOf<RoadRoute?>(null) }
-    var loading by remember(target) { mutableStateOf(false) }
-    var started by remember(target) { mutableStateOf(false) }
-    var error by remember(target) { mutableStateOf(false) }
-    var request by remember(target) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    fun dismiss() { request?.cancel(); onDismiss() }
-    AlertDialog(onDismissRequest = ::dismiss, title = { Text("Ruta en Viper · ${target.label}") },
-        containerColor = Color.White,
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (target.address.isNotBlank()) Text(target.address)
-                if (point == null) Text("Despacho debe confirmar el punto GPS para mostrarlo con precisión.")
-                else BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    DriverGoogleMap(current, vehicles, minOf(maxHeight * 0.58f, 340.dp).coerceAtLeast(100.dp),
-                        foreground, source != null, routePoint = point, roadRoute = route, embeddedRoute = true)
+internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Vehicle>, rideId: String,
+    repository: DispatchRideRepository?, onDismiss: () -> Unit) = key(rideId, target) {
+    val point = remember { (pickupCoordinates(target.gps) ?: pickupCoordinates(target.address))?.let { RoutePoint(it.first, it.second) } }
+    var fix by remember { mutableStateOf<Location?>(null) }
+    var directions by remember { mutableStateOf<Directions?>(null) }
+    var started by remember { mutableStateOf(false) }
+    var step by remember { mutableIntStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val current = fix
+    val route = directions
+    val destination = route?.road?.points?.lastOrNull() ?: point
+    val turn = route?.steps?.getOrNull(step)
+    val arrived = started && current != null && destination != null && current.distance(destination) <= 25f
+    LaunchedEffect(attempt, current != null) {
+        if (repository == null || current == null || directions != null || failure != null) return@LaunchedEffect
+        try {
+            directions = repository.routeTo(rideId, target.label == "Recogida", RoutePoint(current.latitude, current.longitude))
+        } catch (e: CancellationException) { throw e }
+        catch (e: RouteFailure) {
+            failure = when (e.status) {
+                422 -> "Dirección imprecisa. Pide a Despacho que confirme el punto GPS."
+                403 -> "Verifica que la carrera siga activa y asignada a tu cuenta."
+                429 -> "Espera unos segundos y vuelve a calcular."
+                else -> "No se encontró una ruta por calles. Vuelve a intentarlo."
+            }
+        } catch (_: Exception) { failure = "No se pudo calcular la ruta. Revisa tu conexión." }
+    }
+    LaunchedEffect(current, started, step) {
+        if (started && current != null && turn != null && current.distance(turn.end) < 22f) step++
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Ruta en Viper · ${target.label}", style = MaterialTheme.typography.titleLarge)
+                if (target.address.isNotBlank()) Text(target.address, maxLines = 3)
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    IntegratedDriverGps(vehicles.take(1), maxHeight, autoRequestLocation = false,
+                        destination = destination, road = route?.road, navigating = started) { fix = it }
                 }
                 when {
-                    point == null -> Unit
-                    endpoint.isBlank() -> Text("Puedes ver el punto. La ruta por calles no está disponible en esta versión.")
-                    loading -> Text("Buscando ruta por calles…")
-                    error -> Text("No se pudo obtener la ruta. No se iniciaron indicaciones.")
-                    route != null -> {
-                        Text(String.format(java.util.Locale.forLanguageTag("es-EC"), "%.1f km por calles", route!!.meters / 1000.0))
-                        if (started) Text("Recorrido visible en el mapa. Sin indicaciones giro a giro.")
+                    repository == null -> Text("Acepta la carrera para iniciar la navegación.")
+                    current == null -> Text("Esperando ubicación. Revisa el GPS y los permisos de Movitour.")
+                    failure != null -> Text(failure!!, color = MaterialTheme.colorScheme.error)
+                    route == null -> Text("Calculando la ruta por calles…")
+                    arrived -> Text("Estás cerca del punto. Confirma la ubicación.")
+                    started -> {
+                        Text(turn?.instruction?.ifBlank { "Sigue el trazado azul" } ?: "Continúa hasta el punto marcado",
+                            style = MaterialTheme.typography.titleMedium, maxLines = 4)
+                        if (turn != null) Text("${current.distance(turn.end).toInt()} m en línea recta al próximo punto")
                     }
-                    source == null -> Text("Esperando una ubicación GPS reciente para calcular la ruta.")
+                    else -> {
+                        Text(String.format(java.util.Locale.forLanguageTag("es-EC"), "%.1f km · %.0f min", route.road.meters / 1000, route.road.seconds / 60))
+                        if (route.byAddress) Text("Ubicación por dirección. Verifica el marcador antes de iniciar.")
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = onDismiss) { Text("Volver a detalles") }
+                    if (repository != null) Button(enabled = current != null && (failure != null || route != null), onClick = {
+                        if (failure != null || started) {
+                            started = false
+                            directions = null
+                            failure = null
+                            step = 0
+                            attempt++
+                        } else started = true
+                    }) { Text(if (failure != null || started) "Recalcular" else "Iniciar ruta") }
                 }
             }
-        },
-        dismissButton = { TextButton(onClick = ::dismiss) { Text("Volver a detalles") } },
-        confirmButton = {
-            if (point != null && endpoint.isNotBlank()) Button(
-                enabled = !loading && !started && (source != null || route != null),
-                onClick = {
-                    if (route != null) started = true
-                    else if (source != null) {
-                        loading = true
-                        error = false
-                        request = scope.launch {
-                            try { route = RouteService(endpoint).route(source, point) }
-                            catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { error = true }
-                            finally { loading = false }
-                        }
-                    }
-                }) { Text(if (route == null) "Calcular ruta" else if (started) "Ruta abierta" else "Empezar ruta") }
-        })
+        }
+    }
 }

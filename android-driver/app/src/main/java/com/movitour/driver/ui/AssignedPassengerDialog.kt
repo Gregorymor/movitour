@@ -75,8 +75,6 @@ internal fun AssignedPassengerDialog(
                         Text("Cliente", style = MaterialTheme.typography.labelLarge, color = Color(0xFF314D69), fontWeight = FontWeight.SemiBold)
                         Text(info.nombre?.trim()?.takeIf { it.isNotBlank() } ?: "Nombre no registrado",
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color(0xFF112A49))
-                        Text(info.telefono?.takeIf { it.isNotBlank() } ?: "Teléfono no registrado",
-                            style = MaterialTheme.typography.bodyLarge)
                         val phone = info.telefono.orEmpty().filter { it.isDigit() || it == '+' }
                         val whatsapp = normalizeDriverContactPhone(info.telefono.orEmpty())?.removePrefix("+")
                         if (phone.matches(Regex("[+]?[0-9]{7,15}"))) {
@@ -115,16 +113,11 @@ internal fun AssignedPassengerDialog(
                     val origin = info?.origen?.takeIf { it.isNotBlank() } ?: current.origin.takeUnless { current.broadcast || it == "Se muestra al aceptar" }.orEmpty()
                     val destination = info?.destino?.takeIf { it.isNotBlank() } ?: current.destination.takeUnless { current.broadcast || it == "Se muestra al aceptar" }.orEmpty()
                     val originGps = info?.gps?.takeIf { it.isNotBlank() } ?: current.originGps
-                    val destinationGps = info?.gpsDestino
+                    val destinationGps = info?.gpsDestino?.takeIf { it.isNotBlank() } ?: current.destinationGps
                     val pickup = TripRouteTarget("Recogida", origin, originGps)
                     val dropoff = TripRouteTarget("Destino", destination, destinationGps)
-                    RideRouteLocation("Origen", origin, info?.referencia, originGps, Color(0xFFEAF3FC)) { onRoute(pickup) }
-                    RideRouteLocation("Destino", destination, info?.referenciaDestino, destinationGps, Color(0xFFEAF6EF)) { onRoute(dropoff) }
-                    val toPickup = current.status == RideStatus.ACCEPTED
-                    val target = if (toPickup) pickup else dropoff
-                    if (target.address.isNotBlank() || !target.gps.isNullOrBlank()) OutlinedButton(onClick = { onRoute(target) }) {
-                        Text(if (toPickup) "Navegar hacia recogida" else "Navegar hacia destino")
-                    }
+                    RideRouteLocation("Origen", origin, info?.referencia ?: current.originReference, originGps, Color(0xFFEAF3FC)) { onRoute(pickup) }
+                    RideRouteLocation("Destino", destination, info?.referenciaDestino ?: current.destinationReference, destinationGps, Color(0xFFEAF6EF)) { onRoute(dropoff) }
                 } ?: Text("Cargando la carrera asignada…")
                 actionError?.takeUnless { it.startsWith("No se pudo abrir WhatsApp") }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -148,8 +141,8 @@ private fun RideRouteLocation(label: String, address: String, reference: String?
         Text(label, fontWeight = FontWeight.Bold)
         Text(address.ifBlank { "Dirección no disponible" })
         reference?.takeIf(String::isNotBlank)?.let { Text("Referencia: $it") }
-        if (address.isNotBlank() || !gps.isNullOrBlank()) OutlinedButton(onClick = open) {
-            Text(if (!gps.isNullOrBlank()) "GPS $label" else "Buscar ${label.lowercase()} en el mapa")
+        if (address.isNotBlank() || !gps.isNullOrBlank()) Button(onClick = open, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF112A49))) {
+            Text("GPS $label · Navegar")
         }
     }
 }

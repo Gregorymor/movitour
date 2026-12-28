@@ -43,7 +43,7 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
     locationStatus: String? = null,
     routePoint: com.movitour.driver.data.RoutePoint? = null,
     roadRoute: com.movitour.driver.data.RoadRoute? = null,
-    embeddedRoute: Boolean = false) {
+    embeddedRoute: Boolean = false, navigating: Boolean = false) {
     var index by remember(vehicles) { mutableIntStateOf(0) }
     val vehicle = vehicles.getOrNull(index) ?: Vehicle()
     var holder by remember { mutableStateOf<DriverCamera?>(null) }
@@ -78,7 +78,7 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
         onDispose { if(foreground) view.onPause() }
     }
     LaunchedEffect(holder,fix,vehicle,hasFreshFix) { holder?.update(fix,vehicle,hasFreshFix) }
-    LaunchedEffect(holder, routePoint, roadRoute, fix != null) {
+    LaunchedEffect(holder, routePoint, roadRoute, fix != null, navigating) {
         val camera = holder ?: return@LaunchedEffect
         if (routePoint == null) return@LaunchedEffect
         val point = com.google.android.gms.maps.model.LatLng(routePoint.latitude, routePoint.longitude)
@@ -87,7 +87,7 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
             val coords = route.points.map { com.google.android.gms.maps.model.LatLng(it.latitude, it.longitude) }
             camera.map.addPolyline(com.google.android.gms.maps.model.PolylineOptions().addAll(coords).color(0xFF1964BA.toInt()).width(12f))
         }
-        camera.previewRoute(point, roadRoute?.points.orEmpty())
+        if (navigating) camera.recenter() else camera.previewRoute(point, roadRoute?.points.orEmpty())
         try { kotlinx.coroutines.awaitCancellation() } finally { mark?.remove(); line?.remove() }
     }
     Box(Modifier.fillMaxWidth().height(mapHeight).clip(MaterialTheme.shapes.medium).clipToBounds()) {

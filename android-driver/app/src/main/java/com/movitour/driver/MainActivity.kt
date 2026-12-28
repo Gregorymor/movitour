@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import com.movitour.driver.data.DispatchRideRepository
 import com.movitour.driver.ui.*
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.exception.AuthRestException
+import io.github.jan.supabase.auth.exception.AuthErrorCode
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -127,14 +129,17 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
     val quick = remember { QuickAccess(availabilityContext as MainActivity) }
     var enrollQuick by remember { mutableStateOf(false) }
     var passwordLoginAt by remember { mutableLongStateOf(0L) }
+    var recovering by remember { mutableStateOf(false) }
     fun enter(refresh: String?, phone: String?, code: String?) {
         if (busy || session != null) return
         busy = true
         error = null
+        recovering = refresh != null
         val loginEmail = emailAddress.trim()
         val loginPassword = secret
         scope.launch {
             var authenticated = false
+            var pendingClient: io.github.jan.supabase.SupabaseClient? = null
             try {
                 val client = createSupabaseClient(
                     supabaseUrl = AUTH_HOST,
@@ -150,9 +155,16 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                     install(Postgrest)
                     install(Storage)
                 }
+                pendingClient = client
                 client.auth.awaitInitialization()
                 when {
-                    refresh != null -> client.auth.importSession(client.auth.refreshSession(refresh))
+                    refresh != null -> {
+                        val renewed = client.auth.refreshSession(refresh)
+                        // A successful exchange can invalidate the previous token, even if loading
+                        // the profile later fails. Keep the replacement before the next request.
+                        quick.saveRenewal(renewed.refreshToken)
+                        client.auth.importSession(renewed)
+                    }
                     phone != null && code != null -> client.auth.verifyPhoneOtp(
                         io.github.jan.supabase.auth.OtpType.Phone.SMS, phone, code)
                     else -> client.auth.signInWith(Email) {
@@ -166,7 +178,10 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                     put("accion", "resumen")
                     put("datos", buildJsonObject { put("modo", "portal") })
                 }).decodeAs<DriverAccess>()
-                if (access.driverId.isBlank()) {
+                if (refresh != null && !quick.matches(access.driverId)) {
+                    quick.clear()
+                    error = "La cuenta de conductor cambió. Ingresa con tu correo y vuelve a activar la huella."
+                } else if (access.driverId.isBlank()) {
                     error = "La cuenta necesita un acceso activo de conductor."
                 } else {
                     secret = ""
@@ -192,6 +207,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                     enrollQuick = false
                     logoutAction = { quick.clear(); client.auth.signOut() }
                     accountClient = client
+                    pendingClient = null
                     fleet = access.vehiculos_asignados
                     scope.launch {
                         try {
@@ -213,16 +229,30 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (ex: Exception) {
+                val expired = refresh != null && ex is AuthRestException && ex.errorCode in setOf(
+                    AuthErrorCode.RefreshTokenAlreadyUsed, AuthErrorCode.RefreshTokenNotFound,
+                    AuthErrorCode.SessionExpired, AuthErrorCode.SessionNotFound)
+                if (expired) {
+                    quick.clear()
+                    enrollQuick = true
+                }
                 val detail = ex.message.orEmpty().lowercase()
                 error = when {
+                    expired -> "Tu sesión venció. Ingresa una vez con correo y contraseña y confirma tu huella."
+                    refresh != null && authenticated -> "No se pudo cargar tu perfil. Vuelve a tocar Huella para reintentar."
                     authenticated -> "Identidad confirmada, pero no se pudo verificar el acceso de conductor. Contacta al administrador."
-                    refresh != null -> "No se pudo recuperar tu sesión. Ingresa con tu correo."
+                    refresh != null -> "No se pudo conectar con tu cuenta. Revisa la conexión y vuelve a tocar Huella."
                     phone != null -> "No se pudo verificar el código. Revisa si venció o intenta de nuevo."
                     "invalid_credentials" in detail || "invalid login credentials" in detail -> "Correo o contraseña incorrectos."
                     "email_not_confirmed" in detail || "email not confirmed" in detail -> "Confirma tu correo antes de ingresar."
                     else -> "No se pudo autenticar. Comprueba la conexión o intenta ingresar en el portal web."
                 }
             } finally {
+                pendingClient?.let { unused ->
+                    unused.auth.stopAutoRefreshForCurrentSession()
+                    runCatching { unused.close() }
+                }
+                recovering = false
                 busy = false
             }
         }
@@ -422,10 +452,14 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                 Text("Bienvenido a Movitour", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF112A49), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text("Ingresa a tu cuenta para gestionar tus servicios.", color = Color(0xFF52677E), style = MaterialTheme.typography.bodyMedium)
                 HorizontalDivider(color = Color(0xFFE4EAF1))
-                AccessOptions(quick, publicKey, busy, enrollQuick, { enrollQuick = it }, ::enter)
+                AccessOptions(quick, publicKey, busy, enrollQuick, { enrollQuick = it; error = null }, ::enter)
+                if (recovering) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Huella verificada. Abriendo tus carreras…")
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(emailAddress, { emailAddress = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 OutlinedTextField(secret, { secret = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Contraseña") }, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Ocultar" else "Ver") } })
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://viper.moviturs.com/conductores"))) }) { Text("¿Olvidaste tu contraseña?") }
                 Button(modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFCF27), contentColor = Color(0xFF112A49), disabledContainerColor = Color(0xFFFFE8A0), disabledContentColor = Color(0xFF48566A)), enabled = !busy && emailAddress.isNotBlank() && secret.isNotEmpty(), onClick = {
