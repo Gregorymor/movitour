@@ -43,6 +43,7 @@ internal fun DriverTopTab(label: String, modifier: Modifier, active: Boolean = f
 @Composable
 internal fun ShiftSlider(modifier: Modifier, paused: Boolean, busy: Boolean, occupied: Boolean, offline: Boolean, open: ()->Unit, resume: ()->Unit) {
     BoxWithConstraints(modifier.topTabFrame(if(busy||offline||occupied) Color(0xFFE1E6EC) else if(paused) Color(0xFFDFE6EF) else Color(0xFFB9EBCF)), contentAlignment=Alignment.Center) {
+        val labelSize = ((maxWidth.value - 28f) / (0.57f * 8f * LocalDensity.current.fontScale)).coerceIn(10f, 14f)
         val span = (maxWidth-18.dp).coerceAtLeast(1.dp)
         val width = with(LocalDensity.current) { span.toPx() }
         var drag by remember(paused,busy) { mutableFloatStateOf(0f) }
@@ -61,7 +62,7 @@ internal fun ShiftSlider(modifier: Modifier, paused: Boolean, busy: Boolean, occ
             Text(when {busy->"…";paused->"En pausa";occupied->"Ocupado";offline->"Sin red";else->"En línea"},
                 Modifier.fillMaxWidth().padding(horizontal=14.dp),
                 textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=ink,fontWeight=FontWeight.Bold,
-                fontSize=( (maxWidth.value - 28f) / (0.57f * 8f * LocalDensity.current.fontScale)).coerceIn(10f, 14f).sp,lineHeight=15.sp,maxLines=2)
+                fontSize=labelSize.sp,lineHeight=15.sp,maxLines=2)
             Box(Modifier.offset(x=4.dp+span*(if(paused) drag/width else 1f-drag/width))
                 .size(10.dp).background(if(paused||offline||busy) Color(0xFF52677E) else green,CircleShape))
         }
