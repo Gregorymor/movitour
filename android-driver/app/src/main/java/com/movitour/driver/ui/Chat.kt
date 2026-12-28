@@ -48,6 +48,7 @@ internal fun TripChatScreen(
     passenger: Boolean,
     exit: () -> Unit,
     dispatchDraft: String? = null,
+    nameLookup: (suspend (String) -> String?)? = null,
     fixture: (suspend (String?, String?) -> JsonArray)? = null
 ) {
     var room by remember { mutableStateOf<JsonObject?>(null) }
@@ -127,6 +128,31 @@ internal fun TripChatScreen(
             delay(if (key == null) 10000L else 5000L)
         }
     }
+    // Only list rooms already returned by the authorized chat RPC; resolve name from active exact ride.
+    var clientNames by remember(client, passenger) { mutableStateOf<Map<String,String>>(emptyMap()) }
+    val roomIds = if (key == null && !passenger) rows.mapNotNull { row -> row.label("sala")?.let { roomKey ->
+        val id = roomKey.split(":").getOrNull(1)
+        if (roomKey.startsWith("v:") && id != null && runCatching { java.util.UUID.fromString(id).toString() == id.lowercase() }.getOrDefault(false)) roomKey to id else null
+    } }.distinct() else emptyList()
+    LaunchedEffect(client, passenger, key, roomIds) {
+        if (key != null || passenger) return@LaunchedEffect
+        clientNames = clientNames.filterKeys { saved -> roomIds.any { it.first == saved } }
+        while (isActive && roomIds.isNotEmpty()) {
+            for ((roomKey,id) in roomIds) {
+                val name = try {
+                    withTimeoutOrNull(3_000L) {
+                        if (nameLookup != null) nameLookup(id)
+                        else client?.postgrest?.rpc("viper_contacto_whatsapp_activo_v1", buildJsonObject { put("p_viaje", id) })
+                            ?.decodeAs<JsonElement>()?.let { (it as? JsonObject)?.label("nombre") }
+                    }?.trim()?.takeIf { it.isNotBlank() }
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                clientNames = if (name == null) clientNames - roomKey else clientNames + (roomKey to name)
+            }
+            delay(60_000L)
+        }
+    }
+    fun titleFor(row: JsonObject?): String = if (!passenger && row?.label("sala")?.startsWith("v:") == true)
+        row?.label("sala")?.let(clientNames::get) ?: "Cliente pendiente de identificar" else chatConversationTitle(row?.label("titulo"))
     val gold = Color(0xFFFFE095)
     val ink = Color(0xFF172E47)
     val muted = Color(0xFF4C6177)
@@ -137,7 +163,10 @@ internal fun TripChatScreen(
     Column(Modifier.fillMaxSize().background(canvas).imePadding()) {
         Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(navy), contentAlignment = Alignment.Center) {
             Box(Modifier.width(132.dp)) { MovitourLogo() }
-            IconButton(onClick = { back() }, enabled = !sending, modifier = Modifier.align(Alignment.CenterStart)) {
+            if (key == null && !passenger) TextButton(onClick = { back() }, enabled = !sending, modifier = Modifier.align(Alignment.CenterStart)) {
+                Icon(Icons.Filled.ArrowBack, contentDescription = null, tint = Color.White)
+                Text("Inicio", color = Color.White, fontWeight = FontWeight.Bold)
+            } else IconButton(onClick = { back() }, enabled = !sending, modifier = Modifier.align(Alignment.CenterStart)) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = if (key == null) "Volver" else "Conversaciones", tint = Color.White)
             }
         }
@@ -145,12 +174,13 @@ internal fun TripChatScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ChatAvatar(if (dispatchOnly) "Despacho" else "Chat", gold, navy)
                 Column(Modifier.weight(1f)) {
-                    Text(if (dispatchOnly) "Despacho" else chatConversationTitle(room?.label("titulo")), color = ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(if (dispatchOnly) "Despacho" else titleFor(room), color = ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     if (dispatchOnly) {
                         room?.label("titulo")?.let(::chatConversationTitle)?.takeUnless { it.equals("Despacho", true) }?.let {
                             Text(it, color = muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    if (!passenger && key?.startsWith("v:") == true) Text(chatConversationTitle(room?.label("titulo")), color = muted, style = MaterialTheme.typography.bodySmall)
                     Text(if (key == null && dispatchDraft != null) "Elige Despacho para revisar tu solicitud" else if (key == null) "Tus conversaciones por carrera" else subtitle, color = muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -191,8 +221,9 @@ internal fun TripChatScreen(
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 ChatAvatar(if (privateRoom) "Despacho" else "Chat", gold, navy)
                                 Column(Modifier.weight(1f)) {
-                                    Text(chatConversationTitle(row.label("titulo")), color = ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                    Text(if (privateRoom) "Despacho" else "Chat de la carrera", color = muted, style = MaterialTheme.typography.bodySmall)
+                                    Text(if (privateRoom) chatConversationTitle(row.label("titulo")) else titleFor(row), color = ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                    Text(if (privateRoom) "Chat interno Movitour" else if (!passenger) chatConversationTitle(row.label("titulo")) else "Chat de la carrera", color = muted, style = MaterialTheme.typography.bodySmall)
+                                    if (privateRoom && !passenger) TextButton(onClick = { if(!openDispatchWhatsApp(context)) android.widget.Toast.makeText(context, "No se pudo abrir WhatsApp. Verifica que esté instalado.", android.widget.Toast.LENGTH_LONG).show() }, contentPadding = PaddingValues(0.dp)) { Text("WhatsApp Despacho", fontWeight = FontWeight.Bold) }
                                     row.label("pendientes")?.toIntOrNull()?.takeIf { it > 0 }?.let { Text("$it sin leer", color = navy, style = MaterialTheme.typography.labelMedium) }
                                 }
                                 Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = muted)

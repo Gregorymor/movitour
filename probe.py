@@ -7,6 +7,7 @@ def find(label,tap=False,exact=False):
  for i in range(6):
   time.sleep(1)
   try:
+   adb('shell','rm','-f','/sdcard/ui.xml')
    adb('shell','uiautomator','dump','/sdcard/ui.xml')
    tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
   except (sp.CalledProcessError, sp.TimeoutExpired, ET.ParseError) as exc:
@@ -49,13 +50,8 @@ adb('shell','am','start','-W','-n',app+'/.MainActivity')
 find('Bienvenido a Movitour')
 shot('inicio')
 def open_panel(control, expected):
- for attempt in range(3):
-  find(control,True,exact=True)
-  time.sleep(2)
-  path='/sdcard/panel'+str(attempt)+'.xml'
-  adb('shell','uiautomator','dump',path)
-  if expected in adb('exec-out','cat',path).decode(): break
- find(expected)
+ find(control,True,exact=True)
+ find(expected,exact=True)
 open_panel('Huella','Ingreso rápido y seguro')
 shot('acceso-rapido')
 find('Activar al ingresar',True)
@@ -557,7 +553,7 @@ def test_map_and_navigation():
  find('Tus conversaciones por carrera')
  find('Sin conversaciones disponibles')
  shot('chat-solo-conversaciones')
- find('Volver',True)
+ find('Inicio',True)
  find('Menú',True)
  find('Cartera')
  find('Notificaciones')
@@ -738,8 +734,27 @@ def test_alert_handoff():
   shot('aviso-abierto-'+ride)
  print('OK Ver oferta abre identificador exacto desde primer y segundo plano, no acepta',flush=True)
 
+def test_route_recalculate():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','routeFlow','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Ruta en Viper · Recogida')
+ for _ in range(3):
+  adb('emu','geo','fix','-79.9','-2.1')
+  time.sleep(2)
+ find('Iniciar ruta',True,exact=True)
+ find('NAVEGACIÓN ACTIVA',exact=True)
+ find('Gira a la derecha')
+ find('Recalcular',True,exact=True)
+ find('NAVEGACIÓN ACTIVA',exact=True)
+ find('Gira a la derecha')
+ find('Recalcular',exact=True)
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'synthetic route loaded')>=2
+ shot('ruta-recalculada-activa')
+ print('OK Iniciar ruta y Recalcular mantienen seguimiento activo, no cambian etapa',flush=True)
+
 errors=[]
-for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff)]:
+for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]:
  try:
   test()
   print("PASS",name,flush=True)

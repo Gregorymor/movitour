@@ -42,7 +42,14 @@ def keyboard_visible():
 
 adb("shell", "am", "force-stop", APP)
 adb("shell", "am", "instrument", "-e", "chat", "yes", APP + ".test/" + APP + ".MapProbe")
-tap(find("Carrera TEST-CHAT"))
+find("Inicio")
+find("Solicitante de prueba")
+find("Carrera TEST-CHAT")
+find("Cliente pendiente de identificar")
+find("Carrera TEST-PENDIENTE")
+find("WhatsApp Despacho")
+shot("chat-lista-nombre-voucher.png")
+tap(find("Despacho"))
 find("Solo tú y Despacho")
 find("Recibido, gracias.")
 top = find(LOGO)[1]

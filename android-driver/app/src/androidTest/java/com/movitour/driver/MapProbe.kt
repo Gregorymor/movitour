@@ -24,12 +24,13 @@ class MapProbe : Instrumentation() {
     private var bio: String? = null
     private var testOffers = false
     private var testAlertHandoff = false
+    private var testRouteFlow = false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -108,11 +109,11 @@ class MapProbe : Instrumentation() {
             runOnMainSync {
                 activity.setContent {
                     MaterialTheme {
-                        TripChatScreen(null, false, exit = {}) { room, message ->
+                        TripChatScreen(null, false, exit = {}, nameLookup = { id -> if (id == "00000000-0000-4000-8000-000000000123") "Solicitante de prueba" else null }) { room, message ->
                             check(message == null) { "This probe must not send messages" }
                             if (room == null) buildJsonArray { add(buildJsonObject {
-                                put("sala", "d:TEST"); put("titulo", "Carrera TEST-CHAT")
-                            }) } else buildJsonArray {
+                                put("sala", "d:TEST"); put("titulo", "Despacho")
+                            }); add(buildJsonObject { put("sala", "v:00000000-0000-4000-8000-000000000123:probe"); put("titulo", "Carrera TEST-CHAT") }); add(buildJsonObject { put("sala", "v:00000000-0000-4000-8000-000000000124:probe"); put("titulo", "Carrera TEST-PENDIENTE") }) } else buildJsonArray {
                                 for ((i, sample) in listOf("Recibido, gracias.", "¿Listo para salir?").withIndex()) {
                                     add(buildJsonObject {
                                         put("mensaje", sample); put("autor", "Despacho"); put("propio", i == 0)
@@ -131,6 +132,11 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
+        if (testRouteFlow) {
+            val sample = com.movitour.driver.data.decodeDirections(org.json.JSONObject("""{"byAddress":false,"route":{"distanceMeters":567,"duration":"83s","polyline":{"geoJsonLinestring":{"coordinates":[[-79.9,-2.1],[-79.89,-2.12]]}},"legs":[{"steps":[{"endLocation":{"latLng":{"latitude":-2.12,"longitude":-79.89}},"navigationInstruction":{"instructions":"Gira a la derecha"}}]}]}}"""))
+            runOnMainSync { activity.setContent { MaterialTheme { EmbeddedTripRouteDialog(TripRouteTarget("Recogida","Punto de prueba","-2.12,-79.89"), emptyList(), "TEST-ROUTE", null, readRoute = { android.util.Log.i("MapProbe","synthetic route loaded"); sample }, onDismiss = {}) } } }
+            return
+        }
         if (testScheduled) {
             val sample = com.movitour.driver.data.decodeDirections(org.json.JSONObject("""
                 {"byAddress":true,"route":{"distanceMeters":567,"duration":"83s",

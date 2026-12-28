@@ -18,6 +18,14 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
+internal const val DISPATCH_WHATSAPP_NUMBER = "593981090370"
+internal fun openDispatchWhatsApp(context: android.content.Context): Boolean {
+    val uri = Uri.Builder().scheme("https").authority("wa.me").appendPath(DISPATCH_WHATSAPP_NUMBER).build()
+    return listOf("com.whatsapp","com.whatsapp.w4b").any { pkg ->
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,uri).setPackage(pkg)) }.isSuccess
+    }
+}
+
 /** Only an active, confirmed assignment may resolve its authorized number.
  * WhatsApp maintains the conversation history; Movitour never sends a message here. */
 @Composable
@@ -96,6 +104,9 @@ internal fun DriverQuickChat(
                 }
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 HorizontalDivider()
+                OutlinedButton(enabled = busy == null, onClick = { if (openDispatchWhatsApp(context)) onDismiss() else problem = "No se pudo abrir WhatsApp. Verifica que esté instalado." }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Despacho · WhatsApp", fontWeight = FontWeight.SemiBold)
+                }
                 OutlinedButton(enabled = busy == null, onClick = { onDismiss(); onDispatch() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Despacho · Chat interno", fontWeight = FontWeight.SemiBold)

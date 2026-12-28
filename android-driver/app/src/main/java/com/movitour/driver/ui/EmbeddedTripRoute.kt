@@ -22,7 +22,7 @@ private fun Location.distance(point: RoutePoint): Float {
 
 @Composable
 internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Vehicle>, rideId: String,
-    repository: DispatchRideRepository?, onDismiss: () -> Unit) = key(rideId, target) {
+    repository: DispatchRideRepository?, readRoute: (suspend (RoutePoint) -> Directions)? = null, onDismiss: () -> Unit) = key(rideId, target) {
     val point = remember { (pickupCoordinates(target.gps) ?: pickupCoordinates(target.address))?.let { RoutePoint(it.first, it.second) } }
     var fix by remember { mutableStateOf<Location?>(null) }
     var directions by remember { mutableStateOf<Directions?>(null) }
@@ -30,15 +30,17 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
     var step by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
     var failure by remember { mutableStateOf<String?>(null) }
+    val canNavigate = repository != null || readRoute != null
     val current = fix
     val route = directions
     val destination = route?.road?.points?.lastOrNull() ?: point
     val turn = route?.steps?.getOrNull(step)
     val arrived = started && current != null && destination != null && current.distance(destination) <= 25f
     LaunchedEffect(attempt, current != null) {
-        if (repository == null || current == null || directions != null || failure != null) return@LaunchedEffect
+        if (!canNavigate || current == null || directions != null || failure != null) return@LaunchedEffect
         try {
-            directions = repository.routeTo(rideId, target.label == "Recogida", RoutePoint(current.latitude, current.longitude))
+            val origin = RoutePoint(current.latitude, current.longitude)
+            directions = readRoute?.invoke(origin) ?: repository!!.routeTo(rideId, target.label == "Recogida", origin)
         } catch (e: CancellationException) { throw e }
         catch (e: RouteFailure) {
             failure = when (e.status) {
@@ -62,12 +64,13 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
                         destination = destination, road = route?.road, navigating = started) { fix = it }
                 }
                 when {
-                    repository == null -> Text("Acepta la carrera para iniciar la navegación.")
+                    !canNavigate -> Text("Acepta la carrera para iniciar la navegación.")
                     current == null -> Text("Esperando ubicación. Revisa el GPS y los permisos de Movitour.")
                     failure != null -> Text(failure!!, color = MaterialTheme.colorScheme.error)
-                    route == null -> Text("Calculando la ruta por calles…")
+                    route == null -> Text(if (started) "Recalculando ruta por calles…" else "Calculando la ruta por calles…")
                     arrived -> Text("Estás cerca del punto. Confirma la ubicación.")
                     started -> {
+                        Text("NAVEGACIÓN ACTIVA", color = Color(0xFF166546), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         Text(turn?.instruction?.ifBlank { "Sigue el trazado azul" } ?: "Continúa hasta el punto marcado",
                             style = MaterialTheme.typography.titleMedium, maxLines = 4)
                         if (turn != null) Text("${current.distance(turn.end).toInt()} m en línea recta al próximo punto")
@@ -79,9 +82,9 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = onDismiss) { Text("Volver a detalles") }
-                    if (repository != null) Button(enabled = current != null && (failure != null || route != null), onClick = {
+                    if (canNavigate) Button(enabled = current != null && (failure != null || route != null), onClick = {
                         if (failure != null || started) {
-                            started = false
+                            // A recalculation must never deactivate an already started navigation.
                             directions = null
                             failure = null
                             step = 0
