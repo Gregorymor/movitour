@@ -50,8 +50,21 @@ adb('shell','am','start','-W','-n',app+'/.MainActivity')
 find('Bienvenido a Movitour')
 shot('inicio')
 def open_panel(control, expected):
+ # On the first launch, Android may discard a tap during window focus transition.
+ # Retry ONLY if fresh screen inspection confirms the initial login still visible.
+ find(control,exact=True)
+ time.sleep(2)
  find(control,True,exact=True)
- find(expected,exact=True)
+ try:
+  find(expected,exact=True)
+ except Exception:
+  adb('shell','rm','-f','/sdcard/ui.xml')
+  adb('shell','uiautomator','dump','/sdcard/ui.xml')
+  labels={n.get('text') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node')}
+  if expected in labels: return
+  if not {'Bienvenido a Movitour',control} <= labels: raise
+  find(control,True,exact=True)
+  find(expected,exact=True)
 open_panel('Huella','Ingreso rápido y seguro')
 shot('acceso-rapido')
 find('Activar al ingresar',True)
@@ -800,7 +813,7 @@ def test_relaunch():
  print('OK mismo voucher relanzado, nuevo evento alerta en primer y segundo plano sin duplicado',flush=True)
 
 errors=[]
-for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate),("Relanzamiento repetido: primer y segundo plano",test_relaunch)]:
+for name,test in [("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]:
  try:
   test()
   print("PASS",name,flush=True)
