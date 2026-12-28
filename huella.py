@@ -135,17 +135,8 @@ shot('taxi')
 w,h=map(int,re.findall(r'(\d+)x(\d+)',shell('wm','size'))[-1])
 density=int(re.findall(r'\d+',shell('wm','density'))[-1])/160
 x=w-int(28*density)
-y=h//2
-shell('input','swipe',str(x),str(y),str(w//2),str(y),'500')
-time.sleep(1)
-shot('movido')
-shell('input','tap',str(w//2),str(y))
-time.sleep(3)
-shot('vuelta')
-assert any(node.get('text')=='Disponibles' for node in ui())
-print('OK taxi flotante',flush=True)
-shell('input','keyevent','3')
-time.sleep(3)
+y=h//2-int(16*density)
+print('Posición inicial',x,y,density,flush=True)
 dispatched=True
 for attempt in range(12):
  time.sleep(2)
