@@ -161,7 +161,9 @@ fun DispatchInbox(
         owner?.lifecycle?.addObserver(listener)
         onDispose { owner?.lifecycle?.removeObserver(listener) }
     }
-    LaunchedEffect(repository, authenticatedDriverId, refresh, foreground) {
+    // An intent can arrive before the first post-resume fetch. Never dismiss it using the old list.
+    var checkedAlert by remember(repository) { mutableStateOf<Pair<String?, Long>?>(null) }
+    LaunchedEffect(repository, authenticatedDriverId, refresh, foreground, alertRideId, alertExpiry) {
         if (!foreground) return@LaunchedEffect
         var consecutiveFailures = 0
         while (true) {
@@ -178,6 +180,7 @@ fun DispatchInbox(
                             waitingForPassenger = next.waitingForPassenger || old.waitingForPassenger,
                             waitStartedAt = next.waitStartedAt ?: old.waitStartedAt)
                     }
+                    checkedAlert = alertRideId to alertExpiry
                     assignmentsLoaded = true
                 }
                 consecutiveFailures = 0
@@ -325,8 +328,9 @@ fun DispatchInbox(
         // If Android already posted the alert, leave it and its sound running.
         if(end>SystemClock.elapsedRealtime()) offer=ride.id to end
     }
-    LaunchedEffect(alertRideId, foreground, page, loading, assignmentsLoaded, error, rides, driverPaused, occupied) {
+    LaunchedEffect(alertRideId, alertExpiry, checkedAlert, foreground, page, loading, assignmentsLoaded, error, rides, driverPaused, occupied) {
         val id = alertRideId ?: return@LaunchedEffect
+        if (checkedAlert != (id to alertExpiry)) return@LaunchedEffect
         if (!foreground || page != DriverDestination.Online || loading || !assignmentsLoaded || error != null) return@LaunchedEffect
         val nowMs = SystemClock.elapsedRealtime()
         if (alertExpiry > nowMs && !driverPaused) {
