@@ -206,6 +206,9 @@ class DispatchRideRepository(private val client: SupabaseClient,
         return if (response == JsonNull) null else Json.decodeFromJsonElement<AssignedPassenger>(response)
     }
 
+    internal suspend fun routeTo(ride: String, pickup: Boolean, source: RoutePoint) =
+        directions(checkNotNull(client.auth.currentSessionOrNull()).accessToken, ride, pickup, source)
+
     suspend fun assignedRides(driverId: String): List<AssignedRide> {
         // Security: the database must also restrict this filter using RLS.
         checkNotNull(client.auth.currentSessionOrNull()) { "Sesión no disponible" }

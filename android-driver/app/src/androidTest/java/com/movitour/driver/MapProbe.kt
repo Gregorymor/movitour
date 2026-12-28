@@ -104,6 +104,14 @@ class MapProbe : Instrumentation() {
         }
         val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
         if (testScheduled) {
+            val sample = com.movitour.driver.data.decodeDirections(org.json.JSONObject("""
+                {"byAddress":true,"route":{"distanceMeters":567,"duration":"83s",
+                "polyline":{"geoJsonLinestring":{"coordinates":[[-79.9,-2.1],[-79.89,-2.12]]}},
+                "legs":[{"steps":[{"endLocation":{"latLng":{"latitude":-2.12,"longitude":-79.89}},
+                "navigationInstruction":{"instructions":"Gira a la derecha"}}]}]}}
+            """))
+            check(sample.byAddress && sample.road.points.last() == sample.steps.single().end)
+            check(sample.steps.single().instruction == "Gira a la derecha" && sample.road.seconds == 83.0)
             val now = java.time.Instant.now()
             val requested = now.plusSeconds(53 * 60)
             val release = checkNotNull(com.movitour.driver.data.DispatchSchedule.releaseAt(requested.toString(), now.toString()))
@@ -247,7 +255,7 @@ class MapProbe : Instrumentation() {
                                         Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = rideCompanyTint(number))) {
                                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 RideSummary(number, "14/12/2026 · 08:30", "Pasajero de prueba", sample.origin, sample.destination, sample.driverFare)
-                                                if (number.startsWith("TRI")) IntegratedRideNavigation(sample)
+                                                if (number.startsWith("TRI")) IntegratedRideNavigation(sample, repo)
                                                 else Text("Finalizada")
                                             }
                                         }

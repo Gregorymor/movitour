@@ -20,6 +20,9 @@ internal class QuickAccess(private val activity: MainActivity) {
     private val prefs = activity.getSharedPreferences("driver_access", 0)
     private val alias = "movitour.quick.v1"
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    // Android Keystore uses SHA-1 for MGF1 on older devices. Match both providers explicitly.
+    private val oaep = javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1",
+        java.security.spec.MGF1ParameterSpec.SHA1, javax.crypto.spec.PSource.PSpecified.DEFAULT)
     private fun cipher() = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
     fun exists() = prefs.contains("sealed") && !prefs.getBoolean("pending", false)
     fun matches(driver: String) = exists() && prefs.getString("driver", null) == driver
@@ -51,7 +54,7 @@ internal class QuickAccess(private val activity: MainActivity) {
         if (prefs.getString("driver", null) != driver) return
         require(token.isNotBlank())
         val sealed = cipher().run {
-            init(Cipher.ENCRYPT_MODE, store.getCertificate(alias).publicKey)
+            init(Cipher.ENCRYPT_MODE, store.getCertificate(alias).publicKey, oaep)
             doFinal(token.toByteArray())
         }
         check(prefs.edit().putString("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP)).commit())
@@ -77,7 +80,7 @@ internal class QuickAccess(private val activity: MainActivity) {
     fun unlock(title: String = "Entrar a Movitour", result: (String?) -> Unit) {
         runCatching {
             val encrypted = Base64.decode(checkNotNull(prefs.getString("sealed", null)), Base64.NO_WRAP)
-            val operation = cipher().apply { init(Cipher.DECRYPT_MODE, store.getKey(alias, null)) }
+            val operation = cipher().apply { init(Cipher.DECRYPT_MODE, store.getKey(alias, null), oaep) }
             val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) {
