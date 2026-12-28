@@ -107,3 +107,35 @@ for i in (1,2):
   shot('error')
   print(adb('logcat','-b','crash','-d')[-1500:])
   raise AssertionError((i,n,profiles))
+def press(label):
+ for _ in range(5):
+  ns=ui()
+  for node in ns:
+   if node.get('text')==label or node.get('content-desc')==label:
+    a,b,c,d=map(int,re.findall(r'\d+',node.get('bounds')))
+    shell('input','tap',str((a+c)//2),str((b+d)//2))
+    time.sleep(1)
+    return
+  if label=='Botón flotante': shell('input','swipe','280','1300','280','690','430')
+  time.sleep(1)
+ shot('error')
+ raise AssertionError(label)
+shell('appops','set',app,'SYSTEM_ALERT_WINDOW','allow')
+press('Menú')
+press('Botón flotante')
+press('Activar')
+shell('input','keyevent','3')
+time.sleep(3)
+shot('taxi')
+w,h=map(int,re.findall(r'(\d+)x(\d+)',shell('wm','size'))[-1])
+density=int(re.findall(r'\d+',shell('wm','density'))[-1])/160
+x=w-int(28*density)
+y=h//2
+shell('input','swipe',str(x),str(y),str(w//2),str(y),'500')
+time.sleep(1)
+shot('movido')
+shell('input','tap',str(w//2),str(y))
+time.sleep(3)
+shot('vuelta')
+assert any(node.get('text')=='Disponibles' for node in ui())
+print('OK taxi flotante',flush=True)
