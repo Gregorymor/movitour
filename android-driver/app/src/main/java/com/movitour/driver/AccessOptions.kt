@@ -32,10 +32,15 @@ internal fun AccessOptions(
                 if (!saved) info = true
                 else {
                     prompting = true
-                    quick.unlock { token ->
+                    message = ""
+                    quick.unlock(onUnavailable = { message = it }) { token ->
                         prompting = false
-                        if (token == null) message = "Acceso cancelado o no disponible. Puedes usar tu correo."
-                        else enter(token,null,null)
+                        if (token != null) enter(token, null, null)
+                        else if (!quick.exists()) {
+                            saved = false
+                            choose(true)
+                            message = "El acceso anterior ya no se puede leer. Para renovarlo, entra una vez con tu correo y contraseña y confirma la huella."
+                        }
                     }
                 }
             }) {
@@ -50,7 +55,7 @@ internal fun AccessOptions(
         saved = false
         message = "Acceso rápido eliminado de este teléfono."
     }) { Text("Quitar acceso con huella") }
-    if (enroll) Text("Ingresa con tu cuenta y confirma la huella cuando Android te la pida. Cerrar sesión elimina el acceso rápido.")
+    if (enroll && message.isBlank()) Text("Ingresa con tu cuenta y confirma la huella cuando Android te la pida. Cerrar sesión elimina el acceso rápido.")
     if (message.isNotBlank()) Text(message)
     if (info) AlertDialog(
         onDismissRequest = { info = false },

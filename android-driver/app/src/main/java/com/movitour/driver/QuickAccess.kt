@@ -25,6 +25,10 @@ internal class QuickAccess(private val activity: MainActivity) {
         java.security.spec.MGF1ParameterSpec.SHA1, javax.crypto.spec.PSource.PSpecified.DEFAULT)
     private fun cipher() = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
     fun exists() = prefs.contains("sealed") && !prefs.getBoolean("pending", false)
+    fun saveRenewal(token: String) {
+        check(exists())
+        rotate(checkNotNull(prefs.getString("driver", null)), token)
+    }
     fun matches(driver: String) = exists() && prefs.getString("driver", null) == driver
     suspend fun activate(driver: String, token: String) {
         try {
@@ -77,22 +81,34 @@ internal class QuickAccess(private val activity: MainActivity) {
         rotate(driver, token)
     }
 
-    fun unlock(title: String = "Entrar a Movitour", result: (String?) -> Unit) {
+    fun unlock(title: String = "Entrar a Movitour",
+        onUnavailable: (String) -> Unit = {}, result: (String?) -> Unit) {
         runCatching {
             val encrypted = Base64.decode(checkNotNull(prefs.getString("sealed", null)), Base64.NO_WRAP)
             val operation = cipher().apply { init(Cipher.DECRYPT_MODE, store.getKey(alias, null), oaep) }
             val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) {
-                        result(runCatching { String(checkNotNull(auth.cryptoObject?.cipher).doFinal(encrypted)) }.getOrNull())
+                        val token = runCatching { String(checkNotNull(auth.cryptoObject?.cipher).doFinal(encrypted)) }
+                            .getOrNull()?.takeIf { it.isNotBlank() }
+                        if (token == null) clear()
+                        result(token)
                     }
-                    override fun onAuthenticationError(code: Int, message: CharSequence) = result(null)
+                    override fun onAuthenticationError(code: Int, message: CharSequence) {
+                        onUnavailable(message.toString())
+                        result(null)
+                    }
                 })
             prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButtonText("Cancelar").build(), BiometricPrompt.CryptoObject(operation))
-        }.onFailure { result(null) }
+        }.onFailure { failure ->
+            if (failure is java.security.InvalidKeyException || failure is java.security.UnrecoverableKeyException ||
+                failure is IllegalArgumentException || failure is IllegalStateException) clear()
+            else onUnavailable("Android no pudo iniciar la verificación. Inténtalo de nuevo.")
+            result(null)
+        }
     }
 }
 
