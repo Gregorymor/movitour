@@ -73,10 +73,12 @@ fun notifyRide(ctx: Context, id: String, seconds: Int, scheduled: Boolean = fals
 }
 
 @Composable
-fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<String>, deadlines: MutableMap<String,Long>,
+internal fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<String>, deadlines: MutableMap<String,Long>,
                 paused: Boolean = false, sessionReady: Boolean = true, showPrompt: Boolean = true,
                 onAvailabilityError: (String?) -> Unit = {}, relaunchState: com.movitour.driver.data.RelaunchAlertState? = null,
-                onlineScreen: Boolean = true) {
+                onlineScreen: Boolean = true,
+                readAlerts: suspend () -> DispatchRideRepository.RideAlerts = { repo.rideAlerts(driver) },
+                publishPresence: suspend (Boolean) -> Boolean = { repo.sharedOffersOnline(it) }) {
     val ctx = LocalContext.current
     val nm = ctx.getSystemService(NotificationManager::class.java)
     val intent = remember(ctx) { Intent(ctx,ShiftService::class.java) }
@@ -118,7 +120,7 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
                 lastDesired = desired
                 val ok = try {
                     if (!desired && confirmed == false) true
-                    else kotlinx.coroutines.withTimeoutOrNull(8_000L) { repo.sharedOffersOnline(desired) } == true
+                    else kotlinx.coroutines.withTimeoutOrNull(8_000L) { publishPresence(desired) } == true
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
                 if (ok) confirmed = desired
                 else confirmed = null
@@ -144,7 +146,7 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
         while(isActive) {
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || !requestedOnlineScreen) {
                 try {
-                    val alerts=repo.rideAlerts(driver)
+                    val alerts=readAlerts()
                     val pending=alerts.pending
                     ensureActive()
                     val resumed = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
