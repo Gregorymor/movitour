@@ -1,4 +1,5 @@
-import subprocess as sp,time,xml.etree.ElementTree as ET,re,os,struct
+import subprocess as sp,time,xml.etree.ElementTree as ET,re,os,struct,sys
+FOCUS='--focus' in sys.argv
 def adb(*args):
  return sp.check_output(['adb',*args],timeout=25)
 def shot(name):
@@ -65,17 +66,18 @@ def open_panel(control, expected):
   if not {'Bienvenido a Movitour',control} <= labels: raise
   find(control,True,exact=True)
   find(expected,exact=True)
-open_panel('Huella','Ingreso rápido y seguro')
-shot('acceso-rapido')
-find('Activar al ingresar',True)
-find('Huella no disponible')
-shot('huella-sin-configurar')
-find('Omitir',True)
-find('WhatsApp',True)
-find('Acceso por WhatsApp')
-shot('acceso-whatsapp')
-find('Volver',True)
-find('Bienvenido a Movitour')
+if not FOCUS:
+ open_panel('Huella','Ingreso rápido y seguro')
+ shot('acceso-rapido')
+ find('Activar al ingresar',True)
+ find('Huella no disponible')
+ shot('huella-sin-configurar')
+ find('Omitir',True)
+ find('WhatsApp',True)
+ find('Acceso por WhatsApp')
+ shot('acceso-whatsapp')
+ find('Volver',True)
+ find('Bienvenido a Movitour')
 def test_driver_safety():
  # Use the actual driver drawer with a synthetic dialer; never launch/call 911.
  adb('shell','am','force-stop',app)
@@ -841,7 +843,8 @@ def test_route_search():
  print('OK búsqueda recogida sin GPS y destino 422, confirmación manual sin alterar carrera',flush=True)
 
 errors=[]
-for name,test in [("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]:
+all_tests=[("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
+for name,test in ([all_tests[i] for i in (0,1,5,9)] if FOCUS else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
