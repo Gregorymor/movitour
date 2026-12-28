@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.movitour.driver.data.DispatchRideRepository
 import com.movitour.driver.data.DriverCheckout
+import com.movitour.driver.data.Directions
+import com.movitour.driver.data.RoutePoint
 import com.movitour.driver.data.RideNoLongerAvailable
 import com.movitour.driver.playRideAlert
 import kotlinx.coroutines.CancellationException
@@ -53,7 +55,7 @@ private data class CheckedRideAlert(val id: String?, val expiry: Long, val rides
  * Requires the authenticated driver's ID resolved server-side and RLS in Supabase.
  */
 @Composable
-fun DispatchInbox(
+internal fun DispatchInbox(
     repository: DispatchRideRepository,
     authenticatedDriverId: String,
     modifier: Modifier = Modifier,
@@ -90,7 +92,9 @@ fun DispatchInbox(
     onAlertDecision: ((String)->Unit)? = null,
     sharedNavigationText: String? = null,
     onSharedNavigationHandled: () -> Unit = {},
-    navigationLaunch: ((NavigationProvider,NavigationDestination)->Boolean)? = null,
+    readNavigationRoute: (suspend (RoutePoint)->Directions)? = null,
+    readNavigationManualRoute: (suspend (RoutePoint,RoutePoint)->Directions)? = null,
+    readNavigationSearch: (suspend (String)->List<ManualCandidate>)? = null,
     timedPauseError: String? = null,
     checkoutSupported: Boolean? = true,
     showDispatchGpsSharing: Boolean = false,
@@ -575,34 +579,32 @@ fun DispatchInbox(
     if (quickChat) DriverQuickChat(rides.filter { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }, readActiveWhatsAppContact,
         onDispatch = { onDispatchChat?.invoke() }, onDismiss = { quickChat = false })
     var routeTarget by remember(authenticatedDriverId) { mutableStateOf<TripRouteTarget?>(null) }
-    // Shared text is volatile, explicitly delivered by Android. The driver chooses a provider;
-    // this does not write to the ride or change status.
-    var navigationRide by remember(authenticatedDriverId) { mutableStateOf<Pair<String,RideStatus>?>(null) }
-    var navigationSeed by remember(authenticatedDriverId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(sharedNavigationText, page, foreground, assignmentsLoaded, rides, loading, error) {
+    // Explicit share from WhatsApp can supply a search only when no official GPS exists.
+    LaunchedEffect(sharedNavigationText,page,foreground,assignmentsLoaded,rides,loading,error) {
         val incoming=sharedNavigationText ?: return@LaunchedEffect
-        if(page!=DriverDestination.Online || !foreground || !assignmentsLoaded || loading || error!=null) return@LaunchedEffect
-        val active=rides.filter { !it.broadcast && it.checkout==null && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it,java.time.Instant.now()) }.singleOrNull()
+        if(page!=DriverDestination.Online||!foreground||!assignmentsLoaded||loading||error!=null) return@LaunchedEffect
+        val active=rides.filter{!it.broadcast&&it.checkout==null&&it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED)&&!isScheduledRide(it,java.time.Instant.now())}.singleOrNull()
         if(active!=null) {
-            navigationSeed=incoming
-            navigationRide=active.id to active.status
+            val pickup=active.status==RideStatus.ACCEPTED
+            val gps=if(pickup)active.originGps else active.destinationGps
+            val address=if(pickup)active.origin else active.destination
+            if(pickupCoordinates(gps)!=null||pickupCoordinates(address)!=null) {
+                android.widget.Toast.makeText(context,"La carrera tiene GPS asignado. Se conserva el punto oficial.",android.widget.Toast.LENGTH_LONG).show()
+                detailsForId=active.id
+                routeTarget=TripRouteTarget(if(pickup)"Recogida" else "Destino",address,gps,autoStart=true)
+            } else {
+                detailsForId=active.id
+                routeTarget=TripRouteTarget(if(pickup)"Recogida" else "Destino",address,gps,autoStart=true,sharedText=incoming)
+            }
         } else android.widget.Toast.makeText(context,"No hay una carrera activa. No se guardó la ubicación.",android.widget.Toast.LENGTH_LONG).show()
         onSharedNavigationHandled()
-    }
-    navigationRide?.let { request ->
-        val ride = rides.firstOrNull { it.id==request.first && it.status==request.second && !it.broadcast && it.checkout==null }
-        if(ride!=null) {
-            val pickup=ride.status==RideStatus.ACCEPTED
-            NavigationChoiceDialog(if(pickup) "Recogida" else "Destino",if(pickup) ride.originGps else ride.destinationGps,
-                if(pickup) ride.origin else ride.destination,sharedText=navigationSeed,launch=navigationLaunch,
-                onDismiss={navigationRide=null;navigationSeed=null})
-        } else SideEffect { navigationRide=null;navigationSeed=null }
     }
     detailsForId?.let { id ->
         val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
         val target = routeTarget
         if (target != null && confirmedRide != null) {
-            EmbeddedTripRouteDialog(target, vehicles, confirmedRide.id, repository,
+            EmbeddedTripRouteDialog(target, vehicles, confirmedRide.id, repository,readRoute=readNavigationRoute,
+                readManualRoute=readNavigationManualRoute,readAddressSearch=readNavigationSearch,
                 onDismiss = { routeTarget = null })
         } else {
             AssignedPassengerDialog(confirmedRide, readPassenger, onRoute = { routeTarget = it },
@@ -1197,8 +1199,8 @@ fun DispatchInbox(
         ) {
             Column(Modifier.fillMaxWidth()) {
             if (ride.checkout == null) Button(enabled = actionEnabled, onClick = {
-                navigationSeed=null
-                navigationRide=ride.id to ride.status
+                detailsForId=ride.id
+                routeTarget=if(boarding)TripRouteTarget("Recogida",ride.origin,ride.originGps,autoStart=true) else TripRouteTarget("Destino",ride.destination,ride.destinationGps,autoStart=true)
             }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { Text("Navegar", fontWeight = FontWeight.Bold) }
             BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale

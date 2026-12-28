@@ -1,0 +1,99 @@
+package com.movitour.driver.ui
+
+import android.content.Context
+import android.location.Address
+import android.location.Geocoder
+import android.os.Build
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.unit.dp
+import com.movitour.driver.data.RoutePoint
+import kotlinx.coroutines.*
+import kotlin.coroutines.resume
+
+internal data class ManualCandidate(val label:String,val point:RoutePoint)
+private fun isEcuadorPoint(point:RoutePoint)=point.latitude.isFinite()&&point.longitude.isFinite()&&point.latitude in -5.1..2.0&&point.longitude in -92.2..-74.5
+private fun validNativeCandidate(address:Address):ManualCandidate? {
+    if(!address.hasLatitude()||!address.hasLongitude()||address.countryCode?.uppercase()?.let{it!="EC"}==true) return null
+    val point=RoutePoint(address.latitude,address.longitude)
+    if(!isEcuadorPoint(point)) return null
+    val label=(0..address.maxAddressLineIndex).mapNotNull{address.getAddressLine(it)?.takeIf{line->line.isNotBlank()}}.joinToString(", ").ifBlank{address.featureName.orEmpty()}
+    return label.takeIf{it.isNotBlank()}?.let{ManualCandidate(it,point)}
+}
+private suspend fun nativeAddressSearch(context:Context,query:String):List<ManualCandidate> {
+    check(Geocoder.isPresent())
+    val g=Geocoder(context,java.util.Locale("es","EC"))
+    val rows=withTimeoutOrNull(10_000L) {
+        if(Build.VERSION.SDK_INT>=33) suspendCancellableCoroutine<List<Address>> { cont ->
+            g.getFromLocationName(query,5,-5.1,-92.2,2.0,-74.5,object:Geocoder.GeocodeListener {
+                override fun onGeocode(addresses:MutableList<Address>) { if(cont.isActive) cont.resume(addresses) }
+                override fun onError(errorMessage:String?) { if(cont.isActive) cont.resume(emptyList()) }
+            })
+        } else withContext(Dispatchers.IO) {
+            @Suppress("DEPRECATION")
+            g.getFromLocationName(query,5,-5.1,-92.2,2.0,-74.5).orEmpty()
+        }
+    }.orEmpty()
+    return rows.mapNotNull(::validNativeCandidate).distinctBy{it.point}.take(5)
+}
+
+@Composable
+internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(String)->List<ManualCandidate>)?=null,
+    onConfirm:(ManualCandidate)->Unit,onDismiss:()->Unit) {
+    val context=LocalContext.current
+    val clipboard=LocalClipboardManager.current
+    val scope=rememberCoroutineScope()
+    var query by remember(initial){mutableStateOf(initial.takeUnless{it.trim().lowercase(java.util.Locale.ROOT) in setOf("sin dirección","sin origen","sin destino","no disponible","por confirmar","se muestra al aceptar")}.orEmpty().take(2000))}
+    var results by remember {mutableStateOf(emptyList<ManualCandidate>())}
+    var selected by remember {mutableStateOf<ManualCandidate?>(null)}
+    var busy by remember {mutableStateOf(false)}
+    var message by remember {mutableStateOf<String?>(null)}
+    val parsed=remember(query){parseNavigationInput(query)}
+    fun change(value:String) {query=value.take(2000);results=emptyList();selected=null;message=null}
+    AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("Buscar ${if(stage=="Recogida")"recogida" else "destino"}")},
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Confirma el punto para navegar dentro de Viper. No cambia la dirección oficial de la carrera, su tarifa ni la llegada.")
+            OutlinedTextField(query,{change(it)},modifier=Modifier.fillMaxWidth(),label={Text("Dirección, coordenadas o enlace")},enabled=!busy,maxLines=3)
+            TextButton(enabled=!busy,onClick={clipboard.getText()?.text?.let(::change)}){Text("Pegar ubicación")}
+            if(parsed.issue!=null&&query.isNotBlank()) Text(parsed.issue,color=MaterialTheme.colorScheme.error)
+            Button(enabled=parsed.target!=null&&!busy,onClick={
+                val target=parsed.target?:return@Button
+                selected=null;results=emptyList();message=null
+                if(target.point) {
+                    val point=RoutePoint(target.latitude!!,target.longitude!!)
+                    if(isEcuadorPoint(point)) results=listOf(ManualCandidate("Ubicación recibida · "+target.query(),point))
+                    else message="La ubicación está fuera del área admitida."
+                } else {
+                    val q=target.address.orEmpty();busy=true
+                    scope.launch {
+                        try {
+                            results=(search?.invoke(q)?:nativeAddressSearch(context,q)).filter{isEcuadorPoint(it.point)}.take(5)
+                            if(results.isEmpty()) message="Sin resultados. Escribe otra dirección o pega las coordenadas del marcador."
+                        } catch(e:CancellationException){throw e}
+                        catch(_:Exception){message="Buscador no disponible. Pega las coordenadas del marcador."}
+                        finally{busy=false}
+                    }
+                }
+            }){Text(if(busy)"Buscando…" else "Buscar ubicación")}
+            Column(Modifier.selectableGroup()) {
+                results.forEach { item ->
+                    Row(Modifier.fillMaxWidth().selectable(selected==item,onClick={selected=item}),verticalAlignment=Alignment.CenterVertically) {
+                        RadioButton(selected==item,onClick=null)
+                        Column {Text(item.label);if(!item.label.startsWith("Ubicación recibida")) Text("${item.point.latitude}, ${item.point.longitude}",style=MaterialTheme.typography.bodySmall)}
+                    }
+                }
+            }
+            message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+        }},
+        confirmButton={Button(enabled=selected!=null&&!busy,onClick={selected?.let(onConfirm)}){Text("Confirmar punto")}},
+        dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Cancelar")}})
+}

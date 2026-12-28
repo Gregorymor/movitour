@@ -26,15 +26,15 @@ class MapProbe : Instrumentation() {
     private var testAlertHandoff = false
     private var testRouteFlow = false
     private var testRelaunchFlow = false
-    private var testRouteSearch = false
     private var testNavigationChoice = false
     private var testArrivalFlow = false
+    private var testCheckoutVariant:String? = null
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testRouteSearch = arguments?.getString("routeSearch") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val llegada=arrivalWhatsAppMessage("  Kimberly   Wang ")
         check(llegada=="Hola, Kimberly. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia.")
@@ -183,41 +183,59 @@ class MapProbe : Instrumentation() {
                 "https://maps.google.com/?q=javascript:evil","https://maps.google.com:81/?q=-2,-79")){
                 check(parseNavigationInput(p).target==null) { "Unsafe or ambiguous location accepted: "+p }
             }
-            val pt=checkNotNull(parseNavigationInput("-2.18,-79.88").target)
-            check(providerUri(NavigationProvider.GOOGLE,pt).scheme=="google.navigation")
-            check(providerUri(NavigationProvider.WAZE,pt).scheme=="waze")
-            android.util.Log.i("MapProbe","navigation parser 26 cases PASS, URI schemes verified")
+            android.util.Log.i("MapProbe","navigation parser 26 cases PASS")
+            // Verify actual request contract with a fake transport, with no network or Maps call.
+            kotlinx.coroutines.runBlocking {
+                val source=com.movitour.driver.data.RoutePoint(-2.1,-79.8)
+                val manual=com.movitour.driver.data.RoutePoint(-2.2,-79.9)
+                val calls=mutableListOf<org.json.JSONObject>()
+                fun reply(manualFlag:Boolean,end:com.movitour.driver.data.RoutePoint=manual)=org.json.JSONObject("""
+                    {"byAddress":false,"manual":$manualFlag,"route":{"distanceMeters":567,"duration":"83s",
+                    "polyline":{"geoJsonLinestring":{"coordinates":[[-79.8,-2.1],[${end.longitude},${end.latitude}]]}},
+                    "legs":[{"steps":[{"endLocation":{"latLng":{"latitude":${end.latitude},"longitude":${end.longitude}}},"navigationInstruction":{"instructions":"Gira a la derecha"}}]}]}}
+                """)
+                val old=runCatching { com.movitour.driver.data.calculateAuthorizedDirections("TEST",true,source,manual){payload->calls.add(payload);400 to null} }.exceptionOrNull()
+                check(old is com.movitour.driver.data.RouteFailure && old.status==412 && calls.size==1 && calls[0].optString("capability")=="manual_route_v1")
+                calls.clear()
+                val valid=com.movitour.driver.data.calculateAuthorizedDirections("TEST",false,source,manual){payload ->
+                    calls.add(payload);200 to if(payload.has("capability")) org.json.JSONObject("""{"manualRoute":true}""") else reply(true)
+                }
+                check(valid.manual && calls.size==2 && calls[1].getString("stop")=="dropoff" && calls[1].getJSONObject("manualDestination").getDouble("latitude")==manual.latitude && calls[1].getDouble("latitude")==source.latitude)
+                calls.clear()
+                val normal=com.movitour.driver.data.calculateAuthorizedDirections("TEST",true,source,null){payload->calls.add(payload);200 to reply(false)}
+                check(!normal.manual && calls.size==1 && !calls[0].has("manualDestination") && !calls[0].has("capability"))
+                val ignored=runCatching{com.movitour.driver.data.calculateAuthorizedDirections("TEST",false,source,manual){payload->200 to if(payload.has("capability")) org.json.JSONObject("""{"manualRoute":true}""") else reply(false)}}.exceptionOrNull()
+                check(ignored is com.movitour.driver.data.RouteFailure && ignored.status==412)
+                val wrong=runCatching{com.movitour.driver.data.calculateAuthorizedDirections("TEST",false,source,manual){payload->200 to if(payload.has("capability")) org.json.JSONObject("""{"manualRoute":true}""") else reply(true,com.movitour.driver.data.RoutePoint(-3.0,-80.0))}}.exceptionOrNull()
+                check(wrong is com.movitour.driver.data.RouteFailure && wrong.status==422)
+                android.util.Log.i("MapProbe","manual route capability legacy denied, normal one call, manual exact and flagged, mismatched route denied")
+            }
             var stage=RideStatus.ACCEPTED
             val ride=AssignedRide("TEST-NAV","Origen ficticio","Destino ficticio",java.time.Instant.now().toString(),"\$8.00",
-                RideStatus.ACCEPTED,"NAV-QA",originGps="-2.18,-79.88",destinationGps="-2.19,-79.89")
+                RideStatus.ACCEPTED,"NAV-QA",originGps="-2.18,-79.88",destinationGps=null)
+            fun fakeRoute(source:com.movitour.driver.data.RoutePoint,end:com.movitour.driver.data.RoutePoint,manual:Boolean)=
+                com.movitour.driver.data.Directions(com.movitour.driver.data.RoadRoute(listOf(source,end),1200.0,150.0),
+                    listOf(com.movitour.driver.data.Turn(end,"Gira a la derecha")),false,manual)
             runOnMainSync {
                 activity.setContent {
                     MaterialTheme {
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                             DispatchInbox(repo,"nav-fixture",modifier=Modifier.weight(1f),
-                                readAssignments={listOf(ride.copy(status=stage))},
-                                readPassenger={null},
+                                readAssignments={listOf(ride.copy(status=stage))},readPassenger={null},
                                 sharedNavigationText=activity.incomingNavigationText,onSharedNavigationHandled={activity.clearIncomingNavigationText()},
-                                navigationLaunch={provider,target ->
-                                    check(target.point)
-                                    when {
-                                        target.latitude==-2.18 && target.longitude==-79.88 -> {
-                                            check(stage==RideStatus.ACCEPTED)
-                                            android.util.Log.i("MapProbe","provider "+provider+" pickup exact no write")
-                                            provider==NavigationProvider.GOOGLE
-                                        }
-                                        target.latitude==-2.2 && target.longitude==-79.8 -> {
-                                            check(stage==RideStatus.ACCEPTED && provider==NavigationProvider.GOOGLE)
-                                            android.util.Log.i("MapProbe","shared explicit location exact no write")
-                                            true
-                                        }
-                                        target.latitude==-2.19 && target.longitude==-79.89 -> {
-                                            check(stage==RideStatus.BOARDED && provider==NavigationProvider.WAZE)
-                                            android.util.Log.i("MapProbe","provider WAZE destination exact no write")
-                                            true
-                                        }
-                                        else -> error("Unexpected navigation target")
-                                    }
+                                readNavigationRoute={source ->
+                                    check(stage==RideStatus.ACCEPTED)
+                                    android.util.Log.i("MapProbe","official pickup route internal, no write")
+                                    fakeRoute(source,com.movitour.driver.data.RoutePoint(-2.18,-79.88),false)
+                                },readNavigationSearch={q ->
+                                    check(stage==RideStatus.BOARDED && q=="Destino ficticio")
+                                    listOf(ManualCandidate("Destino A",com.movitour.driver.data.RoutePoint(-2.19,-79.89)),
+                                        ManualCandidate("Destino B",com.movitour.driver.data.RoutePoint(-2.21,-79.91)))
+                                },readNavigationManualRoute={source,selected->
+                                    check(stage==RideStatus.BOARDED)
+                                    check(selected==com.movitour.driver.data.RoutePoint(-2.19,-79.89)||selected==com.movitour.driver.data.RoutePoint(-2.2,-79.8))
+                                    android.util.Log.i("MapProbe",if(selected.latitude==-2.2)"shared destination internal no write" else "selected destination internal no write")
+                                    fakeRoute(source,selected,true)
                                 },
                                 advanceAssignment={id,action ->
                                     check(id=="TEST-NAV" && action=="abordar" && stage==RideStatus.ACCEPTED)
@@ -231,24 +249,21 @@ class MapProbe : Instrumentation() {
             }
             return
         }
-        if(testRouteSearch) {
+        testCheckoutVariant?.let { variant ->
+            val checkout=when(variant) {
+                "cash" -> com.movitour.driver.data.DriverCheckout("efectivo",true,4.0)
+                "transfer" -> com.movitour.driver.data.DriverCheckout("transferencia",true,4.0)
+                "credit" -> com.movitour.driver.data.DriverCheckout("corporativo",false,9.99)
+                "different" -> com.movitour.driver.data.DriverCheckout("efectivo",true,5.5)
+                else -> error("Unknown fixture variant")
+            }
+            val ride=AssignedRide("TEST-CHECKOUT","Origen ficticio","Destino ficticio",java.time.Instant.now().toString(),"\$4.00",
+                RideStatus.BOARDED,"COBRO-QA",checkout=checkout)
             runOnMainSync {
-                activity.setContent {
-                    MaterialTheme {
-                        var stage by remember { mutableStateOf(0) }
-                        if(stage < 2) {
-                            val target = if(stage==0) TripRouteTarget("Recogida","Punto ficticio A",null,true)
-                                else TripRouteTarget("Destino","Lugar ficticio B","-2.19,-79.88",true)
-                            EmbeddedTripRouteDialog(target,emptyList(),"ROUTE-QA",null,
-                                readRoute={ check(stage==1); throw com.movitour.driver.data.RouteFailure(422) },
-                                launchManualSearch={ address ->
-                                    check(address==if(stage==0) "Punto ficticio A" else "Lugar ficticio B")
-                                    android.util.Log.i("MapProbe","manual navigation search stage "+stage+" no write")
-                                    true
-                                },onDismiss={stage++})
-                        } else Text("Búsquedas verificadas")
-                    }
-                }
+                activity.setContent { MaterialTheme { Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                    DispatchInbox(repo,"checkout-variant",modifier=Modifier.weight(1f),
+                        readAssignments={listOf(ride)},readPassenger={null},closeWithDetails={_,_,_,_,_,_->error("Never close a real or fixture ride in presentation test")})
+                } } }
             }
             return
         }

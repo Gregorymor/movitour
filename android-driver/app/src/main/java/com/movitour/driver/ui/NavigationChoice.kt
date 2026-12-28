@@ -1,23 +1,10 @@
 package com.movitour.driver.ui
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
-enum class NavigationProvider { GOOGLE, WAZE }
 data class NavigationDestination(val latitude:Double?=null,val longitude:Double?=null,val address:String?=null) {
     val point:Boolean get()=latitude!=null && longitude!=null
     fun query():String=if(point) "${latitude},${longitude}" else address.orEmpty()
@@ -84,62 +71,3 @@ internal fun parseNavigationInput(raw:String):NavigationInput {
     return if(name=="ll" && parsed.target?.point!=true) NavigationInput(issue="Coordenadas no válidas.") else parsed
 }
 
-internal fun providerUri(provider:NavigationProvider,target:NavigationDestination):Uri {
-    val q=Uri.encode(target.query())
-    return when(provider) {
-        NavigationProvider.GOOGLE -> Uri.parse(if(target.point) "google.navigation:q="+q else "geo:0,0?q="+q)
-        NavigationProvider.WAZE -> Uri.parse(if(target.point) "waze://?ll="+q+"&navigate=yes" else "waze://?q="+q)
-    }
-}
-private fun openNavigation(context:Context,provider:NavigationProvider,target:NavigationDestination):Boolean {
-    val app=if(provider==NavigationProvider.GOOGLE) "com.google.android.apps.maps" else "com.waze"
-    val opened=runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,providerUri(provider,target)).setPackage(app)) }.isSuccess
-    if(opened||provider==NavigationProvider.WAZE) return opened
-    // Explicit provider choice only; sanitized destination, never original untrusted URL.
-    val q=Uri.encode(target.query())
-    val web=if(target.point) "https://www.google.com/maps/dir/?api=1&destination="+q+"&travelmode=driving"
-        else "https://www.google.com/maps/search/?api=1&query="+q
-    return runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(web))) }.isSuccess
-}
-
-@Composable
-internal fun NavigationChoiceDialog(stage:String, officialGps:String?, officialAddress:String, sharedText:String?=null,
-    launch:((NavigationProvider,NavigationDestination)->Boolean)?=null, onDismiss:()->Unit) {
-    val context=LocalContext.current
-    val clipboard=LocalClipboardManager.current
-    val officialPoint=remember(officialGps,officialAddress) {
-        listOfNotNull(officialGps,officialAddress).firstNotNullOfOrNull { parseNavigationInput(it).target?.takeIf { target -> target.point } }
-    }
-    val initial=sharedText ?: officialPoint?.query() ?: officialAddress.takeUnless{it.trim().lowercase(Locale.ROOT) in setOf("sin dirección","sin origen","sin destino","no disponible","por confirmar","se muestra al aceptar")}.orEmpty()
-    var text by remember(sharedText,stage) { mutableStateOf(initial.take(2000)) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val parsed=remember(text){parseNavigationInput(text)}
-    fun launchWith(provider:NavigationProvider) {
-        val target=parsed.target?:return
-        if(launch?.invoke(provider,target)?:openNavigation(context,provider,target)) onDismiss()
-        else error=if(provider==NavigationProvider.WAZE) "Waze no está disponible. Elige Google Maps." else "No se pudo abrir Google Maps."
-    }
-    AlertDialog(onDismissRequest=onDismiss,title={Text("Navegar · "+stage)},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Elige el navegador. Si el cliente te compartió otra ubicación, pégala y confirma el punto. No modifica la carrera ni la tarifa.")
-            if(officialAddress.isNotBlank()&&officialAddress.length<=250) Text("Dirección asignada: "+officialAddress)
-            OutlinedTextField(text,{text=it.take(2000);error=null},modifier=Modifier.fillMaxWidth(),label={Text("Dirección, coordenadas o enlace")},maxLines=3)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                TextButton(onClick={clipboard.getText()?.text?.let{text=it.take(2000);error=null}}){Text("Pegar ubicación")}
-                TextButton(onClick={text=officialPoint?.query()?:officialAddress;error=null}){Text("Usar asignada")}
-            }
-            if(parsed.target?.point==true) Text("Punto a navegar: "+parsed.target.query())
-            else if(parsed.target!=null) Text("Verifica el resultado del buscador antes de iniciar.")
-            parsed.issue?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-            error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-        }
-    },confirmButton={
-        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(modifier=Modifier.weight(1f),enabled=parsed.target!=null,onClick={launchWith(NavigationProvider.WAZE)}){Text("Waze")}
-                Button(modifier=Modifier.weight(1f),enabled=parsed.target!=null,onClick={launchWith(NavigationProvider.GOOGLE)}){Text("Google Maps")}
-            }
-            TextButton(onClick=onDismiss,modifier=Modifier.fillMaxWidth()){Text("Cerrar")}
-        }
-    })
-}

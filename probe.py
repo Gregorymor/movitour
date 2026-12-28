@@ -860,64 +860,79 @@ def test_relaunch():
  assert b'Must never autoaccept' not in adb('logcat','-d','-s','MapProbe:I')
  print('OK mismo voucher relanzado, nuevo evento alerta en primer y segundo plano sin duplicado',flush=True)
 
-def test_route_search():
- adb('shell','am','force-stop',app)
- adb('logcat','-c')
- adb('shell','am','instrument','-e','routeSearch','yes',app+'.test/com.movitour.driver.MapProbe')
- find('Buscar recogida para navegar')
- find('Punto ficticio A')
- shot('buscar-recogida-sin-gps')
- find('Buscar en Maps',True,exact=True)
- for _ in range(3):
-  adb('emu','geo','fix','-79.9','-2.1')
-  time.sleep(2)
- find('Buscar destino para navegar')
- find('Lugar ficticio B')
- shot('buscar-destino-impreciso')
- find('Buscar en Maps',True,exact=True)
- find('Búsquedas verificadas')
- log=adb('logcat','-d','-s','MapProbe:I')
- assert b'manual navigation search stage 0 no write' in log and b'manual navigation search stage 1 no write' in log
- print('OK búsqueda recogida sin GPS y destino 422, confirmación manual sin alterar carrera',flush=True)
-
 def test_navigation_choice():
  adb('shell','am','force-stop',app)
  adb('logcat','-c')
  adb('shell','am','instrument','-e','navigationChoice','yes',app+'.test/com.movitour.driver.MapProbe')
- tap_transition('Navegar','Navegar · Recogida')
- find('Punto a navegar: -2.18,-79.88')
- shot('navegar-selector-recogida')
- tap_transition('Waze','Waze no está disponible. Elige Google Maps.')
- tap_transition('Google Maps','Navegar')
+ tap_transition('Navegar','Ruta en Viper · Recogida')
+ for _ in range(3):
+  adb('emu','geo','fix','-79.9','-2.1')
+  time.sleep(1)
+ find('NAVEGACIÓN ACTIVA')
+ find('Gira a la derecha')
+ shot('navegar-interno-recogida')
  def share(url):
   adb('shell','am','start','-a','android.intent.action.SEND','-t','text/plain','--es','android.intent.extra.TEXT',"'"+url+"'",'-n',app+'/.NavigationShareActivity')
+ # A shared alternate must NOT override an existing official point.
  share('https://maps.google.com/?q=-2.2%2C-79.8')
- find('Navegar · Recogida')
- find('Punto a navegar: -2.2,-79.8')
- shot('navegar-ubicacion-compartida')
- tap_transition('Google Maps','Navegar')
- share('https://maps.app.goo.gl/abc')
- find('Enlace reducido o sin punto exacto.')
- before=adb('logcat','-d','-s','MapProbe:I')
- # A touch on disabled provider must not open or mutate anything.
- find('Google Maps',True,exact=True)
- find('Enlace reducido o sin punto exacto.')
- find('Waze',True,exact=True)
- find('Enlace reducido o sin punto exacto.')
- after=adb('logcat','-d','-s','MapProbe:I')
- assert after.count(b'pickup exact no write')==before.count(b'pickup exact no write')
- assert after.count(b'shared explicit location exact no write')==before.count(b'shared explicit location exact no write')
- tap_transition('Cerrar','Navegar')
+ find('Ruta en Viper · Recogida')
+ find('NAVEGACIÓN ACTIVA')
+ assert b'shared destination internal no write' not in adb('logcat','-d','-s','MapProbe:I')
+ tap_transition('Volver a detalles','Continuar carrera')
+ tap_transition('Continuar carrera','Navegar')
  tap_transition('A bordo','Confirmar abordaje')
  tap_transition('Confirmar','Navegar')
- tap_transition('Navegar','Navegar · Destino')
- find('Punto a navegar: -2.19,-79.89')
- shot('navegar-selector-destino')
- tap_transition('Waze','Navegar')
+ tap_transition('Navegar','Buscar destino')
+ find('Destino ficticio')
+ tap_transition('Buscar ubicación','Destino A')
+ find('Destino B')
+ def choose(label,exact=True):
+  for _ in range(3):
+   find(label,True,exact=exact)
+   adb('shell','uiautomator','dump','/sdcard/ui.xml')
+   tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+   if any(n.get('text')=='Confirmar punto' and n.get('enabled')=='true' for n in tree.iter('node')):break
+  tap_transition('Confirmar punto','NAVEGACIÓN ACTIVA')
+ choose('Destino A')
+ find('Gira a la derecha')
+ shot('navegar-interno-destino-buscado')
+ share('https://maps.google.com/?q=-2.2%2C-79.8')
+ find('Buscar destino')
+ tap_transition('Buscar ubicación','Ubicación recibida',target_exact=False)
+ choose('Ubicación recibida',False)
+ find('Gira a la derecha')
+ shot('navegar-interno-ubicacion-wa')
+ share('https://maps.app.goo.gl/abc')
+ find('Enlace reducido o sin punto exacto.')
  log=adb('logcat','-d','-s','MapProbe:I')
- for line in (b'navigation parser 26 cases PASS',b'provider WAZE pickup exact no write',b'provider GOOGLE pickup exact no write',b'shared explicit location exact no write',b'only explicit boarding changes stage',b'provider WAZE destination exact no write'):
+ for line in (b'navigation parser 26 cases PASS',b'manual route capability legacy denied',b'official pickup route internal, no write',b'only explicit boarding changes stage',b'selected destination internal no write',b'shared destination internal no write'):
   assert line in log,line
- print('OK Navegar selección Maps/Waze, ubicación compartida, rechazo enlace corto, etapas correctas sin mutación de ruta',flush=True)
+ before=log.count(b'destination internal no write')
+ find('Buscar ubicación',True,exact=True)
+ find('Enlace reducido o sin punto exacto.')
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'destination internal no write')==before
+ shot('enlace-corto-no-resuelto')
+ print('OK Navegar interno GPS oficial, búsqueda y WhatsApp confirmado, sin llamada ni cambio de estado fuera de abordaje explícito',flush=True)
+
+def test_checkout_variants():
+ for variant in ('cash','transfer','credit','different'):
+  adb('shell','am','force-stop',app)
+  adb('logcat','-c')
+  adb('shell','am','instrument','-e','checkoutVariant',variant,app+'.test/com.movitour.driver.MapProbe')
+  tap_transition('Cerrar carrera' if variant=='credit' else 'Cobrar y cerrar','FORMA DE PAGO')
+  doc=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+  labels=[x.get('text','') for x in doc.iter('node')]
+  assert labels.count('$4.00')==1,(variant,labels)
+  if variant=='credit':
+   assert 'No cobres al pasajero.' in labels and 'VOUCHER CORPORATIVO' in labels and 'TU TARIFA' in labels
+   assert 'TARIFA A COBRAR' not in labels and '$9.99' not in labels
+  elif variant=='different':
+   assert 'TARIFA A COBRAR' in labels and 'TU TARIFA' in labels and labels.count('$5.50')==1
+  else:
+   assert 'TARIFA A COBRAR' in labels and 'TU TARIFA' not in labels
+   assert ('EFECTIVO' if variant=='cash' else 'TRANSFERENCIA') in labels
+  shot('cobro-una-cifra-'+variant)
+ print('OK cobro igual efectivo/transferencia una cifra, crédito solo conductor, distintos con etiquetas, sin registro ni cierre',flush=True)
 
 def test_arrival_template():
  adb('shell','am','force-stop',app)
@@ -946,8 +961,8 @@ def test_arrival_template():
  print('OK primer nombre, negrilla, 10 minutos, URI exacta, espera una sola vez y no envío',flush=True)
 
 errors=[]
-all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([("Selector Navegar y ubicación compartida",test_navigation_choice),("Notificar llegada plantilla 10min",test_arrival_template),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
+all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
+for name,test in ([("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)

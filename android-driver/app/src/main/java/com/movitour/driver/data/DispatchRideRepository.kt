@@ -212,8 +212,8 @@ class DispatchRideRepository(private val client: SupabaseClient,
         return if (response == JsonNull) null else Json.decodeFromJsonElement<AssignedPassenger>(response)
     }
 
-    internal suspend fun routeTo(ride: String, pickup: Boolean, source: RoutePoint) =
-        directions(checkNotNull(client.auth.currentSessionOrNull()).accessToken, ride, pickup, source)
+    internal suspend fun routeTo(ride: String, pickup: Boolean, source: RoutePoint, manualDestination: RoutePoint? = null) =
+        directions(checkNotNull(client.auth.currentSessionOrNull()).accessToken, ride, pickup, source, manualDestination)
 
     private suspend fun relaunchEvents(): Map<String,RelaunchEvent> = try {
         kotlinx.coroutines.withTimeoutOrNull(1_500L) {
