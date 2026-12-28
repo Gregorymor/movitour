@@ -78,7 +78,17 @@ internal data class ScheduledDriverOffer(
 class RideNoLongerAvailable : IllegalStateException("Esta oferta ya no está disponible.")
 data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—")
 
-class DispatchRideRepository(private val client: SupabaseClient) {
+class DispatchRideRepository(private val client: SupabaseClient,
+    private val progress: android.content.SharedPreferences? = null) {
+    // Only distinguish an early start from a reservation after Viper confirms acceptance.
+    private val simulated = mutableMapOf<String, String>()
+    internal fun markAdvanced(driver: String, ride: AssignedRide) {
+        val value = ride.id + "|" + ride.requestedTime
+        if (progress == null) simulated[driver] = value else progress.edit().putString(driver, value).apply()
+    }
+    private fun advanced(driver: String, id: String?, time: String) =
+        (progress?.getString(driver, null) ?: simulated[driver]) == "$id|$time"
+
     internal suspend fun scheduledOffers(): List<ScheduledDriverOffer> =
         client.postgrest.rpc("viper_ofertas_programadas").decodeList<ScheduledDriverOffer>()
 
@@ -212,7 +222,9 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 "cancelada" -> RideStatus.REJECTED
                 else -> return@mapNotNull null
             }
+            val early = status == RideStatus.ACCEPTED && advanced(driverId, row.id, row.fechaServicio)
             AssignedRide(
+                advanced = early,
                 id = row.id,
                 origin = row.origen,
                 originGps = row.gpsOrigen,
@@ -226,7 +238,7 @@ class DispatchRideRepository(private val client: SupabaseClient) {
                 driverFare = row.valorConductor?.let { "$" + "%.2f".format(java.util.Locale.US, it) } ?: "Por confirmar",
                 status = status,
                 number = row.numero ?: "Sin número",
-                scheduledRelease = DispatchSchedule.releaseAt(row.fechaServicio, row.creadoEn)
+                scheduledRelease = if (early) null else DispatchSchedule.releaseAt(row.fechaServicio, row.creadoEn)
             )
         }
         val offers = try { kotlinx.coroutines.withTimeoutOrNull(1_500L) { sharedOffers(includeRoute = true) }.orEmpty() }
@@ -324,7 +336,8 @@ class DispatchRideRepository(private val client: SupabaseClient) {
         }.decodeAs<JsonArray>().map { it.jsonObject }
         val now = java.time.Instant.now()
         fun field(row: JsonObject, name: String) = row[name]?.jsonPrimitive?.contentOrNull
-        fun release(row: JsonObject) = DispatchSchedule.releaseAt(field(row,"fecha_servicio").orEmpty(), field(row,"creado_en"))
+        fun release(row: JsonObject) = if (field(row,"estado") == "aceptada" &&
+            advanced(driver, field(row,"id"), field(row,"fecha_servicio").orEmpty())) null else DispatchSchedule.releaseAt(field(row,"fecha_servicio").orEmpty(), field(row,"creado_en"))
         val reserved = rows.filter { field(it,"estado") == "aceptada" &&
             DispatchSchedule.reminderDue(release(it), field(it,"fecha_servicio").orEmpty(), now) }
             .mapNotNull { field(it,"id") }.toSet()

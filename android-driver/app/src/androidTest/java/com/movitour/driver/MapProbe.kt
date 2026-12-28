@@ -25,8 +25,9 @@ class MapProbe : Instrumentation() {
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
+    private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -112,14 +113,21 @@ class MapProbe : Instrumentation() {
             check(com.movitour.driver.data.DispatchSchedule.releaseAt(now.plusSeconds(49 * 60).toString(), now.toString()) == null
                 || requested.atZone(java.time.ZoneId.of("America/Guayaquil")).toLocalDate() != now.atZone(java.time.ZoneId.of("America/Guayaquil")).toLocalDate())
             val future = AssignedRide("TEST-PROGRAMADA", "Origen ficticio", "Destino ficticio",
-                requested.toString(), "7.00", RideStatus.ACCEPTED, "TEST-PROGRAMADA", scheduledRelease = release)
+                requested.toString(), "7.00", if (early) RideStatus.PENDING else RideStatus.ACCEPTED, "TEST-PROGRAMADA", scheduledRelease = release)
             runOnMainSync {
                 activity.setContent {
                     MaterialTheme {
+                        var advanced by remember { mutableStateOf(false) }
                         var released by remember { mutableStateOf(false) }
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                             DispatchInbox(repo, "simulado", modifier = Modifier.weight(1f),
-                                readAssignments = { if (released) emptyList() else listOf(future) },
+                                readAssignments = { if (released) emptyList() else listOf(if (advanced) future.copy(status = RideStatus.ACCEPTED, scheduledRelease = null, advanced = true) else future) },
+                                readPassenger = { null },
+                                confirmAssignment = { id, minutes ->
+                                    check(early && id == future.id && minutes == 10 && !advanced)
+                                    advanced = true
+                                    android.util.Log.i("MapProbe", "early accepted")
+                                },
                                 releaseScheduled = { id, reason ->
                                     check(id == future.id && reason == "Cruce con otra carrera")
                                     released = true

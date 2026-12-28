@@ -21,7 +21,23 @@ internal class QuickAccess(private val activity: MainActivity) {
     private val alias = "movitour.quick.v1"
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private fun cipher() = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
-    fun exists() = prefs.contains("sealed")
+    fun exists() = prefs.contains("sealed") && !prefs.getBoolean("pending", false)
+    fun matches(driver: String) = exists() && prefs.getString("driver", null) == driver
+    suspend fun activate(driver: String, token: String) {
+        try {
+            enroll(driver, token)
+            val verified = kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { continuation ->
+                unlock("Activar huella en Movitour") { recovered ->
+                    if (continuation.isActive) continuation.resumeWith(Result.success(recovered == token))
+                }
+            }
+            check(verified)
+            prefs.edit().remove("pending").apply()
+        } catch (failure: Exception) {
+            clear()
+            throw failure
+        }
+    }
     fun supported() = BiometricManager.from(activity).canAuthenticate(
         BiometricManager.Authenticators.BIOMETRIC_STRONG
     ) == BiometricManager.BIOMETRIC_SUCCESS
@@ -41,7 +57,7 @@ internal class QuickAccess(private val activity: MainActivity) {
         prefs.edit().putString("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
     }
 
-    fun enroll(driver: String, token: String) {
+    private fun enroll(driver: String, token: String) {
         check(supported())
         clear()
         KeyPairGenerator.getInstance("RSA", "AndroidKeyStore").apply {
@@ -54,11 +70,11 @@ internal class QuickAccess(private val activity: MainActivity) {
                 .build())
             generateKeyPair()
         }
-        prefs.edit().putString("driver", driver).apply()
+        prefs.edit().putBoolean("pending", true).putString("driver", driver).apply()
         rotate(driver, token)
     }
 
-    fun unlock(result: (String?) -> Unit) {
+    fun unlock(title: String = "Entrar a Movitour", result: (String?) -> Unit) {
         runCatching {
             val encrypted = Base64.decode(checkNotNull(prefs.getString("sealed", null)), Base64.NO_WRAP)
             val operation = cipher().apply { init(Cipher.DECRYPT_MODE, store.getKey(alias, null)) }
@@ -70,7 +86,7 @@ internal class QuickAccess(private val activity: MainActivity) {
                     override fun onAuthenticationError(code: Int, message: CharSequence) = result(null)
                 })
             prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Entrar a Movitour")
+                .setTitle(title)
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButtonText("Cancelar").build(), BiometricPrompt.CryptoObject(operation))
         }.onFailure { result(null) }

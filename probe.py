@@ -203,7 +203,7 @@ def test_offer_and_checkout():
  if map_lines:
   map_top,map_bottom=map(int,map_lines[-1].split('mapBounds ')[1].split())
   assert heading[1] < map_top < map_bottom <= boarding_button[1], (heading,map_top,map_bottom,boarding_button)
- assert find('En Línea')[3] <= heading[1] < boarding_button[1]
+ assert find('Programadas')[3] <= heading[1] < boarding_button[1]
  assert abs(find('En espera')[1]-boarding_button[1]) < 10
  details=find('Detalles de la carrera',exact=True)
  assert details[0]>boarding_button[0] and abs((details[1]+details[3])-(boarding_button[1]+boarding_button[3]))<35, (details,boarding_button)
@@ -370,7 +370,7 @@ def test_compact_controls():
  adb('shell','settings','put','system','font_scale','1.20')
  try:
   adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
-  find('En Línea')
+  find('Programadas')
   for label in ['Aceptar','Rechazar','Disponibles']:
    bounds=find(label)
    assert bounds[1]<bounds[3] and bounds[3]<=1280,(label,bounds)
@@ -437,7 +437,7 @@ def test_map_and_navigation():
  def fixed_bounds():
   lines=adb('logcat','-d','-s','MapProbe:I').decode().splitlines()
   top,bottom=map(int,[l for l in lines if 'mapBounds ' in l][-1].split('mapBounds ')[1].split())
-  tab=find('En Línea')
+  tab=find('Programadas')
   footer=find('Disponibles')
   assert 0 < tab[3] <= top < bottom <= footer[1],(tab,top,bottom,footer)
   return top,bottom
@@ -457,11 +457,10 @@ def test_map_and_navigation():
  w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
  assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
  print('OK mapa ampliado conserva su marco',flush=True)
- tabs=[find(x) for x in ['En Línea','Programadas','Referidos','Libre']]
+ tabs=[find(x) for x in ['Programadas','En línea']]
+ assert not {'En Línea','Libre','Referidos'} & labels
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12, tabs
- find('Referidos',True,exact=True)
- find('Mis referidos')
- a,b,c,d=find('Libre')
+ a,b,c,d=find('En línea')
  adb('shell','input','swipe',str(c-4),str((b+d)//2),str(a+4),str((b+d)//2),'360')
  find('Vuelvo')
  find('Otro tiempo')
@@ -473,8 +472,6 @@ def test_map_and_navigation():
  adb('shell','input','tap',str((a+c)//2),str((t+d)//2))
  find('En pausa')
  assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Pausar no debe abrir una segunda ventana'
- assert 'Mis referidos' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Confirmar la pausa debe devolver a la vista principal'
- print('OK pausa desde Referidos sin mantener abierta la sección',flush=True)
  find('En pausa',True)
  find('Hora de regreso:')
  shot('pausa-con-hora')
@@ -485,14 +482,14 @@ def test_map_and_navigation():
  assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
  find('En pausa',True)
  find('Volver en línea ahora',True)
- find('Libre')
- find('Libre',True)
+ find('En línea')
+ find('En línea',True)
  find('Vuelvo')
  find('Pausar',True)
  find('En pausa')
  a,b,c,d=find('En pausa')
  adb('shell','input','swipe',str(a+4),str((b+d)//2),str(c-4),str((b+d)//2),'360')
- find('Libre')
+ find('En línea')
  assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
  assert 'Activar ofertas' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
  shot('en-linea-pausa')
@@ -500,14 +497,6 @@ def test_map_and_navigation():
  assert max(t[1] for t in bottom)-min(t[1] for t in bottom)<10
  find('Disponibles',True)
  find('Cerrar', True)
- find('Referidos', True)
- find('Mis referidos')
- find('Nuevo referido')
- adb('shell','uiautomator','dump','/sdcard/ui.xml')
- referrals_xml=adb('exec-out','cat','/sdcard/ui.xml').decode()
- assert 'Ubicación GPS' not in referrals_xml and 'Compartir GPS con Despacho' not in referrals_xml and 'Disponibles' not in referrals_xml
- shot('referidos-inline')
- find('En Línea',True)
  find('Menú',True)
  find('Mis carreras')
  find("5.0 (0)")
@@ -531,7 +520,7 @@ def test_map_and_navigation():
  find('Cartera')
  find('Notificaciones')
  adb('shell','input','keyevent','KEYCODE_BACK')
- find('En Línea')
+ find('Programadas')
  find('Menú',True)
  find('Mi perfil')
  menu_xml=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
@@ -603,21 +592,20 @@ def test_map_and_navigation():
  assert r-l >= w*0.37, (l,r,w)
  assert abs((l+r)-w)<=4 and menu[2]<l<r<title[0],(menu,(l,t,r,b),title,w)
  print('OK logo oficial centrado en encabezado',flush=True)
- find('En Línea')
+ find('Programadas')
  find('Programadas',True)
  find('Ofertas libres')
  scheduled_xml=adb('exec-out','cat','/sdcard/ui.xml').decode()
  assert 'Ubicación GPS' not in scheduled_xml and 'Compartir GPS con Despacho' not in scheduled_xml
- tabs=[find(x) for x in ['En Línea','Programadas','Referidos']]
+ tabs=[find(x) for x in ['Programadas','En línea']]
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12
  shot('programadas-inline')
  find('Menú',True)
  assert find('Inicio')[1]<find('Ciudad · Carreras en línea')[1], 'Inicio debe estar encima de Ciudad'
  find('Inicio',True)
- find('Libre')
+ find('En línea')
  assert b'Panel del conductor' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert b'Ofertas libres' not in adb('exec-out','cat','/sdcard/ui.xml')
- find('En Línea',True)
  find('Programadas',True)
  adb('shell','input','keyevent','KEYCODE_BACK')
  adb('logcat','-c')
@@ -656,6 +644,18 @@ def test_scheduled_assignment():
  find('Liberar asignación',True,exact=True)
  find('Mis programadas')
  assert b'synthetic scheduled assignment released; no network write' in adb('logcat','-d','-s','MapProbe:I')
+ adb('shell','am','force-stop',app)
+ adb('shell','am','instrument','-e','scheduled','early',app+'.test/com.movitour.driver.MapProbe')
+ find('Programadas', True, exact=True)
+ find('Estado: Programada')
+ shot('aceptar-programada')
+ find('Aceptar',True,exact=True)
+ find('10',True,exact=True)
+ find('Confirmar aceptación',True)
+ find('Carrera confirmada')
+ adb('shell','input','keyevent','KEYCODE_BACK')
+ find('A bordo')
+ assert b'early accepted' in adb('logcat','-d','-s','MapProbe:I')
  assert b'TEST-PROGRAMADA' not in adb('exec-out','cat','/sdcard/ui.xml')
  assert_no_driver_crash()
 
