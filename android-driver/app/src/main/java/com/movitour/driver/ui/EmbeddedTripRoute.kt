@@ -12,7 +12,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.movitour.driver.data.*
 import kotlinx.coroutines.CancellationException
 
-internal data class TripRouteTarget(val label: String, val address: String, val gps: String?)
+internal data class TripRouteTarget(val label: String, val address: String, val gps: String?, val autoStart: Boolean = false)
 
 private fun Location.distance(point: RoutePoint): Float {
     val result = FloatArray(1)
@@ -26,7 +26,7 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
     val point = remember { (pickupCoordinates(target.gps) ?: pickupCoordinates(target.address))?.let { RoutePoint(it.first, it.second) } }
     var fix by remember { mutableStateOf<Location?>(null) }
     var directions by remember { mutableStateOf<Directions?>(null) }
-    var started by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(target.autoStart) }
     var step by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -95,4 +95,24 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
             }
         }
     }
+}
+
+@Composable
+internal fun ManualDestinationNavigation(onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var address by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Buscar destino para navegar") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Solo para navegación. No cambiará la dirección oficial ni la tarifa de la carrera.")
+            OutlinedTextField(address,{address=it.take(180)},modifier=Modifier.fillMaxWidth(),label={Text("Dirección o lugar")})
+            error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+        } },
+        dismissButton = { TextButton(onClick=onDismiss) { Text("Cancelar") } },
+        confirmButton = { Button(enabled=address.isNotBlank(),onClick={
+            val query=android.net.Uri.encode(address.trim())
+            val uri=android.net.Uri.parse("google.navigation:q="+query)
+            val launched=runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,uri).setPackage("com.google.android.apps.maps")) }.isSuccess
+            if (launched) onDismiss() else error="Google Maps no está disponible en este teléfono."
+        }) { Text("Navegar") } })
 }

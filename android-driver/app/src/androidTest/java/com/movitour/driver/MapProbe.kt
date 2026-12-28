@@ -332,7 +332,8 @@ class MapProbe : Instrumentation() {
                                     alertExpiry = if(testAlertHandoff) activity.incomingRideAlert?.expiresAt ?: 0L else 0L,
                                     onAlertHandled = { if(testAlertHandoff) activity.clearIncomingRideAlert() },
                                     onDispatchChat = { page = DriverDestination.Chat },
-                                    readActiveWhatsAppContact = { id -> check(id == "TEST-001"); com.movitour.driver.data.ActiveWhatsAppContact("Solicitante de prueba", null) },
+                                    readActiveWhatsAppContact = { id -> check(id == "TEST-001"); com.movitour.driver.data.ActiveWhatsAppContact("Solicitante de prueba", "0990000002") },
+                                    openArrivalWhatsApp = { n,msg -> check(n == "593990000002" && msg == "Hola, Solicitante de prueba. Tu taxi Movitour ha llegado y está esperándote."); android.util.Log.i("MapProbe","synthetic arrival WhatsApp prepared, not sent"); false },
                                     onRequestActiveCancellation = { draft ->
                                         check("TEST-001" in draft && "Problema con el vehículo" in draft)
                                         check(progress == RideStatus.BOARDED)
@@ -364,7 +365,7 @@ class MapProbe : Instrumentation() {
                                         check(testOffers && accepted == id && progress in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED))
                                         com.movitour.driver.data.AssignedPassenger("Pasajero Ejemplo", "0900000000", "Parque Centenario", "Puerta de prueba", "-2.178,-79.886", "Malecón 2000", "Entrada de prueba", "https://maps.google.com/?q=-2.192,-79.878")
                                     },
-                                    waitAssignment = { id -> check(testOffers && id == accepted && progress == RideStatus.ACCEPTED); waiting = true; true },
+                                    waitAssignment = { id -> check(testOffers && id == accepted && progress == RideStatus.ACCEPTED); check(!waiting); waiting = true; android.util.Log.i("MapProbe","synthetic arrival confirmed once"); true },
                                     advanceAssignment = { id, action ->
                                         check(testOffers && id == accepted)
                                         when (action) {

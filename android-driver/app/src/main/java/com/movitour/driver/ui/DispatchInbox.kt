@@ -75,6 +75,7 @@ fun DispatchInbox(
     onTogglePause: (() -> Unit)? = null,
     onDispatchChat: (() -> Unit)? = null,
     readActiveWhatsAppContact: suspend (String) -> com.movitour.driver.data.ActiveWhatsAppContact? = repository::activeWhatsAppContact,
+    openArrivalWhatsApp: ((String, String) -> Boolean)? = null,
     onTimedPause: ((Int) -> Unit)? = null,
     timedPauseUntil: java.time.Instant? = null,
     timedPauseBusy: Boolean = false,
@@ -533,6 +534,12 @@ fun DispatchInbox(
     if (quickChat) DriverQuickChat(rides.filter { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }, readActiveWhatsAppContact,
         onDispatch = { onDispatchChat?.invoke() }, onDismiss = { quickChat = false })
     var routeTarget by remember(authenticatedDriverId) { mutableStateOf<TripRouteTarget?>(null) }
+    var manualNavigationRide by remember(authenticatedDriverId) { mutableStateOf<String?>(null) }
+    manualNavigationRide?.let { id ->
+        val eligible = rides.any { it.id == id && !it.broadcast && it.status == RideStatus.BOARDED && it.checkout == null }
+        if (eligible) ManualDestinationNavigation(onDismiss = { manualNavigationRide = null })
+        else SideEffect { manualNavigationRide = null }
+    }
     detailsForId?.let { id ->
         val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
         val target = routeTarget
@@ -586,7 +593,13 @@ fun DispatchInbox(
                                 acceptanceError = "No se liberó tu asignación. Comprueba el estado de la carrera."
                             }
                         } catch (e: CancellationException) { throw e }
-                          catch (_: Exception) {
+                          catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                            cancellationForId = null
+                            if(e.code in listOf("PGRST202","42883")) {
+                                acceptanceError = "Central no dispone todavía de liberación activa. La carrera sigue asignada; solicita apoyo por Despacho."
+                                android.widget.Toast.makeText(context,acceptanceError.orEmpty(),android.widget.Toast.LENGTH_LONG).show()
+                            } else acceptanceError = "No se pudo confirmar la liberación. La carrera sigue asignada. Consulta Despacho."
+                          } catch (_: Exception) {
                             cancellationForId = null
                             acceptanceError = "No se pudo confirmar la liberación. Revisa la conexión y el estado de la carrera."
                           } finally { acceptingRideId = null; refresh++ }
@@ -852,7 +865,7 @@ fun DispatchInbox(
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
-        val activeControlsHeight = if (featuredRide != null && !showScheduled) (if (featuredRide.status == RideStatus.ACCEPTED) 110.dp else 54.dp) else 0.dp
+        val activeControlsHeight = if (featuredRide != null && !showScheduled) (if (featuredRide.checkout == null) 110.dp else 54.dp) else 0.dp
         val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
             (maxHeight - activeControlsHeight - 60.dp).coerceAtLeast(56.dp)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
@@ -1060,23 +1073,40 @@ fun DispatchInbox(
         }
         val stage: @Composable (Modifier) -> Unit = { size ->
             if (boarding) {
-                TripAction(if (waiting) "✓ En espera" else "En espera", size,
-                    active = waiting, enabled = actionEnabled && !waiting) {
+                TripAction(if (waiting) "✓ Notificar llegada" else "Notificar llegada", size,
+                    active = waiting, enabled = actionEnabled) {
                   if (acceptingRideId == null) {
                       val id = ride.id
                       acceptingRideId = id
                       acceptanceError = null
                       scope.launch {
                           try {
-                              if (waitAssignment(id)) {
+                              if (!waiting) {
+                                  if (!waitAssignment(id)) { acceptanceError = "Central no confirmó la llegada. No se abrió WhatsApp."; return@launch }
                                   localWaitStarted = id to java.time.Instant.now()
                                   rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
                               }
-                              else acceptanceError = "Central no confirmó el estado En espera."
+                              val contact = try { kotlinx.coroutines.withTimeoutOrNull(8_000L) { readActiveWhatsAppContact(id) } }
+                                  catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                              val number = contact?.telefono?.takeIf { raw -> raw.all { it in "+0123456789()- ." } }
+                                  ?.let(::normalizeDriverContactPhone)?.removePrefix("+")?.takeIf { it.matches(Regex("[1-9][0-9]{7,14}")) }
+                              val greeting = contact?.nombre?.trim()?.takeIf { it.isNotBlank() }?.let { "Hola, $it." } ?: "Hola."
+                              val message = "$greeting Tu taxi Movitour ha llegado y está esperándote."
+                              val opened = number?.let { n ->
+                                  openArrivalWhatsApp?.invoke(n, message) ?: listOf("com.whatsapp","com.whatsapp.w4b").any { pkg ->
+                                      runCatching {
+                                          val uri = android.net.Uri.Builder().scheme("https").authority("wa.me").appendPath(n).appendQueryParameter("text",message).build()
+                                          context.startActivity(Intent(Intent.ACTION_VIEW,uri).setPackage(pkg))
+                                      }.isSuccess
+                                  }
+                              } == true
+                              val notice = if (opened) "Llegada registrada. Revisa y envía el mensaje en WhatsApp." else "Llegada registrada. No se abrió WhatsApp: no hay contacto confirmado o no está disponible. El mensaje no se envió."
+                              android.widget.Toast.makeText(context,notice,android.widget.Toast.LENGTH_LONG).show()
+                              if (!opened) acceptanceError = notice
                           } catch (e: CancellationException) { throw e }
                             catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
-                                acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar En espera. Revisa la conexión."
-                            } catch (_: Exception) { acceptanceError = "No se pudo sincronizar En espera. Revisa la conexión." }
+                                acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar llegada. Revisa la conexión."
+                            } catch (_: Exception) { acceptanceError = "No se confirmó la llegada. Revisa la carrera antes de repetir." }
                           finally { acceptingRideId = null; refresh++ }
                       }
                   }
@@ -1108,10 +1138,14 @@ fun DispatchInbox(
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCCD9E7))
         ) {
             Column(Modifier.fillMaxWidth()) {
-            if (boarding) Button(enabled = actionEnabled, onClick = {
-                detailsForId = ride.id
-                routeTarget = TripRouteTarget("Recogida", ride.origin, ride.originGps)
-            }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { Text("Iniciar viaje", fontWeight = FontWeight.Bold) }
+            if (ride.checkout == null) Button(enabled = actionEnabled, onClick = {
+                if (!boarding && ride.destinationGps.isNullOrBlank() && (ride.destination.isBlank() || ride.destination.trim().lowercase(java.util.Locale.ROOT) in setOf("sin dirección","sin destino","no disponible","por confirmar","se muestra al aceptar"))) manualNavigationRide = ride.id
+                else {
+                    detailsForId = ride.id
+                    routeTarget = if (boarding) TripRouteTarget("Recogida", ride.origin, ride.originGps, autoStart = true)
+                        else TripRouteTarget("Destino", ride.destination, ride.destinationGps, autoStart = true)
+                }
+            }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { Text(if (boarding) "Iniciar viaje" else "Navegar al destino", fontWeight = FontWeight.Bold) }
             BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val threeColumns = maxWidth.value >= 310f * fontScale
@@ -1190,32 +1224,39 @@ private fun TripAction(label: String, modifier: Modifier, tone: Color = Color(0x
 @Composable
 private fun ActiveCancellationDialog(number: String, canReleaseNow: Boolean, busy: Boolean,
     onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var expanded by remember(number) { mutableStateOf(false) }
     var reason by remember(number) { mutableStateOf<String?>(null) }
+    var detail by remember(number) { mutableStateOf("") }
+    val ink = Color(0xFF112A49)
     val reasons = listOf("Pasajero no se presentó", "Problema con el vehículo",
         "Emergencia personal", "El pasajero pidió cancelar", "Carrera equivocada", "Otro motivo")
-    AlertDialog(onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Anular mi asignación") },
+    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Color.White, titleContentColor = ink, textContentColor = ink,
+        title = { Text("Anular mi asignación", fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (canReleaseNow) "Se libera tu asignación. La carrera no se cancela y queda en Despacho."
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(number, fontWeight = FontWeight.Bold)
+                Text(if (canReleaseNow) "Se solicita liberar tu asignación. La carrera no se cancela y queda en Despacho cuando Central lo confirma."
                     else "Envía el motivo a Despacho. La carrera sigue activa hasta que Central confirme el cambio.")
-                Box {
-                    OutlinedButton(onClick = { expanded = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(reason ?: "Seleccionar motivo")
-                    }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        reasons.forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = { reason = option; expanded = false })
+                Text("Seleccionar motivo", fontWeight = FontWeight.Bold)
+                Column(Modifier.selectableGroup()) {
+                    reasons.forEach { option ->
+                        Row(Modifier.fillMaxWidth().heightIn(min=44.dp).selectable(selected = reason == option, enabled = !busy, role = Role.RadioButton,
+                            onClick = { reason = option }), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = reason == option, onClick = null, enabled = !busy,
+                                colors = RadioButtonDefaults.colors(selectedColor = ink))
+                            Text(option, fontWeight = if(reason==option) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 }
+                if (reason == "Otro motivo") OutlinedTextField(detail,{detail=it.take(160)}, modifier=Modifier.fillMaxWidth(), enabled=!busy,
+                    label={Text("Describe el motivo")}, minLines=2)
             }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Volver") } },
         confirmButton = {
-            Button(enabled = reason != null && !busy, onClick = { reason?.let(onConfirm) }) {
-                Text(if (busy) "Liberando…" else if (canReleaseNow) "Liberar asignación" else "Abrir chat de Despacho")
+            Button(enabled = reason != null && (reason != "Otro motivo" || detail.trim().isNotBlank()) && !busy,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF912C39), contentColor=Color.White),
+                onClick = { reason?.let { onConfirm(if (it == "Otro motivo") "$it: ${detail.trim()}" else it) } }) {
+                Text(if (busy) "Liberando…" else if (canReleaseNow) "Confirmar liberación" else "Abrir chat de Despacho")
             }
         })
 }

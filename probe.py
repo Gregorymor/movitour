@@ -210,7 +210,7 @@ def test_offer_and_checkout():
   map_top,map_bottom=map(int,map_lines[-1].split('mapBounds ')[1].split())
   assert heading[1] < map_top < map_bottom <= boarding_button[1], (heading,map_top,map_bottom,boarding_button)
  assert find('Programadas')[3] <= heading[1] < boarding_button[1]
- assert abs(find('En espera')[1]-boarding_button[1]) < 10
+ assert abs(find('Notificar llegada')[1]-boarding_button[1]) < 10
  details=find('Detalles de la carrera',exact=True)
  assert details[0]>boarding_button[0] and abs((details[1]+details[3])-(boarding_button[1]+boarding_button[3]))<35, (details,boarding_button)
  find('Detalles de la carrera',True,exact=True)
@@ -235,7 +235,7 @@ def test_offer_and_checkout():
  assert adb('logcat','-d','-s','MapProbe:I').count(b'mock accepted TEST-001')==1
  assert_no_driver_crash()
  assert b'TEST-ANTERIOR' not in adb('exec-out','cat','/sdcard/ui.xml')
- find('En espera',True)
+ find('Notificar llegada',True,exact=True)
  find('En espera · 00:')
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
@@ -256,7 +256,11 @@ def test_offer_and_checkout():
      start=offset+(y*width+x)*4
      samples.append(raw[start:start+3])
   assert bytes((17,42,73)) in samples, (label,left,top,right,bottom,samples[:6])
- check_active_button('✓ En espera')
+ check_active_button('✓ Notificar llegada')
+ find('✓ Notificar llegada',True,exact=True)
+ find('✓ Notificar llegada',exact=True)
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'synthetic arrival confirmed once')==1
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'synthetic arrival WhatsApp prepared, not sent')==2
  shot('carrera-en-espera')
  find('A bordo',True)
  find('Confirmar abordaje')
@@ -273,7 +277,7 @@ def test_offer_and_checkout():
  check_active_button('✓ A bordo')
  shot('carrera-abordado')
  find('Anular mi asignación',True,exact=True)
- find('Seleccionar motivo',True,exact=True)
+ find('Seleccionar motivo',exact=True)
  find('Problema con el vehículo',True,exact=True)
  find('Envía el motivo a Despacho.')
  shot('anular-asignacion-activa')
@@ -498,7 +502,7 @@ def test_map_and_navigation():
  assert not {'En Línea','Libre','Referidos'} & labels
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12, tabs
  a,b,c,d=find('En línea')
- adb('shell','input','swipe',str(c-4),str((b+d)//2),str(a+4),str((b+d)//2),'360')
+ adb('shell','input','swipe',str(min(c-10,w-int(w*.085))),str((b+d)//2),str(a+12),str((b+d)//2),'360')
  find('Vuelvo')
  find('Otro tiempo')
  find('20',True)
@@ -526,7 +530,7 @@ def test_map_and_navigation():
  find('Pausar',True)
  find('En pausa')
  a,b,c,d=find('En pausa')
- adb('shell','input','swipe',str(a+4),str((b+d)//2),str(c-4),str((b+d)//2),'360')
+ adb('shell','input','swipe',str(a+12),str((b+d)//2),str(min(c-10,w-int(w*.085))),str((b+d)//2),'360')
  find('En línea')
  assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
  assert 'Activar ofertas' not in adb('exec-out','cat','/sdcard/ui.xml').decode()
@@ -705,10 +709,10 @@ def test_active_assignment_release():
  adb('shell','am','instrument','-e','activeRelease','yes',app+'.test/com.movitour.driver.MapProbe')
  find('En camino',exact=True)
  find('Anular mi asignación',True,exact=True)
- find('Seleccionar motivo',True,exact=True)
+ find('Seleccionar motivo',exact=True)
  find('Carrera equivocada',True,exact=True)
  shot('motivo-carrera-equivocada')
- find('Liberar asignación',True,exact=True)
+ find('Confirmar liberación',True,exact=True)
  find('Asignación liberada. La carrera sigue en Despacho.',exact=True)
  find('Disponibles',exact=True)
  assert b'synthetic active assignment released; no network write' in adb('logcat','-d','-s','MapProbe:I')
