@@ -101,7 +101,7 @@ internal fun AssignedPassengerDialog(
                                 ) {
                                     Icon(painterResource(R.drawable.ic_whatsapp_contact), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(17.dp))
                                     Spacer(Modifier.width(3.dp))
-                                    Text("Escribir al cliente", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                    Text("Escribir al pasajero", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                                 }
                             }
                         }

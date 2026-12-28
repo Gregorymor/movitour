@@ -195,6 +195,12 @@ class DispatchRideRepository(private val client: SupabaseClient,
         }).decodeAs<Boolean>())
     }
 
+    suspend fun activeWhatsAppContact(rideId: String): ActiveWhatsAppContact? {
+        checkNotNull(client.auth.currentSessionOrNull())
+        val response = client.postgrest.rpc("viper_contacto_whatsapp_activo_v1", buildJsonObject { put("p_viaje", rideId) }).decodeAs<JsonElement>()
+        return if (response == JsonNull) null else Json.decodeFromJsonElement<ActiveWhatsAppContact>(response)
+    }
+
     suspend fun assignedPassenger(rideId: String): AssignedPassenger? {
         val args = buildJsonObject { put("p_viaje", rideId) }
         val response = try {
@@ -369,3 +375,4 @@ class DispatchRideRepository(private val client: SupabaseClient,
         client.from("referidos").insert(buildJsonObject { put("nombre",name); put("tipo",type); put("contacto",contact) })
     }
 }
+@Serializable data class ActiveWhatsAppContact(val nombre: String? = null, val telefono: String? = null)

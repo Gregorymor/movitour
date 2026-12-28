@@ -56,16 +56,14 @@ class MapProbe : Instrumentation() {
         course.speed=10f;course.bearingAccuracyDegrees=95f
         check(estimatedDriverHeading(course,null)==null)
         android.util.Log.i("MapProbe","heading checks passed: south, stationary, noisy GPS")
-        fun arrowVisible(bitmap: android.graphics.Bitmap, y: Int) =
-            android.graphics.Color.alpha(bitmap.getPixel(bitmap.width / 2, bitmap.height * y / 64)) > 180
-        listOf(null, 0, 180).forEach { heading ->
-            unitTaxiMarker(targetContext.resources, "105", heading).let { bitmap ->
-                check(arrowVisible(bitmap, 8) == (heading == 0))
-                check(arrowVisible(bitmap, 56) == (heading == 180))
-                bitmap.recycle()
-            }
-        }
-        android.util.Log.i("MapProbe", "OK marcador muestra flecha norte/sur sin rotar la unidad y la oculta sin rumbo")
+        val car105 = unitTaxiMarker(targetContext.resources, "105", 0)
+        val car127 = unitTaxiMarker(targetContext.resources, "127", 0)
+        check(car105.sameAs(car127))
+        check(android.graphics.Color.alpha(car105.getPixel(car105.width / 2, car105.height * 5 / 64)) == 0)
+        val reverse = unitTaxiMarker(targetContext.resources, "105", 180)
+        check(!car105.sameAs(reverse))
+        listOf(car105, car127, reverse).forEach { it.recycle() }
+        android.util.Log.i("MapProbe", "OK carrito sin círculo, número ni flecha")
         check(isUsableDispatchFix(south,6_000_000_000L))
         check(!isUsableDispatchFix(south,30_000_000_000L))
         check(!isUsableDispatchFix(android.location.Location(south).apply { accuracy=100f },6_000_000_000L))
@@ -312,6 +310,8 @@ class MapProbe : Instrumentation() {
                                         paused=minutes>0
                                         pausedUntil=if(paused) java.time.Instant.now().plusSeconds(minutes*60L) else null
                                     },
+                                    onDispatchChat = { page = DriverDestination.Chat },
+                                    readActiveWhatsAppContact = { id -> check(id == "TEST-001"); com.movitour.driver.data.ActiveWhatsAppContact("Solicitante de prueba", null) },
                                     onRequestActiveCancellation = { draft ->
                                         check("TEST-001" in draft && "Problema con el vehículo" in draft)
                                         check(progress == RideStatus.BOARDED)

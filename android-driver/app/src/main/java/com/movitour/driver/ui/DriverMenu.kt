@@ -178,6 +178,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Chat", Icons.Outlined.Chat, DriverDestination.Chat)
                 entry("Notificaciones", Icons.Outlined.Notifications, DriverDestination.Alerts)
                 entry("Historial", Icons.Outlined.History, DriverDestination.History)
+                entry("Referidos", Icons.Outlined.GroupAdd, DriverDestination.Referrals)
                 HorizontalDivider(Modifier.padding(12.dp))
                 entry("Seguridad", Icons.Outlined.Security) {
                     showSafety = true

@@ -402,6 +402,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                             alertWasScheduled = rideAlert?.scheduled == true,
                             onAlertHandled = clearRideAlert,
                             checkoutSupported = checkoutSupported,
+                            onDispatchChat = { destination = DriverDestination.Chat },
                             onRequestActiveCancellation = { draft ->
                                 assignmentCancellationDraft = draft
                                 destination = DriverDestination.Chat

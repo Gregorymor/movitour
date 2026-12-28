@@ -221,10 +221,10 @@ def test_offer_and_checkout():
  find('TEST-001',exact=True)
  find('Tu tarifa: $8.00',exact=True)
  call=find('Llamar al pasajero',exact=True)
- write=find('Escribir al cliente',exact=True)
+ write=find('Escribir al pasajero',exact=True)
  assert call[2] <= write[0] and call[1] < write[3] and write[1] < call[3], (call,write)
  shot('contacto-cliente-whatsapp')
- find('Escribir al cliente',True,exact=True)
+ find('Escribir al pasajero',True,exact=True)
  find('No se pudo abrir WhatsApp. Puedes llamar al pasajero.',exact=True)
  print('OK acciones de llamada y WhatsApp en Carrera confirmada sin enviar mensajes',flush=True)
  find('Continuar carrera',True,exact=True)
@@ -302,9 +302,11 @@ def test_offer_and_checkout():
  find('Terminar carrera',True)
  print('OK sincronización fallida no tapa la vista ni bloquea el cierre verificado',flush=True)
  find('Confirmar fin de la carrera')
+ assert find('Pasajero ·')[1] < find('Tu tarifa asignada')[1]
  tap_exact('Confirmar')
- find('Total a pagar')
- find('Tu tarifa: $8.00')
+ find('TARIFA A COBRAR')
+ find('TU TARIFA')
+ find('$8.00',exact=True)
  find('$5.50')
  find('Confirma que recibiste el pago')
  find('Dictar comentario')
@@ -322,7 +324,7 @@ def test_offer_and_checkout():
  shot('calificacion-estrellas')
  adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
  try:
-  a,b,c,d=find('Total a pagar')
+  a,b,c,d=find('TARIFA A COBRAR')
   adb('shell','input','swipe',str((a+c)//2),str(d+250),str((a+c)//2),str(b+20),'400')
   find('Tiempo de espera (minutos)',True,exact=True)
   adb('shell','input','text','7')
@@ -466,7 +468,7 @@ def test_map_and_navigation():
  w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
  assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
  print('OK mapa ampliado conserva su marco',flush=True)
- tabs=[find(x) for x in ['Programadas','En línea']]
+ tabs=[find(x) for x in ['Chat','Programadas','En línea']]
  assert not {'En Línea','Libre','Referidos'} & labels
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12, tabs
  a,b,c,d=find('En línea')

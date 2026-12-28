@@ -73,6 +73,8 @@ fun DispatchInbox(
     driverPaused: Boolean = false,
     offersSyncError: String? = null,
     onTogglePause: (() -> Unit)? = null,
+    onDispatchChat: (() -> Unit)? = null,
+    readActiveWhatsAppContact: suspend (String) -> com.movitour.driver.data.ActiveWhatsAppContact? = repository::activeWhatsAppContact,
     onTimedPause: ((Int) -> Unit)? = null,
     timedPauseUntil: java.time.Instant? = null,
     timedPauseBusy: Boolean = false,
@@ -526,6 +528,9 @@ fun DispatchInbox(
                 reject={ if(active!=null && SystemClock.elapsedRealtime()<active.second) rejectRide(ride) })
         }
     }
+    var quickChat by remember { mutableStateOf(false) }
+    if (quickChat) DriverQuickChat(rides.filter { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }, readActiveWhatsAppContact,
+        onDispatch = { onDispatchChat?.invoke() }, onDismiss = { quickChat = false })
     var routeTarget by remember(authenticatedDriverId) { mutableStateOf<TripRouteTarget?>(null) }
     detailsForId?.let { id ->
         val confirmedRide = rides.firstOrNull { it.id == id && !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }
@@ -597,8 +602,19 @@ fun DispatchInbox(
         val next = if (boarding) RideStatus.BOARDED else RideStatus.COMPLETED
         AlertDialog(onDismissRequest = { progressRide = null },
             title = { Text(if (boarding) "Confirmar abordaje" else "Confirmar fin de la carrera") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(ride.number, fontWeight = FontWeight.SemiBold)
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!boarding) {
+                    Text("Pasajero · "+ride.passenger, fontWeight = FontWeight.Bold)
+                    Text("Servicio · "+ecuadorRideDate(ride.requestedTime))
+                    Surface(color = Color(0xFFE8F4ED), contentColor = Color(0xFF14553C), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) { Text(ride.number, fontWeight = FontWeight.Bold); Text("Tu tarifa asignada"); Text(ride.driverFare, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp) }
+                    }
+                    Text("ORIGEN", fontWeight = FontWeight.Bold, color = navy); Text(ride.origin)
+                    ride.originReference?.let { Text(it) }
+                    HorizontalDivider()
+                    Text("DESTINO ASIGNADO", fontWeight = FontWeight.Bold, color = navy); Text(ride.destination)
+                    ride.destinationReference?.let { Text(it) }
+                } else Text(ride.number, fontWeight = FontWeight.SemiBold)
                 Text(when {
                     boarding -> "Confirma solo si el pasajero ya está en el vehículo."
                     legacyClose -> "Se registra el fin del viaje. Si hay un cobro, confirma el total con Central; aquí no se registra el pago."
@@ -701,24 +717,33 @@ fun DispatchInbox(
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text(ride.number, fontWeight = FontWeight.SemiBold)
-                        if (checkout.direct) {
-                            Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-                                color = Color(0xFFE8F4ED), contentColor = Color(0xFF14553C)) {
-                                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Total a pagar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Pasajero · "+ride.passenger, fontWeight = FontWeight.Bold)
+                        Text("Servicio · "+ecuadorRideDate(ride.requestedTime))
+                        val fare = ride.driverFare.trim().ifBlank { "Por confirmar" }
+                        val fareValue = fare.removePrefix("$").replace(",", "").trim().toBigDecimalOrNull()
+                        val same = checkout.direct && amountReady && fareValue != null &&
+                            java.math.BigDecimal.valueOf(checkout.amount!!).setScale(2, java.math.RoundingMode.HALF_UP)
+                                .compareTo(fareValue.setScale(2, java.math.RoundingMode.HALF_UP)) == 0
+                        Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                            color = Color(0xFFE8F4ED), contentColor = Color(0xFF14553C)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                if (checkout.direct) {
+                                    Text("TARIFA A COBRAR", fontWeight = FontWeight.Bold)
                                     Text(if (amountReady) java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US).format(checkout.amount!!) else "Importe sin confirmar",
-                                        style = if (amountReady) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                    Text(if (checkout.paymentMethod == "transferencia") "Transferencia" else "Efectivo")
-                                }
+                                        fontSize = if(amountReady) 40.sp else 24.sp, fontWeight = FontWeight.ExtraBold)
+                                } else Text("No cobres al pasajero.", fontWeight = FontWeight.Bold)
+                                Text("FORMA DE PAGO", fontWeight = FontWeight.Bold)
+                                Text(if (!checkout.direct) "VOUCHER CORPORATIVO" else when(checkout.paymentMethod) {
+                                    "transferencia" -> "TRANSFERENCIA"; "efectivo" -> "EFECTIVO"; else -> "POR CONFIRMAR"
+                                }, fontWeight = FontWeight.Bold)
+                                if (!same) { HorizontalDivider(); Text("TU TARIFA", fontWeight = FontWeight.Bold); Text(fare, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold) }
                             }
-                            if (amountReady) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = received, onCheckedChange = { received = it })
-                                Text("Confirma que recibiste el pago")
-                            } else Text("Central no registró un precio al pasajero. Si cierras, no se registrará ningún cobro.")
-                        } else Text("No cobres al pasajero. Conserva la forma de pago registrada.")
-                        Text("Tu tarifa: ${ride.driverFare}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (checkout.direct && amountReady) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = received, onCheckedChange = { received = it })
+                            Text("Confirma que recibiste el pago")
+                        } else if (checkout.direct) Text("Central no registró un precio al pasajero. Si cierras, no se registrará ningún cobro.")
                         Text("Califica al pasajero (opcional)", fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth().selectableGroup()) {
                             for (n in 1..5) {
@@ -826,7 +851,7 @@ fun DispatchInbox(
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
-        val activeControlsHeight = if (featuredRide != null && !showScheduled) 54.dp else 0.dp
+        val activeControlsHeight = if (featuredRide != null && !showScheduled) (if (featuredRide.status == RideStatus.ACCEPTED) 110.dp else 54.dp) else 0.dp
         val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
             (maxHeight - activeControlsHeight - 60.dp).coerceAtLeast(56.dp)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
@@ -862,11 +887,12 @@ fun DispatchInbox(
         } else if (fixedGpsPage) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
+                if (onDispatchChat != null) RideNavButton("Chat", modifier = Modifier.weight(1f)) { quickChat = true }
                 RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1f)) {
                     showScheduled = !showScheduled
                 }
                 if (onTimedPause != null || onTogglePause != null) {
-                    ShiftSlider(Modifier.weight(1.12f),driverPaused,timedPauseBusy, occupied, offersSyncError!=null,
+                    ShiftSlider(Modifier.weight(1f),driverPaused,timedPauseBusy, occupied, offersSyncError!=null,
                         open={ if(onTimedPause!=null) showPausePicker=true else onTogglePause?.invoke() },
                         resume={
                             showScheduled=false
@@ -1080,6 +1106,11 @@ fun DispatchInbox(
             color = Color(0xFFF1F5FA),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCCD9E7))
         ) {
+            Column(Modifier.fillMaxWidth()) {
+            if (boarding) Button(enabled = actionEnabled, onClick = {
+                detailsForId = ride.id
+                routeTarget = TripRouteTarget("Recogida", ride.origin, ride.originGps)
+            }, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { Text("Iniciar viaje", fontWeight = FontWeight.Bold) }
             BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp)) {
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val threeColumns = maxWidth.value >= 310f * fontScale
@@ -1115,6 +1146,7 @@ fun DispatchInbox(
                 }
             }
         }
+    }
     }
     if (fixedGpsPage && !showScheduled && occupied && featuredRide == null) {
             Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
