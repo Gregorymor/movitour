@@ -37,7 +37,7 @@ for i in range(18):
  time.sleep(1)
 shell('input','keyevent','3')
 app='com.movitour.driver'
-for mode in ['enroll','first','second']:
+for mode in ['enroll']:
  shell('am','force-stop',app)
  adb('logcat','-c')
  shell('am','instrument','-e','bio',mode,app+'.test/'+app+'.MapProbe')
@@ -50,3 +50,60 @@ for mode in ['enroll','first','second']:
    adb('emu','finger','touch','1');time.sleep(.4);adb('emu','finger','remove')
  print(mode,log[-8000:],flush=True)
  assert ('SAVED' if mode=='enroll' else 'UNLOCKED '+mode) in log
+import json,http.server,threading
+n=0
+profiles=0
+class Handler(http.server.BaseHTTPRequestHandler):
+ def log_message(self,*a):pass
+ def do_GET(self):self.do_POST()
+ def do_POST(self):
+  global n,profiles
+  body=self.rfile.read(int(self.headers.get("Content-Length",0)))
+  status=200
+  data=[]
+  if '/auth/v1/token' in self.path:
+   assert 'grant_type=refresh_token' in self.path
+   assert json.loads(body)['refresh_token']==('synthetic-driver-session' if n==0 else 'renewed'+str(n))
+   n+=1
+   data=dict(access_token='driver-test'+str(n),refresh_token='renewed'+str(n),expires_in=3600,token_type='bearer')
+  elif self.path.startswith('/rest/v1/rpc/movitour_conductor'):
+   assert self.headers['Authorization']=='Bearer driver-test'+str(n)
+   profiles+=1
+   data=dict(id='demo',vehiculos_asignados=[])
+  payload=json.dumps(data).encode()
+  self.send_response(status)
+  self.send_header('Content-Type','application/json')
+  self.send_header('Content-Length',str(len(payload)))
+  self.end_headers()
+  self.wfile.write(payload)
+server=http.server.ThreadingHTTPServer(('127.0.0.1',18355),Handler)
+threading.Thread(target=server.serve_forever,daemon=True).start()
+adb('reverse','tcp:18355','tcp:18355')
+shell('pm','grant',app,'android.permission.POST_NOTIFICATIONS')
+for i in (1,2):
+ shell('am','force-stop',app)
+ shell('am','start','-W','-n',app+'/.MainActivity')
+ time.sleep(3)
+ tapped=False
+ for k in range(22):
+  ns=ui()
+  labels=[node.get('text') for node in ns if node.get('text')]
+  print(i,k,labels[:9],flush=True)
+  if 'Programadas' in labels and 'Disponibles' in labels:
+   shot('carreras'+str(i))
+   assert n==i and profiles>=i
+   print('OK ingreso y carreras',i,flush=True)
+   break
+  button=next((node for node in ns if node.get('text') in (['Huella'] if not tapped else ['Ahora no','Después','Más tarde','Omitir'])),None)
+  if button is not None:
+   a,b,c,d=map(int,re.findall(r'\d+',button.get('bounds')))
+   shell('input','tap',str((a+c)//2),str((b+d)//2));tapped=True
+   time.sleep(2)
+  elif tapped and n<i:
+   adb('emu','finger','touch','1');time.sleep(.5);adb('emu','finger','remove')
+  elif 'Avisos de carreras' in labels: shell('input','keyevent','4')
+  time.sleep(1)
+ else:
+  shot('error')
+  print(adb('logcat','-b','crash','-d')[-1500:])
+  raise AssertionError((i,n,profiles))
