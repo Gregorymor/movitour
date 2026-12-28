@@ -27,18 +27,30 @@ private val gold = Color(0xFFFFCF27)
 private val blue = Color(0xFF285DCC)
 private val green = Color(0xFF007B50)
 
+private val topShape = RoundedCornerShape(12.dp)
+private val topHeight = 48.dp
+private fun Modifier.topTabFrame(fill: Color): Modifier = height(topHeight).clip(topShape).background(fill).border(1.dp, ink, topShape)
+
+@Composable
+internal fun DriverTopTab(label: String, modifier: Modifier, active: Boolean = false, onClick: () -> Unit) {
+    BoxWithConstraints(modifier.topTabFrame(if(active) ink else Color.White).clickable(onClick = onClick).semantics { if(active) selected = true }, contentAlignment = Alignment.Center) {
+        val scale = LocalDensity.current.fontScale
+        val size = (maxWidth.value / (0.57f * label.length * scale)).coerceIn(10f, 14f)
+        Text(label, fontSize = size.sp, fontWeight = FontWeight.Bold, color = if(active) Color.White else ink, maxLines = 1)
+    }
+}
+
 @Composable
 internal fun ShiftSlider(modifier: Modifier, paused: Boolean, busy: Boolean, occupied: Boolean, offline: Boolean, open: ()->Unit, resume: ()->Unit) {
-    BoxWithConstraints(modifier.height(48.dp), contentAlignment=Alignment.Center) {
-        val span = (maxWidth-32.dp).coerceAtLeast(1.dp)
+    BoxWithConstraints(modifier.topTabFrame(if(busy||offline||occupied) Color(0xFFE1E6EC) else if(paused) Color(0xFFDFE6EF) else Color(0xFFB9EBCF)), contentAlignment=Alignment.Center) {
+        val span = (maxWidth-18.dp).coerceAtLeast(1.dp)
         val width = with(LocalDensity.current) { span.toPx() }
         var drag by remember(paused,busy) { mutableFloatStateOf(0f) }
         val direction = if(paused) 1 else -1
         val slide = rememberDraggableState { delta ->
             drag = (drag+direction*delta).coerceIn(0f,width)
         }
-        Box(Modifier.fillMaxWidth().height(40.dp).clip(CircleShape)
-            .background(if(busy||offline||occupied) Color(0xFFE1E6EC) else if(paused) Color(0xFFDFE6EF) else Color(0xFFB9EBCF))
+        Box(Modifier.fillMaxSize()
             .semantics { stateDescription=if(paused) "En pausa. Desliza a la derecha para volver en línea" else "En línea. Desliza a la izquierda para pausar" }
             .clickable(enabled=!busy,onClick=open)
             .draggable(slide,Orientation.Horizontal,enabled=!busy,onDragStopped={
@@ -47,11 +59,11 @@ internal fun ShiftSlider(modifier: Modifier, paused: Boolean, busy: Boolean, occ
                 if(changed) { if(paused) resume() else open() }
             }),contentAlignment=Alignment.CenterStart) {
             Text(when {busy->"…";paused->"En pausa";occupied->"Ocupado";offline->"Sin red";else->"En línea"},
-                Modifier.fillMaxWidth().padding(start=if(paused) 27.dp else 2.dp,end=if(paused) 2.dp else 27.dp),
+                Modifier.fillMaxWidth().padding(horizontal=14.dp),
                 textAlign=androidx.compose.ui.text.style.TextAlign.Center,color=ink,fontWeight=FontWeight.Bold,
-                fontSize=if(paused||occupied||offline) 10.sp else 12.sp,lineHeight=11.sp,maxLines=2)
+                fontSize=( (maxWidth.value - 28f) / (0.57f * 8f * LocalDensity.current.fontScale)).coerceIn(10f, 14f).sp,lineHeight=15.sp,maxLines=2)
             Box(Modifier.offset(x=4.dp+span*(if(paused) drag/width else 1f-drag/width))
-                .size(24.dp).background(if(paused) Color.White else green,CircleShape))
+                .size(10.dp).background(if(paused||offline||busy) Color(0xFF52677E) else green,CircleShape))
         }
     }
 }

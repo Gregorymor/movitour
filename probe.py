@@ -191,6 +191,7 @@ def test_offer_and_checkout():
  shot('ruta-carrera-confirmada')
  find('Continuar carrera',True)
  heading=find('En camino',exact=True)
+ verify_top_pixels('Ocupado')
  # Temporarily shorten the idle timeout on the emulator, never on user devices.
  old_timeout=adb('shell','settings','get','system','screen_off_timeout').decode().strip()
  old_stay=adb('shell','settings','get','global','stay_on_while_plugged_in').decode().strip()
@@ -403,6 +404,34 @@ def test_compact_controls():
   adb('shell','wm','density','reset')
   adb('shell','settings','put','system','font_scale','1.0')
 
+def verify_top_pixels(status):
+ labels=[find(x,exact=True) for x in ['Chat','Programadas',status]]
+ raw=adb('exec-out','screencap')
+ width,height,pf=struct.unpack_from('<III',raw)
+ offset=len(raw)-width*height*4
+ assert pf in (1,2) and offset in (12,16)
+ centers=[(a+c)//2 for a,b,c,d in labels]
+ cy=sum((b+d)//2 for a,b,c,d in labels)//3
+ navy=bytes((17,42,73))
+ rows=[]
+ for y in range(max(0,cy-int(height*.045)),min(height,cy+int(height*.045))):
+  base=offset+y*width*4
+  segs=[]; start=None
+  for x in range(width):
+   valid=raw[base+4*x:base+4*x+3]==navy
+   if valid and start is None:start=x
+   if not valid and start is not None:
+    if x-start>width*.16:segs.append((start,x))
+    start=None
+  hits=[next((b-a for a,b in segs if a<=cx<b),None) for cx in centers]
+  if all(n is not None for n in hits) and max(hits)-min(hits)<=3:rows.append((y,hits))
+ above=[v for v in rows if v[0]<cy];below=[v for v in rows if v[0]>cy]
+ assert above and below,(status,labels,rows)
+ top=above[0];bottom=below[-1]
+ assert bottom[0]-top[0]>=int(height*.028),(status,top,bottom)
+ print('PIXEL TOP CHROME',status,'top',top,'bottom',bottom,'height',bottom[0]-top[0],flush=True)
+ shot('tres-pestanas-'+status.lower().replace(' ','-'))
+
 def test_map_and_navigation():
  adb('shell','cmd','statusbar','collapse')
  adb('shell','am','force-stop',app)
@@ -468,6 +497,7 @@ def test_map_and_navigation():
  w,h=map(int,re.findall(r'(\d+)x(\d+)',size)[-1])
  assert map_bounds[1]-map_bounds[0]>=h*0.51,(map_bounds,h)
  print('OK mapa ampliado conserva su marco',flush=True)
+ verify_top_pixels('En línea')
  tabs=[find(x) for x in ['Chat','Programadas','En línea']]
  assert not {'En Línea','Libre','Referidos'} & labels
  assert max(t[1] for t in tabs)-min(t[1] for t in tabs)<12, tabs
@@ -482,6 +512,7 @@ def test_map_and_navigation():
  a,t,c,d=map(int,re.findall(r'\d+',b.get('bounds')))
  adb('shell','input','tap',str((a+c)//2),str((t+d)//2))
  find('En pausa')
+ verify_top_pixels('En pausa')
  assert 'Hora de regreso:' not in adb('exec-out','cat','/sdcard/ui.xml').decode(), 'Pausar no debe abrir una segunda ventana'
  find('En pausa',True)
  find('Hora de regreso:')
@@ -688,8 +719,27 @@ def test_active_assignment_release():
  assert_no_driver_crash()
 
 
+def test_alert_handoff():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','pm','grant',app,'android.permission.POST_NOTIFICATIONS')
+ adb('shell','cmd','appops','set',app,'USE_FULL_SCREEN_INTENT','allow')
+ adb('shell','run-as',app,'rm','-f','files/qa-lock-TEST-001','files/qa-lock-TEST-002')
+ adb('shell','am','instrument','-e','alertHandoff','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Conductor')
+ for index,ride in enumerate(['TEST-002','TEST-001']):
+  if index: adb('shell','input','keyevent','KEYCODE_HOME')
+  adb('shell','run-as',app,'touch','files/qa-lock-'+ride)
+  find('Nueva carrera de Movitour',exact=True)
+  find('Ver oferta',True,exact=True)
+  find(ride)
+  find('Responde en')
+  assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I')
+  shot('aviso-abierto-'+ride)
+ print('OK Ver oferta abre identificador exacto desde primer y segundo plano, no acepta',flush=True)
+
 errors=[]
-for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation)]:
+for name,test in [("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff)]:
  try:
   test()
   print("PASS",name,flush=True)

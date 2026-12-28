@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 
@@ -46,10 +48,19 @@ internal fun rideAlertIntent(context: Context, cls: Class<*>, id: String, schedu
 /** Only this neutral card may appear over the lock screen. Details stay behind Android authentication. */
 class RideLockAlertActivity : ComponentActivity() {
     private var offer by mutableStateOf<RideAlertTarget?>(null)
+    private var opening by mutableStateOf(false)
+    private var issue by mutableStateOf<String?>(null)
+
+    private fun expired() {
+        android.widget.Toast.makeText(this, "Esta oferta ya no está disponible.", android.widget.Toast.LENGTH_LONG).show()
+        finish()
+    }
 
     private fun configure(intent: Intent?) {
-        offer = RideAlertTarget.from(intent)
+        offer = RideAlertTarget.from(intent, allowExpired = true)
+        opening = false; issue = null
         if (offer == null || !fullScreenRideAlertsAllowed(this, getSystemService(NotificationManager::class.java))) finish()
+        else if (offer!!.expiresAt <= SystemClock.elapsedRealtime()) expired()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -74,7 +85,7 @@ class RideLockAlertActivity : ComponentActivity() {
             val alert = offer ?: return@setContent
             LaunchedEffect(alert) {
                 delay((alert.expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-                finish()
+                expired()
             }
             MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49))) {
                 Surface(Modifier.fillMaxSize()) {
@@ -83,9 +94,10 @@ class RideLockAlertActivity : ComponentActivity() {
                         Text(if (alert.scheduled) "Carrera programada" else "Nueva carrera de Movitour",
                             style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(20.dp))
-                        Button(onClick = { openAfterUnlock(alert) }, modifier = Modifier.fillMaxWidth()) {
+                        Button(enabled = !opening, onClick = { openAfterUnlock(alert) }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (alert.scheduled) "Ver carrera" else "Ver oferta")
                         }
+                        issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         TextButton(onClick = { finish() }) { Text("Cerrar aviso") }
                     }
                 }
@@ -94,19 +106,41 @@ class RideLockAlertActivity : ComponentActivity() {
     }
 
     private fun openAfterUnlock(alert: RideAlertTarget) {
+        if (opening) return
+        if (alert.expiresAt <= SystemClock.elapsedRealtime()) { expired(); return }
+        opening = true; issue = null
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) { openOffer(alert); return }
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() { openOffer(alert) }
+            override fun onDismissSucceeded() {
+                // The success callback can precede removal of the keyguard window.
+                lifecycleScope.launch {
+                    repeat(20) {
+                        if (!keyguard.isDeviceLocked) { openOffer(alert); return@launch }
+                        delay(100)
+                    }
+                    opening = false; issue = "Desbloquea el teléfono y vuelve a intentar."
+                }
+            }
+            override fun onDismissCancelled() { opening = false; issue = "Desbloquea el teléfono para ver la oferta." }
+            override fun onDismissError() { opening = false; issue = "No se pudo desbloquear. Intenta nuevamente." }
         })
     }
 
     private fun openOffer(alert: RideAlertTarget) {
-        if (offer != alert || isFinishing || alert.expiresAt <= SystemClock.elapsedRealtime() ||
-            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        startActivity(rideAlertIntent(this, MainActivity::class.java, alert.id, alert.scheduled, alert.expiresAt))
-        if (alert.scheduled) getSystemService(NotificationManager::class.java).cancel(alert.id.hashCode())
-        finish()
+        if (offer != alert || isFinishing) return
+        if (alert.expiresAt <= SystemClock.elapsedRealtime()) { expired(); return }
+        if (getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+            opening = false; issue = "Desbloquea el teléfono para ver la oferta."; return
+        }
+        runCatching {
+            startActivity(rideAlertIntent(this, MainActivity::class.java, alert.id, alert.scheduled, alert.expiresAt))
+        }.onSuccess {
+            if (alert.scheduled) getSystemService(NotificationManager::class.java).cancel(alert.id.hashCode())
+            finish()
+        }.onFailure {
+            opening = false; issue = "No se pudo abrir la oferta. Vuelve a intentar."
+        }
     }
 }
 

@@ -32,11 +32,12 @@ class ShiftService : Service() {
 internal const val OPEN_RIDE_ALERT = "com.movitour.driver.OPEN_RIDE_ALERT"
 internal data class RideAlertTarget(val id: String, val scheduled: Boolean, val expiresAt: Long) {
     companion object {
-        fun from(intent: Intent?): RideAlertTarget? {
+        fun from(intent: Intent?, allowExpired: Boolean = false): RideAlertTarget? {
             if (intent?.action != OPEN_RIDE_ALERT) return null
             val id = intent.getStringExtra("rideId")?.takeIf { it.matches(Regex("[A-Za-z0-9-]{1,64}")) } ?: return null
             val expires = intent.getLongExtra("expiry", 0)
-            if (expires - SystemClock.elapsedRealtime() !in 1L..60_000L) return null
+            val delta = expires - SystemClock.elapsedRealtime()
+            if (expires <= 0L || delta > 60_000L || (!allowExpired && delta <= 0L) || delta < -86_400_000L) return null
             return RideAlertTarget(id, intent.getBooleanExtra("scheduled", false), expires)
         }
     }

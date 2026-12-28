@@ -167,6 +167,7 @@ fun DispatchInbox(
     var checkedAlert by remember(repository) { mutableStateOf<Pair<String?, Long>?>(null) }
     LaunchedEffect(repository, authenticatedDriverId, refresh, foreground, alertRideId, alertExpiry) {
         if (!foreground) return@LaunchedEffect
+        checkedAlert = null
         var consecutiveFailures = 0
         while (true) {
             loading = !assignmentsLoaded
@@ -887,8 +888,8 @@ fun DispatchInbox(
         } else if (fixedGpsPage) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (onDispatchChat != null) RideNavButton("Chat", modifier = Modifier.weight(1f)) { quickChat = true }
-                RideNavButton("Programadas", active = showScheduled, modifier = Modifier.weight(1f)) {
+                if (onDispatchChat != null) DriverTopTab("Chat", modifier = Modifier.weight(1f)) { quickChat = true }
+                DriverTopTab("Programadas", active = showScheduled, modifier = Modifier.weight(1f)) {
                     showScheduled = !showScheduled
                 }
                 if (onTimedPause != null || onTogglePause != null) {

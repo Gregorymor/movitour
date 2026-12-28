@@ -41,10 +41,12 @@ import kotlinx.serialization.Serializable
 private data class DriverAccess(@SerialName("id") val driverId: String, val vehiculos_asignados: List<Vehicle> = emptyList())
 
 class MainActivity : androidx.fragment.app.FragmentActivity() {
-    private var incomingRideAlert by mutableStateOf<RideAlertTarget?>(null)
+    internal var incomingRideAlert by mutableStateOf<RideAlertTarget?>(null)
+        private set
+    internal fun clearIncomingRideAlert() { incomingRideAlert = null }
 
     private fun receiveRideAlert(intent: android.content.Intent?) {
-        val target = RideAlertTarget.from(intent) ?: return
+        val target = RideAlertTarget.from(intent, allowExpired = true) ?: return
         incomingRideAlert = target
         intent?.removeExtra("rideId")
     }
@@ -58,7 +60,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         receiveRideAlert(intent)
-        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) { DriverApp(incomingRideAlert) { incomingRideAlert = null } } }
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) { DriverApp(incomingRideAlert, ::clearIncomingRideAlert) } }
     }
 }
 

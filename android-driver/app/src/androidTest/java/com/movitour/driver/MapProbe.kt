@@ -23,12 +23,13 @@ import kotlinx.serialization.json.*
 class MapProbe : Instrumentation() {
     private var bio: String? = null
     private var testOffers = false
+    private var testAlertHandoff = false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -213,6 +214,15 @@ class MapProbe : Instrumentation() {
             check(posted.notification.flags and android.app.Notification.FLAG_AUTO_CANCEL == 0)
             android.util.Log.i("MapProbe", "OK abrir la notificación no la cancela automáticamente")
         }.start()
+        if (testAlertHandoff) Thread {
+            for (id in listOf("TEST-002", "TEST-001")) {
+                val flag = java.io.File(targetContext.filesDir, "qa-lock-"+id)
+                while (!flag.exists()) Thread.sleep(250)
+                flag.delete()
+                val expiry = android.os.SystemClock.elapsedRealtime()+60_000L
+                runOnMainSync { targetContext.startActivity(rideAlertIntent(targetContext, RideLockAlertActivity::class.java,id,false,expiry).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }.start()
         val fixture = listOf("TEST-001", "TEST-002").map { id ->
             AssignedRide(id, "Parque Centenario", "Malecón 2000", java.time.Instant.now().toString(), "\$8.00", RideStatus.PENDING, id, destinationGps = "-2.191,-79.882", originGps = "https://www.google.com/maps/search/?api=1&query=-2.178%2C-79.886")
         }
@@ -249,6 +259,7 @@ class MapProbe : Instrumentation() {
         runOnMainSync {
             activity.setContent {
                 MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color(0xFFF3F6FA), surface = Color.White)) {
+                    val explicitOffers = remember { mutableSetOf("TEST-001", "TEST-002") }
                     var released by remember { mutableStateOf<String?>(null) }
                     var paused by remember { mutableStateOf(false) }
                     var pausedUntil by remember { mutableStateOf<java.time.Instant?>(null) }
@@ -310,6 +321,10 @@ class MapProbe : Instrumentation() {
                                         paused=minutes>0
                                         pausedUntil=if(paused) java.time.Instant.now().plusSeconds(minutes*60L) else null
                                     },
+                                    offeredRideIds = if(testAlertHandoff) explicitOffers else null,
+                                    alertRideId = if(testAlertHandoff) activity.incomingRideAlert?.id else null,
+                                    alertExpiry = if(testAlertHandoff) activity.incomingRideAlert?.expiresAt ?: 0L else 0L,
+                                    onAlertHandled = { if(testAlertHandoff) activity.clearIncomingRideAlert() },
                                     onDispatchChat = { page = DriverDestination.Chat },
                                     readActiveWhatsAppContact = { id -> check(id == "TEST-001"); com.movitour.driver.data.ActiveWhatsAppContact("Solicitante de prueba", null) },
                                     onRequestActiveCancellation = { draft ->
@@ -327,7 +342,8 @@ class MapProbe : Instrumentation() {
                                         if (testOffers && java.io.File(targetContext.filesDir, "test-poll-unavailable").exists()) {
                                             throw java.io.IOException("Synthetic list refresh failure")
                                         }
-                                        if (testActiveRelease) fixture.take(1).filter { accepted != null }.map { it.copy(status = RideStatus.ACCEPTED) }
+                                        if (testAlertHandoff) fixture
+                                        else if (testActiveRelease) fixture.take(1).filter { accepted != null }.map { it.copy(status = RideStatus.ACCEPTED) }
                                         else if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED))
                                         else if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "https://maps.example/pickup", destination = "Avenida de prueba", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0, originHasGps = true, originReference = "Puerta azul", destinationReference = "Entrada lateral") else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
