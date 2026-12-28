@@ -21,12 +21,13 @@ import kotlinx.serialization.json.*
 
 // Instrumentation only. No credentials or live dispatch data.
 class MapProbe : Instrumentation() {
+    private var bio: String? = null
     private var testOffers = false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testChat = arguments?.getString("chat") == "yes"; testScheduled = arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -75,6 +76,32 @@ class MapProbe : Instrumentation() {
             android.Manifest.permission.HIDE_OVERLAY_WINDOWS, targetContext.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        if (bio != null) {
+            try {
+                val gate = QuickAccess(activity)
+                val fake = "synthetic-driver-session"
+                check(gate.supported()) { "Biometría no disponible" }
+                if (bio=="enroll") {
+                    gate.enroll("demo",fake)
+                    check(gate.exists())
+                    android.util.Log.i("BioTest","SAVED")
+                } else {
+                    check(gate.exists()) { "Acceso perdido al reiniciar" }
+                    val done = java.util.concurrent.CountDownLatch(1)
+                    val actual = java.util.concurrent.atomic.AtomicReference<String?>()
+                    runOnMainSync { gate.unlock { actual.set(it); done.countDown() } }
+                    check(done.await(45,java.util.concurrent.TimeUnit.SECONDS))
+                    check(actual.get()==if(bio=="first") fake else fake+"2") { "Sin acceso con la huella" }
+                    if (bio=="first") gate.rotate("demo",fake+"2") else {
+                        gate.clear()
+                        check(!gate.exists())
+                    }
+                    android.util.Log.i("BioTest","UNLOCKED "+bio)
+                }
+            } catch (e:Throwable) { android.util.Log.e("BioTest","ERROR",e) }
+            finish(0,Bundle())
+            return
+        }
         if (testChat) {
             runOnMainSync {
                 activity.setContent {

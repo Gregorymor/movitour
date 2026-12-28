@@ -1,0 +1,40 @@
+name: Prueba de huella Android
+on:
+  push:
+    branches: [prueba/huella-0392]
+permissions:
+  contents: read
+jobs:
+  huella:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;35.0.0'
+      - run: |
+          sudo chown "$(whoami)" /dev/kvm
+          gradle -p android-driver :app:assembleDebug :app:assembleDebugAndroidTest
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: python3 huella.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prueba-huella
+          path: huella*.png
