@@ -57,7 +57,7 @@ internal fun DriverBubble(driver: String, settings: Boolean, dismiss: () -> Unit
     if (settings) AlertDialog(
         onDismissRequest = dismiss,
         title = { Text("Botón flotante") },
-        text = { Text("Al minimizar Movitour verás un taxi sobre otras aplicaciones. Arrástralo para moverlo o tócalo para volver. Solo aparece durante tu sesión. Android requiere el permiso Mostrar sobre otras apps.") },
+        text = { Text("Al minimizar Movitour verás un taxi que puedes mover o tocar para volver. Con la pantalla desbloqueada, las nuevas carreras se abrirán automáticamente para que puedas responder. Activa Mostrar sobre otras apps en Android.") },
         confirmButton = { Button(onClick = {
             dismiss()
             if (enabled) toggle(false)
@@ -73,6 +73,11 @@ internal fun DriverBubble(driver: String, settings: Boolean, dismiss: () -> Unit
         }) { Text(if (enabled) "Desactivar" else "Activar") } },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancelar") } })
 }
+
+internal fun canShowRide(ctx: Context, driver: String): Boolean =
+    ctx.getSharedPreferences("driver_bubble", 0).getBoolean(driver, false) &&
+        Settings.canDrawOverlays(ctx) && ctx.getSystemService(android.os.PowerManager::class.java).isInteractive &&
+        !ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
 private class ReturnButton(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager

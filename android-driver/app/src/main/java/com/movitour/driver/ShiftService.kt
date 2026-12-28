@@ -143,6 +143,10 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
                     val alerts=repo.rideAlerts(driver)
                     val pending=alerts.pending
                     ensureActive()
+                    if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                        delay(500)
+                        continue
+                    }
                     for(id in deadlines.keys.toList()-pending) {
                         nm.cancel(id.hashCode())
                         deadlines.remove(id)
@@ -150,9 +154,22 @@ fun ShiftAlerts(repo: DispatchRideRepository, driver: String, shown: MutableSet<
                     for (id in alerts.reserved) if (shown.add("programada:$id")) {
                         notifyRide(ctx, id, 60, scheduled = true)
                     }
+                    // Keep the notification as a fallback on devices that disallow background launches.
+                    val now = SystemClock.elapsedRealtime()
+                    var opening = deadlines.any { (id, end) -> id in pending && end > now && id !in shown }
                     for(id in pending) if(id !in shown && id !in deadlines) {
-                        notifyRide(ctx,id,60)
-                        deadlines[id]=SystemClock.elapsedRealtime()+60000L
+                        val seconds = (alerts.seconds[id] ?: 60).coerceIn(1,60)
+                        val end = now + seconds * 1000L
+                        deadlines[id] = end
+                        notifyRide(ctx, id, seconds)
+                        if (!opening && requestedReady && !requestedPaused &&
+                            com.movitour.driver.ui.canShowRide(ctx, driver)) {
+                            opening = true
+                            runCatching {
+                                ctx.startActivity(rideAlertIntent(ctx, MainActivity::class.java, id, false, end)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        }
                     }
                 } catch(e:CancellationException) {throw e}
                   catch(_:Exception) { delay(4000) }

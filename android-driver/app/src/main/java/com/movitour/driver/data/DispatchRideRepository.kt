@@ -330,7 +330,7 @@ class DispatchRideRepository(private val client: SupabaseClient,
         }
         check(client.postgrest.rpc("mv_aceptar_eta",buildJsonObject { put("viaje",rideId); put("minutos",minutes) }).decodeAs<Boolean>())
     }
-    internal data class RideAlerts(val pending: Set<String>, val reserved: Set<String>)
+    internal data class RideAlerts(val pending: Set<String>, val reserved: Set<String>, val seconds: Map<String, Int>)
 
     internal suspend fun rideAlerts(driver: String): RideAlerts {
         val rows = client.from("operaciones").select(Columns.list("id","estado","fecha_servicio","creado_en")) {
@@ -345,13 +345,14 @@ class DispatchRideRepository(private val client: SupabaseClient,
             .mapNotNull { field(it,"id") }.toSet()
         val active = rows.any { field(it,"estado") == "en_curso" ||
             (field(it,"estado") == "aceptada" && release(it)?.isAfter(now) != true) }
+        val seconds = mutableMapOf<String, Int>()
         val pending = if (active) emptySet() else (rows.filter {
             field(it,"estado") == "asignada" && release(it)?.isAfter(now) != true
         }.mapNotNull { field(it,"id") } + try {
-            sharedOffers().filter { it.noticeSeconds > 0 }.map { it.id }
+            sharedOffers().filter { it.noticeSeconds > 0 }.map { seconds[it.id] = it.noticeSeconds; it.id }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
           catch (_: Exception) { emptyList() }).toSet()
-        return RideAlerts(pending, reserved)
+        return RideAlerts(pending, reserved, seconds)
     }
     suspend fun referrals():List<String> {
         val user=checkNotNull(client.auth.currentUserOrNull()).id
