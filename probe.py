@@ -31,6 +31,29 @@ def find(label,tap=False,exact=False):
 
  shot('error')
  raise Exception((label,[n.get('text') for n in tree.iter('node') if n.get('text')]))
+def tap_transition(source, target, source_exact=True, target_exact=True, max_attempts=4):
+ # Re-read active UI before each click, never toggle again after the expected transition.
+ def matches(node,label,exact):
+  text=node.get('text','')
+  return (text==label if exact else text.startswith(label)) or node.get('content-desc','')==label
+ for attempt in range(max_attempts):
+  try:
+   adb('shell','rm','-f','/sdcard/ui.xml')
+   adb('shell','uiautomator','dump','/sdcard/ui.xml')
+   tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+   if any(matches(n,target,target_exact) for n in tree.iter('node')):
+    print('OK transition',source,'->',target,flush=True)
+    return
+   candidates=[n for n in tree.iter('node') if matches(n,source,source_exact) and n.get('enabled')!='false']
+   if candidates:
+    node=candidates[0]
+    a,b,c,d=map(int,re.findall(r'\d+',node.get('bounds')))
+    if c>a and d>b: adb('shell','input','touchscreen','tap',str((a+c)//2),str((b+d)//2))
+   time.sleep(.7)
+  except (sp.CalledProcessError,sp.TimeoutExpired,ET.ParseError) as exc:
+   print('retry fresh transition inspection',str(exc),flush=True)
+ find(target,exact=target_exact)
+
 app='com.movitour.driver'
 def assert_no_driver_crash():
  # Android system processes share this buffer. Clear it at test start and
@@ -133,7 +156,7 @@ def test_offer_and_checkout():
  assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I')
  print('OK tocar fuera o usar Atrás no cierra ni acepta la oferta',flush=True)
  shot('aviso-carrera')
- find('Rechazar',True)
+ tap_transition('Rechazar','TEST-002',target_exact=False)
  find('Nueva carrera')
  assert b'Carreras para aceptar' not in adb('exec-out','cat','/sdcard/ui.xml'), 'Rechazar no abre otra pantalla'
  assert b'TEST-002' in adb('exec-out','cat','/sdcard/ui.xml')
@@ -757,8 +780,7 @@ def test_alert_handoff():
   if index: adb('shell','input','keyevent','KEYCODE_HOME')
   adb('shell','run-as',app,'touch','files/qa-lock-'+ride)
   find('Nueva carrera de Movitour',exact=True)
-  find('Ver oferta',True,exact=True)
-  find(ride)
+  tap_transition('Ver oferta',ride,target_exact=False)
   find('Responde en')
   assert b'mock accepted' not in adb('logcat','-d','-s','MapProbe:I')
   shot('aviso-abierto-'+ride)
@@ -799,8 +821,7 @@ def test_relaunch():
  find('RELAUNCH-001')
  find('Responde en')
  shot('relanzamiento-frente')
- find('Rechazar',True,exact=True)
- find('Disponibles')
+ tap_transition('Rechazar','Disponibles')
  time.sleep(6)
  adb('shell','uiautomator','dump','/sdcard/ui.xml')
  assert b'Responde en' not in adb('exec-out','cat','/sdcard/ui.xml')
@@ -863,22 +884,18 @@ def test_navigation_choice():
  adb('shell','am','force-stop',app)
  adb('logcat','-c')
  adb('shell','am','instrument','-e','navigationChoice','yes',app+'.test/com.movitour.driver.MapProbe')
- find('Navegar',True,exact=True)
- find('Navegar · Recogida',exact=True)
+ tap_transition('Navegar','Navegar · Recogida')
  find('Punto a navegar: -2.18,-79.88')
  shot('navegar-selector-recogida')
- find('Waze',True,exact=True)
- find('Waze no está disponible. Elige Google Maps.')
- find('Google Maps',True,exact=True)
- find('Navegar',exact=True)
+ tap_transition('Waze','Waze no está disponible. Elige Google Maps.')
+ tap_transition('Google Maps','Navegar')
  def share(url):
   adb('shell','am','start','-a','android.intent.action.SEND','-t','text/plain','--es','android.intent.extra.TEXT',"'"+url+"'",'-n',app+'/.NavigationShareActivity')
  share('https://maps.google.com/?q=-2.2%2C-79.8')
  find('Navegar · Recogida')
  find('Punto a navegar: -2.2,-79.8')
  shot('navegar-ubicacion-compartida')
- find('Google Maps',True,exact=True)
- find('Navegar',exact=True)
+ tap_transition('Google Maps','Navegar')
  share('https://maps.app.goo.gl/abc')
  find('Enlace reducido o sin punto exacto.')
  before=adb('logcat','-d','-s','MapProbe:I')
@@ -890,23 +907,47 @@ def test_navigation_choice():
  after=adb('logcat','-d','-s','MapProbe:I')
  assert after.count(b'pickup exact no write')==before.count(b'pickup exact no write')
  assert after.count(b'shared explicit location exact no write')==before.count(b'shared explicit location exact no write')
- find('Cerrar',True,exact=True)
- find('A bordo',True,exact=True)
- find('Confirmar abordaje')
- find('Confirmar',True,exact=True)
- find('Navegar',True,exact=True)
- find('Navegar · Destino')
+ tap_transition('Cerrar','Navegar')
+ tap_transition('A bordo','Confirmar abordaje')
+ tap_transition('Confirmar','Navegar')
+ tap_transition('Navegar','Navegar · Destino')
  find('Punto a navegar: -2.19,-79.89')
  shot('navegar-selector-destino')
- find('Waze',True,exact=True)
+ tap_transition('Waze','Navegar')
  log=adb('logcat','-d','-s','MapProbe:I')
  for line in (b'navigation parser 26 cases PASS',b'provider WAZE pickup exact no write',b'provider GOOGLE pickup exact no write',b'shared explicit location exact no write',b'only explicit boarding changes stage',b'provider WAZE destination exact no write'):
   assert line in log,line
  print('OK Navegar selección Maps/Waze, ubicación compartida, rechazo enlace corto, etapas correctas sin mutación de ruta',flush=True)
 
+def test_arrival_template():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','arrivalFlow','yes',app+'.test/com.movitour.driver.MapProbe')
+ tap_transition('Notificar llegada','✓ Notificar llegada')
+ # Reopening a draft intentionally may be repeated, but must not register a second wait.
+ for _ in range(5):
+  log=adb('logcat','-d','-s','MapProbe:I')
+  if b'arrival draft exact 10 minutes not sent' in log:break
+  time.sleep(1)
+ assert log.count(b'arrival stage once')==1
+ assert log.count(b'arrival draft exact 10 minutes not sent')==1
+ find('✓ Notificar llegada',True,exact=True)
+ for _ in range(6):
+  time.sleep(1)
+  log=adb('logcat','-d','-s','MapProbe:I')
+  if log.count(b'arrival draft exact 10 minutes not sent')>=2:break
+ else:
+  find('✓ Notificar llegada',True,exact=True)
+  time.sleep(2)
+  log=adb('logcat','-d','-s','MapProbe:I')
+ assert log.count(b'arrival stage once')==1 and log.count(b'arrival draft exact 10 minutes not sent')==2,log
+ assert b'arrival template first-name, formatting, URI roundtrip, same exact recipient' in log
+ shot('notificar-llegada-10min')
+ print('OK primer nombre, negrilla, 10 minutos, URI exacta, espera una sola vez y no envío',flush=True)
+
 errors=[]
 all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([all_tests[i] for i in (0,1,6,9)] if '--navigation-only' in sys.argv else all_tests):
+for name,test in ([("Selector Navegar y ubicación compartida",test_navigation_choice),("Notificar llegada plantilla 10min",test_arrival_template),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)

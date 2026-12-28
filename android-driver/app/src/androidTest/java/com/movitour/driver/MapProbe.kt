@@ -28,13 +28,23 @@ class MapProbe : Instrumentation() {
     private var testRelaunchFlow = false
     private var testRouteSearch = false
     private var testNavigationChoice = false
+    private var testArrivalFlow = false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testRouteSearch = arguments?.getString("routeSearch") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testRouteSearch = arguments?.getString("routeSearch") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
+        val llegada=arrivalWhatsAppMessage("  Kimberly   Wang ")
+        check(llegada=="Hola, Kimberly. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia.")
+        check(arrivalWhatsAppMessage("  *María-José*   Pérez").startsWith("Hola, María-José."))
+        check(arrivalWhatsAppMessage(null).startsWith("Hola. 🚕") && arrivalWhatsAppMessage("  ").startsWith("Hola. 🚕"))
+        check(arrivalWhatsAppMessage("＊＊").startsWith("Hola. 🚕"))
+        val wa=arrivalWhatsAppUri("593990000002",llegada)
+        check(wa.scheme=="https" && wa.host=="wa.me" && wa.path=="/593990000002" && wa.getQueryParameter("text")==llegada)
+        check(wa.encodedQuery.orEmpty().contains("%0A") && wa.encodedQuery.orEmpty().contains("%F0%9F%9A%95",ignoreCase=true))
+        android.util.Log.i("MapProbe","arrival template first-name, formatting, URI roundtrip, same exact recipient")
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
         }
@@ -135,6 +145,30 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
+        if(testArrivalFlow) {
+            var waiting=false
+            val ride=AssignedRide("TEST-ARRIVAL","Origen ficticio","Destino ficticio",java.time.Instant.now().toString(),"\$8.00",
+                RideStatus.ACCEPTED,"ARRIVAL-QA",originGps="-2.18,-79.88")
+            runOnMainSync {
+                activity.setContent {
+                    MaterialTheme {
+                        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                            DispatchInbox(repo,"arrival-fixture",modifier=Modifier.weight(1f),
+                                readAssignments={listOf(ride.copy(waitingForPassenger=waiting))},readPassenger={null},
+                                waitAssignment={id -> check(id==ride.id && !waiting); waiting=true; android.util.Log.i("MapProbe","arrival stage once");true},
+                                readActiveWhatsAppContact={id->check(id==ride.id);com.movitour.driver.data.ActiveWhatsAppContact("  Kimberly   Wang ","0990000002")},
+                                openArrivalWhatsApp={num,msg->
+                                    check(num=="593990000002" && msg==arrivalWhatsAppMessage("Kimberly Wang") && waiting)
+                                    check(arrivalWhatsAppUri(num,msg).getQueryParameter("text")==msg)
+                                    android.util.Log.i("MapProbe","arrival draft exact 10 minutes not sent")
+                                    false
+                                })
+                        }
+                    }
+                }
+            }
+            return
+        }
         if(testNavigationChoice) {
             val pointCases=listOf("-2.18,-79.88","geo:-2.18,-79.88","https://maps.google.com/?q=-2.18%2C-79.88",
                 "https://www.google.com/maps/search/?api=1&query=-2.18%2C-79.88","https://maps.apple.com/?ll=-2.18,-79.88",
@@ -476,7 +510,7 @@ class MapProbe : Instrumentation() {
                                     onAlertHandled = { if(testAlertHandoff) activity.clearIncomingRideAlert() },
                                     onDispatchChat = { page = DriverDestination.Chat },
                                     readActiveWhatsAppContact = { id -> check(id == "TEST-001"); com.movitour.driver.data.ActiveWhatsAppContact("Solicitante de prueba", "0990000002") },
-                                    openArrivalWhatsApp = { n,msg -> check(n == "593990000002" && msg == "Hola, Solicitante de prueba. Tu taxi Movitour ha llegado y está esperándote."); android.util.Log.i("MapProbe","synthetic arrival WhatsApp prepared, not sent"); false },
+                                    openArrivalWhatsApp = { n,msg -> check(n == "593990000002" && msg == "Hola, Solicitante. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia."); android.util.Log.i("MapProbe","synthetic arrival WhatsApp prepared, not sent"); false },
                                     onRequestActiveCancellation = { draft ->
                                         check("TEST-001" in draft && "Problema con el vehículo" in draft)
                                         check(progress == RideStatus.BOARDED)

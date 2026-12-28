@@ -1149,12 +1149,11 @@ fun DispatchInbox(
                                   catch (e: CancellationException) { throw e } catch (_: Exception) { null }
                               val number = contact?.telefono?.takeIf { raw -> raw.all { it in "+0123456789()- ." } }
                                   ?.let(::normalizeDriverContactPhone)?.removePrefix("+")?.takeIf { it.matches(Regex("[1-9][0-9]{7,14}")) }
-                              val greeting = contact?.nombre?.trim()?.takeIf { it.isNotBlank() }?.let { "Hola, $it." } ?: "Hola."
-                              val message = "$greeting Tu taxi Movitour ha llegado y está esperándote."
+                              val message = arrivalWhatsAppMessage(contact?.nombre)
                               val opened = number?.let { n ->
                                   openArrivalWhatsApp?.invoke(n, message) ?: listOf("com.whatsapp","com.whatsapp.w4b").any { pkg ->
                                       runCatching {
-                                          val uri = android.net.Uri.Builder().scheme("https").authority("wa.me").appendPath(n).appendQueryParameter("text",message).build()
+                                          val uri = arrivalWhatsAppUri(n,message)
                                           context.startActivity(Intent(Intent.ACTION_VIEW,uri).setPackage(pkg))
                                       }.isSuccess
                                   }

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -118,7 +120,7 @@ internal fun NavigationChoiceDialog(stage:String, officialGps:String?, officialA
         else error=if(provider==NavigationProvider.WAZE) "Waze no está disponible. Elige Google Maps." else "No se pudo abrir Google Maps."
     }
     AlertDialog(onDismissRequest=onDismiss,title={Text("Navegar · "+stage)},text={
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Elige el navegador. Si el cliente te compartió otra ubicación, pégala y confirma el punto. No modifica la carrera ni la tarifa.")
             if(officialAddress.isNotBlank()&&officialAddress.length<=250) Text("Dirección asignada: "+officialAddress)
             OutlinedTextField(text,{text=it.take(2000);error=null},modifier=Modifier.fillMaxWidth(),label={Text("Dirección, coordenadas o enlace")},maxLines=3)
@@ -130,8 +132,14 @@ internal fun NavigationChoiceDialog(stage:String, officialGps:String?, officialA
             else if(parsed.target!=null) Text("Verifica el resultado del buscador antes de iniciar.")
             parsed.issue?.let{Text(it,color=MaterialTheme.colorScheme.error)}
             error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
-            Button(modifier=Modifier.fillMaxWidth(),enabled=parsed.target!=null,onClick={launchWith(NavigationProvider.GOOGLE)}){Text("Google Maps")}
-            OutlinedButton(modifier=Modifier.fillMaxWidth(),enabled=parsed.target!=null,onClick={launchWith(NavigationProvider.WAZE)}){Text("Waze")}
         }
-    },confirmButton={TextButton(onClick=onDismiss){Text("Cerrar")}})
+    },confirmButton={
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(modifier=Modifier.weight(1f),enabled=parsed.target!=null,onClick={launchWith(NavigationProvider.WAZE)}){Text("Waze")}
+                Button(modifier=Modifier.weight(1f),enabled=parsed.target!=null,onClick={launchWith(NavigationProvider.GOOGLE)}){Text("Google Maps")}
+            }
+            TextButton(onClick=onDismiss,modifier=Modifier.fillMaxWidth()){Text("Cerrar")}
+        }
+    })
 }
