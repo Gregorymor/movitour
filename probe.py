@@ -861,7 +861,7 @@ def test_route_search():
 
 errors=[]
 all_tests=[("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([all_tests[i] for i in (0,1,5,9)] if FOCUS and '--full-functional' not in sys.argv else all_tests):
+for name,test in ([all_tests[i] for i in (0,8)] if '--alerts-only' in sys.argv else [all_tests[i] for i in (0,1,5,9)] if FOCUS and '--full-functional' not in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
@@ -879,7 +879,7 @@ if errors:
 # Separate synthetic conversation to verify header and composer while the IME is open.
 adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
 try:
- sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
+ if '--alerts-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
 finally:
  adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
  adb('shell','am','force-stop',app)

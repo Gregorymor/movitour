@@ -46,6 +46,7 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 
 private const val OFFER_WINDOW_SECONDS = 60
+private data class CheckedRideAlert(val id: String?, val expiry: Long, val rides: List<AssignedRide>, val checkedAt: Long)
 
 /**
  * Wires the incoming ride screen to the real dispatch read repository.
@@ -173,7 +174,8 @@ fun DispatchInbox(
         onDispose { owner?.lifecycle?.removeObserver(listener) }
     }
     // An intent can arrive before the first post-resume fetch. Never dismiss it using the old list.
-    var checkedAlert by remember(repository) { mutableStateOf<Pair<String?, Long>?>(null) }
+    var checkedAlert by remember(repository) { mutableStateOf<CheckedRideAlert?>(null) }
+    val handoffStartedAt = remember(alertRideId,alertExpiry) { SystemClock.elapsedRealtime() }
     LaunchedEffect(repository, authenticatedDriverId, refresh, foreground, alertRideId, alertExpiry) {
         if (!foreground) return@LaunchedEffect
         checkedAlert = null
@@ -196,7 +198,8 @@ fun DispatchInbox(
                             waitingForPassenger = next.waitingForPassenger || old.waitingForPassenger,
                             waitStartedAt = next.waitStartedAt ?: old.waitStartedAt)
                     }
-                    checkedAlert = alertRideId to alertExpiry
+                    // Pair the intent identity and its actual read in one immutable snapshot.
+                    checkedAlert = CheckedRideAlert(alertRideId,alertExpiry,latest.toList(),SystemClock.elapsedRealtime())
                     assignmentsLoaded = true
                 }
                 consecutiveFailures = 0
@@ -347,29 +350,41 @@ fun DispatchInbox(
         // If Android already posted the alert, leave it and its sound running.
         if(end>SystemClock.elapsedRealtime()) offer=ride.id to end
     }
-    LaunchedEffect(alertRideId, alertExpiry, checkedAlert, foreground, page, loading, assignmentsLoaded, error, rides, driverPaused, occupied) {
+    LaunchedEffect(alertRideId, alertExpiry, alertRelaunchEvent, checkedAlert, foreground, page, loading, assignmentsLoaded, error, driverPaused, acceptingRideId) {
         val id = alertRideId ?: return@LaunchedEffect
-        if (checkedAlert != (id to alertExpiry)) return@LaunchedEffect
-        if (!foreground || page != DriverDestination.Online || loading || !assignmentsLoaded || error != null) return@LaunchedEffect
+        val verified = checkedAlert?.takeIf { it.id == id && it.expiry == alertExpiry } ?: return@LaunchedEffect
+        if (!foreground || page != DriverDestination.Online || loading || !assignmentsLoaded || error != null || acceptingRideId != null) return@LaunchedEffect
         val nowMs = SystemClock.elapsedRealtime()
+        val instant = java.time.Instant.now()
+        val target = verified.rides.firstOrNull { it.id == id }
+        val pending = target?.takeIf { it.status == RideStatus.PENDING && !isScheduledRide(it,instant) && (!driverPaused || !it.broadcast) }
+        val verifiedOccupied = verified.rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it,instant) }
+        // A real relaunch can reach the native alert before a foreground read has converged.
+        // Never consume or mark unavailable on that initial absence; recheck briefly.
+        val eventMissing = alertRelaunchEvent != null && relaunches.event(id) == null
+        if (!alertWasScheduled && alertRelaunchEvent != null && (pending == null || eventMissing) && !driverPaused && !verifiedOccupied &&
+            nowMs < minOf(alertExpiry, handoffStartedAt + 9_000L)) {
+            onAlertDecision?.invoke("waiting_snapshot rows=${verified.rides.size} target=${target!=null}")
+            return@LaunchedEffect
+        }
         if (alertExpiry > nowMs && !driverPaused) {
-            val target = rides.firstOrNull { it.id == id }
             if (alertWasScheduled && target != null && !target.broadcast && target.status == RideStatus.ACCEPTED &&
                 !isScheduledRide(target, java.time.Instant.now())) {
                 scheduledNotice = null
                 offer = null
                 showScheduled = false
                 // If another trip is active, view the reservation without replacing it.
-                if (!occupied || featuredRide?.id == id) focusedRideId = id
+                if (!verifiedOccupied || featuredRide?.id == id) focusedRideId = id
                 detailsForId = id
                 onAlertHandled()
                 return@LaunchedEffect
             }
-            val pending = pendingRides.firstOrNull { it.id == id }
-            if (!alertWasScheduled && pending != null && !occupied && (pending.noticeSeconds ?: 60) > 0 && alertRelaunchEvent == relaunches.event(id)) {
+            if (!alertWasScheduled && pending != null && !verifiedOccupied && (pending.noticeSeconds ?: 60) > 0 && alertRelaunchEvent == relaunches.event(id)) {
                 val end = minOf(alertExpiry, deadlines?.get(id) ?: alertExpiry,
                     nowMs + (pending.noticeSeconds ?: OFFER_WINDOW_SECONDS) * 1000L)
                 if (end > nowMs) {
+                    // Render the same server-authorized offer we just validated, not an earlier UI list.
+                    if (rides.none { it.id == id && it.status == RideStatus.PENDING }) rides = verified.rides
                     scheduledNotice = null
                     showScheduled = false
                     detailsForId = null
@@ -388,11 +403,11 @@ fun DispatchInbox(
                 }
             }
         }
-        onAlertDecision?.invoke(when { alertExpiry <= nowMs -> "expired"; driverPaused -> "paused"; occupied -> "occupied"; pendingRides.none { it.id==id } -> "not_pending"; alertRelaunchEvent != relaunches.event(id) -> "event_mismatch"; else -> "unavailable" })
+        onAlertDecision?.invoke(when { alertExpiry <= nowMs -> "expired"; driverPaused -> "paused"; verifiedOccupied -> "occupied"; pending == null -> "not_pending"; alertRelaunchEvent != relaunches.event(id) -> "event_mismatch"; else -> "unavailable" })
         // A notification from an older launch cannot consume the new event.
         if (alertWasScheduled || alertRelaunchEvent == relaunches.event(id)) offeredIds.add(id)
         android.widget.Toast.makeText(context, if (driverPaused) "Estás en pausa."
-            else if (occupied && pendingRides.any { it.id == id }) "Ya tienes una carrera activa. Consulta Disponibles."
+            else if (verifiedOccupied && pending != null) "Ya tienes una carrera activa. Consulta Disponibles."
             else "Esta oferta ya no está disponible.", android.widget.Toast.LENGTH_SHORT).show()
         onAlertHandled()
     }

@@ -199,7 +199,7 @@ class MapProbe : Instrumentation() {
                                     DispatchRideRepository.RideAlerts(rows.map { it.id }.toSet(),emptySet(),emptyMap(),rows.mapNotNull { it.relaunch }.associateBy { it.id })
                                 },publishPresence={true})
                             DispatchInbox(repo,"driver-fixture",modifier=Modifier.weight(1f),offeredRideIds=seen,deadlines=ds,relaunchState=ledger,
-                                readAssignments={snapshot()},readPassenger={null},alertRideId=activity.incomingRideAlert?.id,
+                                readAssignments={snapshot().also { rows -> android.util.Log.i("MapProbe","relaunch foreground read rows="+rows.size+" second="+(rows.firstOrNull()?.relaunch?.evento==second.evento)) }},readPassenger={null},alertRideId=activity.incomingRideAlert?.id,
                                 alertExpiry=activity.incomingRideAlert?.expiresAt ?: 0L,
                                 alertRelaunchEvent=activity.incomingRideAlert?.relaunchEvent,
                                 onAlertHandled={android.util.Log.i("MapProbe","relaunch handoff processed");activity.clearIncomingRideAlert()},
