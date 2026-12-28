@@ -1512,7 +1512,7 @@ internal fun IntegratedRideNavigation(ride: AssignedRide, repository: DispatchRi
     }
     if (ride.status == RideStatus.ACCEPTED || ride.status == RideStatus.BOARDED) {
         val next = if (ride.status == RideStatus.ACCEPTED) pickup else dropoff
-        Button(onClick = { target = next }, enabled = next.address.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { target = next.copy(autoStart=true) }, modifier = Modifier.fillMaxWidth()) {
             Text(if (ride.status == RideStatus.ACCEPTED) "Navegar hacia recogida" else "Navegar hacia destino")
         }
     }

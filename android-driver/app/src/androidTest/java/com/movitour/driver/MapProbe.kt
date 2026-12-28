@@ -26,12 +26,13 @@ class MapProbe : Instrumentation() {
     private var testAlertHandoff = false
     private var testRouteFlow = false
     private var testRelaunchFlow = false
+    private var testRouteSearch = false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testRouteSearch = arguments?.getString("routeSearch") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -133,6 +134,27 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
+        if(testRouteSearch) {
+            runOnMainSync {
+                activity.setContent {
+                    MaterialTheme {
+                        var stage by remember { mutableStateOf(0) }
+                        if(stage < 2) {
+                            val target = if(stage==0) TripRouteTarget("Recogida","Punto ficticio A",null,true)
+                                else TripRouteTarget("Destino","Lugar ficticio B","-2.19,-79.88",true)
+                            EmbeddedTripRouteDialog(target,emptyList(),"ROUTE-QA",null,
+                                readRoute={ check(stage==1); throw com.movitour.driver.data.RouteFailure(422) },
+                                launchManualSearch={ address ->
+                                    check(address==if(stage==0) "Punto ficticio A" else "Lugar ficticio B")
+                                    android.util.Log.i("MapProbe","manual navigation search stage "+stage+" no write")
+                                    true
+                                },onDismiss={stage++})
+                        } else Text("Búsquedas verificadas")
+                    }
+                }
+            }
+            return
+        }
         if(testRelaunchFlow) {
             val id = "12345678-1234-1234-1234-123456789abc"
             val first = com.movitour.driver.data.RelaunchEvent(id,"23345678-1234-1234-1234-123456789abc",java.time.Instant.now().minusSeconds(2).toString())
@@ -165,6 +187,11 @@ class MapProbe : Instrumentation() {
             runOnMainSync {
                 activity.setContent {
                     MaterialTheme {
+                        LaunchedEffect(activity.incomingRideAlert) {
+                            activity.incomingRideAlert?.let { a ->
+                                android.util.Log.i("MapProbe","relaunch intent exact="+(a.id==id && a.relaunchEvent==second.evento))
+                            }
+                        }
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                             ShiftAlerts(repo,"driver-fixture",seen,ds,showPrompt=false,relaunchState=ledger,
                                 readAlerts={
@@ -175,7 +202,7 @@ class MapProbe : Instrumentation() {
                                 readAssignments={snapshot()},readPassenger={null},alertRideId=activity.incomingRideAlert?.id,
                                 alertExpiry=activity.incomingRideAlert?.expiresAt ?: 0L,
                                 alertRelaunchEvent=activity.incomingRideAlert?.relaunchEvent,
-                                onAlertHandled={activity.clearIncomingRideAlert()},
+                                onAlertHandled={android.util.Log.i("MapProbe","relaunch handoff processed");activity.clearIncomingRideAlert()},
                                 confirmAssignment={_,_->error("Must never autoaccept")},rejectAssignment={true})
                         }
                     }

@@ -801,10 +801,18 @@ def test_relaunch():
  time.sleep(5)
  active=adb('shell','dumpsys','notification','--noredact')
  assert b'Nueva carrera de Movitour' in active and b'dispatch_ride_alert_v5' in active, 'missing relaunch native alert'
- adb('shell','uiautomator','dump','/sdcard/ui.xml')
- if b'Ver oferta' not in adb('exec-out','cat','/sdcard/ui.xml'):
-  adb('shell','cmd','statusbar','expand-notifications')
+ # Use fully expanded Android tray rather than the moving heads-up overlay.
+ adb('shell','cmd','statusbar','expand-notifications')
  find('Ver oferta',True,exact=True)
+ for _ in range(6):
+  time.sleep(1)
+  if b'relaunch intent exact=True'.lower() in adb('logcat','-d','-s','MapProbe:I').lower():break
+ else:
+  # Retry only while no Intent was delivered and the same real action is visible.
+  adb('shell','cmd','statusbar','expand-notifications')
+  find('Ver oferta',True,exact=True)
+ assert b'relaunch intent exact=true' in adb('logcat','-d','-s','MapProbe:I'),adb('logcat','-d','-s','MapProbe:I')
+ adb('shell','cmd','statusbar','collapse')
  find('RELAUNCH-001')
  find('Responde en')
  shot('relanzamiento-segundo-plano')
@@ -812,8 +820,28 @@ def test_relaunch():
  assert b'Must never autoaccept' not in adb('logcat','-d','-s','MapProbe:I')
  print('OK mismo voucher relanzado, nuevo evento alerta en primer y segundo plano sin duplicado',flush=True)
 
+def test_route_search():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','routeSearch','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Buscar recogida para navegar')
+ find('Punto ficticio A')
+ shot('buscar-recogida-sin-gps')
+ find('Buscar en Maps',True,exact=True)
+ for _ in range(3):
+  adb('emu','geo','fix','-79.9','-2.1')
+  time.sleep(2)
+ find('Buscar destino para navegar')
+ find('Lugar ficticio B')
+ shot('buscar-destino-impreciso')
+ find('Buscar en Maps',True,exact=True)
+ find('Búsquedas verificadas')
+ log=adb('logcat','-d','-s','MapProbe:I')
+ assert b'manual navigation search stage 0 no write' in log and b'manual navigation search stage 1 no write' in log
+ print('OK búsqueda recogida sin GPS y destino 422, confirmación manual sin alterar carrera',flush=True)
+
 errors=[]
-for name,test in [("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]:
+for name,test in [("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]:
  try:
   test()
   print("PASS",name,flush=True)
@@ -821,6 +849,7 @@ for name,test in [("Relanzamiento repetido: primer y segundo plano",test_relaunc
   import traceback
   traceback.print_exc()
   print(adb('logcat','-b','crash','-d').decode(errors='replace'),flush=True)
+  print(adb('logcat','-d','-s','MapProbe:I').decode(errors='replace'),flush=True)
   errors.append(name)
   print("FAIL",name,str(exc),flush=True)
  finally:
