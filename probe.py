@@ -883,7 +883,15 @@ def test_navigation_choice():
  adb('shell','am','force-stop',app)
  adb('logcat','-c')
  adb('shell','am','instrument','-e','navigationChoice','yes',app+'.test/com.movitour.driver.MapProbe')
- tap_transition('Navegar','Ruta en Viper · Recogida')
+ # The fixture can take >4 XML inspections before its first frame. Wait for
+ # the actual content/permission layout, seed GPS, then tap the exact button.
+ find('Navegar',exact=True)
+ for _ in range(3):
+  adb('emu','geo','fix','-79.9','-2.1');time.sleep(1)
+ find('GPS ±')
+ find('En camino',exact=True)
+ find('Navegar',exact=True)
+ tap_transition('Navegar','Ruta en Viper · Recogida',max_attempts=8)
  for _ in range(3):
   adb('emu','geo','fix','-79.9','-2.1')
   time.sleep(1)
