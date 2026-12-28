@@ -232,6 +232,18 @@ class MapProbe : Instrumentation() {
                 check(parseNavigationInput(p).target==null) { "Unsafe or ambiguous location accepted: "+p }
             }
             android.util.Log.i("MapProbe","navigation parser 26 cases PASS")
+            val now=android.os.SystemClock.elapsedRealtimeNanos()
+            fun gps(acc:Float,ago:Long,lat:Double=-2.1,lng:Double=-79.9)=android.location.Location("gps").apply {
+                latitude=lat;longitude=lng;accuracy=acc;elapsedRealtimeNanos=now-ago*1_000_000_000L
+            }
+            check(currentManualCandidate(gps(8f,1),now)?.let{it.point.latitude==-2.1&&it.fromCurrent&&it.label.contains("±8 m")}==true)
+            check(currentManualCandidate(gps(26f,1),now)==null)
+            check(currentManualCandidate(gps(8f,21),now)==null)
+            check(currentManualCandidate(gps(8f,-1),now)==null)
+            check(currentManualCandidate(gps(Float.NaN,1),now)==null)
+            check(currentManualCandidate(gps(8f,1,40.0,-70.0),now)==null)
+            check(currentManualCandidate(null,now)==null)
+            android.util.Log.i("MapProbe","current GPS accuracy/age/region seven checks PASS")
             // Verify actual request contract with a fake transport, with no network or Maps call.
             kotlinx.coroutines.runBlocking {
                 val source=com.movitour.driver.data.RoutePoint(-2.1,-79.8)

@@ -43,7 +43,8 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
     locationStatus: String? = null,
     routePoint: com.movitour.driver.data.RoutePoint? = null,
     roadRoute: com.movitour.driver.data.RoadRoute? = null,
-    embeddedRoute: Boolean = false, navigating: Boolean = false) {
+    embeddedRoute: Boolean = false, navigating: Boolean = false,
+    onMapPointSelected:((com.movitour.driver.data.RoutePoint)->Unit)?=null) {
     var index by remember(vehicles) { mutableIntStateOf(0) }
     val vehicle = vehicles.getOrNull(index) ?: Vehicle()
     var holder by remember { mutableStateOf<DriverCamera?>(null) }
@@ -76,6 +77,13 @@ fun DriverGoogleMap(fix: Location?, vehicles: List<Vehicle>, mapHeight: Dp, fore
     DisposableEffect(foreground,view) {
         if(foreground) view.onResume()
         onDispose { if(foreground) view.onPause() }
+    }
+    val selectPoint by rememberUpdatedState(onMapPointSelected)
+    DisposableEffect(holder,onMapPointSelected!=null) {
+        val map=holder?.map
+        if(onMapPointSelected!=null) map?.setOnMapClickListener{p->selectPoint?.invoke(com.movitour.driver.data.RoutePoint(p.latitude,p.longitude))}
+        else map?.setOnMapClickListener(null)
+        onDispose { map?.setOnMapClickListener(null) }
     }
     LaunchedEffect(holder,fix,vehicle,hasFreshFix) { holder?.update(fix,vehicle,hasFreshFix) }
     LaunchedEffect(holder, routePoint, roadRoute, fix != null, navigating) {

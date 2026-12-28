@@ -1456,6 +1456,7 @@ private fun isScheduledRide(ride: AssignedRide, now: java.time.Instant): Boolean
 internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoRequestLocation: Boolean = true,
     destination: com.movitour.driver.data.RoutePoint? = null,
     road: com.movitour.driver.data.RoadRoute? = null, navigating: Boolean = false,
+    onMapPointSelected:((com.movitour.driver.data.RoutePoint)->Unit)?=null,
     onFreshFix: (android.location.Location?) -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val manager = remember(context) { context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager }
@@ -1536,7 +1537,7 @@ internal fun IntegratedDriverGps(vehicles: List<Vehicle>, mapHeight: Dp, autoReq
     val needsLocationSettings = !active || !listOf(android.location.LocationManager.GPS_PROVIDER,
         android.location.LocationManager.NETWORK_PROVIDER).any { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
     DriverGoogleMap(fix, vehicles, mapHeight, foreground, hasFreshFix,
-        routePoint = destination, roadRoute = road, embeddedRoute = destination != null, navigating = navigating,
+        routePoint = destination, roadRoute = road, embeddedRoute = destination != null || onMapPointSelected!=null, navigating = navigating,onMapPointSelected=onMapPointSelected,
         locationControlDescription = if (needsLocationSettings) "Ajustes GPS" else "Centrar en mi ubicación",
         onLocationUnavailable = if (needsLocationSettings) ({
             val settings = if (!permitted())

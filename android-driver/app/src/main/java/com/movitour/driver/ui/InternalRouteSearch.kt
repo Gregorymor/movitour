@@ -3,6 +3,8 @@ package com.movitour.driver.ui
 import android.content.Context
 import android.location.Address
 import android.location.Geocoder
+import android.location.Location
+import android.os.SystemClock
 import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,8 +22,13 @@ import com.movitour.driver.data.RoutePoint
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 
-internal data class ManualCandidate(val label:String,val point:RoutePoint)
-private fun isEcuadorPoint(point:RoutePoint)=point.latitude.isFinite()&&point.longitude.isFinite()&&point.latitude in -5.1..2.0&&point.longitude in -92.2..-74.5
+internal data class ManualCandidate(val label:String,val point:RoutePoint,val reference:String="",val fromCurrent:Boolean=false)
+internal fun currentManualCandidate(fix:Location?,now:Long=SystemClock.elapsedRealtimeNanos()):ManualCandidate? {
+    if(fix==null||!fix.hasAccuracy()||!fix.accuracy.isFinite()||fix.accuracy<=0||fix.accuracy>25||now-fix.elapsedRealtimeNanos !in 0L..20_000_000_000L) return null
+    val p=RoutePoint(fix.latitude,fix.longitude)
+    return if(isEcuadorPoint(p)) ManualCandidate("Mi ubicación actual · ±${kotlin.math.ceil(fix.accuracy).toInt()} m",p,fromCurrent=true) else null
+}
+internal fun isEcuadorPoint(point:RoutePoint)=point.latitude.isFinite()&&point.longitude.isFinite()&&point.latitude in -5.1..2.0&&point.longitude in -92.2..-74.5
 private fun validNativeCandidate(address:Address):ManualCandidate? {
     if(!address.hasLatitude()||!address.hasLongitude()||address.countryCode?.uppercase()?.let{it!="EC"}==true) return null
     val point=RoutePoint(address.latitude,address.longitude)
@@ -48,6 +55,7 @@ private suspend fun nativeAddressSearch(context:Context,query:String):List<Manua
 
 @Composable
 internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(String)->List<ManualCandidate>)?=null,
+    currentFix:Location?=null,onChoosePin:(()->Unit)?=null,
     onConfirm:(ManualCandidate)->Unit,onDismiss:()->Unit) {
     val context=LocalContext.current
     val clipboard=LocalClipboardManager.current
@@ -55,6 +63,8 @@ internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(Str
     var query by remember(initial){mutableStateOf(initial.takeUnless{it.trim().lowercase(java.util.Locale.ROOT) in setOf("sin dirección","sin origen","sin destino","no disponible","por confirmar","se muestra al aceptar")}.orEmpty().take(2000))}
     var results by remember {mutableStateOf(emptyList<ManualCandidate>())}
     var selected by remember {mutableStateOf<ManualCandidate?>(null)}
+    var candidateName by remember {mutableStateOf("")}
+    var candidateReference by remember {mutableStateOf("")}
     var busy by remember {mutableStateOf(false)}
     var message by remember {mutableStateOf<String?>(null)}
     val parsed=remember(query){parseNavigationInput(query)}
@@ -64,6 +74,12 @@ internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(Str
             Text("Confirma el punto para navegar dentro de Viper. No cambia la dirección oficial de la carrera, su tarifa ni la llegada.")
             OutlinedTextField(query,{change(it)},modifier=Modifier.fillMaxWidth(),label={Text("Dirección, coordenadas o enlace")},enabled=!busy,maxLines=3)
             TextButton(enabled=!busy,onClick={clipboard.getText()?.text?.let(::change)}){Text("Pegar ubicación")}
+            OutlinedButton(enabled=!busy,onClick={
+                val point=currentManualCandidate(currentFix)
+                results=listOfNotNull(point);selected=point;candidateName=initial.take(120);candidateReference=""
+                message=if(point==null)"Espera una ubicación GPS reciente y precisa (máximo 25 m)." else null
+            },modifier=Modifier.fillMaxWidth()){Text("Usar mi ubicación actual")}
+            if(onChoosePin!=null) OutlinedButton(enabled=!busy,onClick=onChoosePin,modifier=Modifier.fillMaxWidth()){Text("Seleccionar punto en el mapa")}
             if(parsed.issue!=null&&query.isNotBlank()) Text(parsed.issue,color=MaterialTheme.colorScheme.error)
             Button(enabled=parsed.target!=null&&!busy,onClick={
                 val target=parsed.target?:return@Button
@@ -86,14 +102,18 @@ internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(Str
             }){Text(if(busy)"Buscando…" else "Buscar ubicación")}
             Column(Modifier.selectableGroup()) {
                 results.forEach { item ->
-                    Row(Modifier.fillMaxWidth().selectable(selected==item,onClick={selected=item}),verticalAlignment=Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().selectable(selected==item,onClick={selected=item;candidateName=if(item.fromCurrent)initial.take(120) else item.label.take(120);candidateReference=""}),verticalAlignment=Alignment.CenterVertically) {
                         RadioButton(selected==item,onClick=null)
                         Column {Text(item.label);if(!item.label.startsWith("Ubicación recibida")) Text("${item.point.latitude}, ${item.point.longitude}",style=MaterialTheme.typography.bodySmall)}
                     }
                 }
             }
+            if(selected?.fromCurrent==true) {
+                OutlinedTextField(candidateName,{candidateName=it.take(120)},label={Text("Nombre del lugar")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(candidateReference,{candidateReference=it.take(180)},label={Text("Referencia (opcional)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            }
             message?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         }},
-        confirmButton={Button(enabled=selected!=null&&!busy,onClick={selected?.let(onConfirm)}){Text("Confirmar punto")}},
+        confirmButton={Button(enabled=selected!=null&&!busy,onClick={selected?.let{onConfirm(it.copy(label=candidateName.trim().ifBlank{it.label},reference=candidateReference.trim()))}}){Text("Confirmar punto")}},
         dismissButton={TextButton(enabled=!busy,onClick=onDismiss){Text("Cancelar")}})
 }

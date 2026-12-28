@@ -31,6 +31,11 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
     onDismiss: () -> Unit) = key(rideId, target) {
     val officialPoint = remember { (pickupCoordinates(target.gps) ?: pickupCoordinates(target.address))?.let { RoutePoint(it.first, it.second) } }
     var manualPoint by remember { mutableStateOf<ManualCandidate?>(null) }
+    var pinPicking by remember { mutableStateOf(false) }
+    var pinDraft by remember { mutableStateOf<ManualCandidate?>(null) }
+    var pinName by remember { mutableStateOf("") }
+    var pinReference by remember { mutableStateOf("") }
+    var confirmedHere by remember { mutableStateOf(false) }
     var fix by remember { mutableStateOf<Location?>(null) }
     var directions by remember { mutableStateOf<Directions?>(null) }
     var started by remember { mutableStateOf(target.autoStart) }
@@ -41,11 +46,11 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
     val canNavigate = repository != null || readRoute != null || readManualRoute != null
     val current = fix
     val route = directions
-    val destination = route?.road?.points?.lastOrNull() ?: manualPoint?.point ?: officialPoint
+    val destination = if(pinPicking) pinDraft?.point else route?.road?.points?.lastOrNull() ?: manualPoint?.point ?: officialPoint
     val turn = route?.steps?.getOrNull(step)
     val arrived = started && current != null && destination != null && current.distance(destination) <= 25f
-    LaunchedEffect(attempt, current != null, manualPoint,manualSearch) {
-        if (!canNavigate || current == null || directions != null || failure != null || manualSearch) return@LaunchedEffect
+    LaunchedEffect(attempt, current != null, manualPoint,manualSearch,pinPicking,confirmedHere) {
+        if (!canNavigate || current == null || directions != null || failure != null || manualSearch || pinPicking || confirmedHere) return@LaunchedEffect
         try {
             val origin = RoutePoint(current.latitude, current.longitude)
             val manual=manualPoint
@@ -69,18 +74,36 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
     LaunchedEffect(current, started, step) {
         if (started && current != null && turn != null && current.distance(turn.end) < 22f) step++
     }
+    fun confirmManual(selected:ManualCandidate) {
+        manualPoint=selected
+        confirmedHere=selected.fromCurrent || currentManualCandidate(fix)?.let { fix!!.distance(selected.point)<=15f }==true
+        started=!confirmedHere
+        directions=null;failure=null;step=0;attempt++;manualSearch=false;pinPicking=false;pinDraft=null
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ruta en Viper · ${target.label}", style = MaterialTheme.typography.titleLarge)
                 if (target.address.isNotBlank()) Text(target.address, maxLines = 3)
-                manualPoint?.let { Text("Punto elegido para navegar · "+it.label, color=Color(0xFF166546),maxLines=2) }
+                manualPoint?.let { Text("Punto elegido para navegar · "+it.label+(if(it.reference.isBlank())"" else " · "+it.reference), color=Color(0xFF166546),maxLines=2) }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     IntegratedDriverGps(vehicles, maxHeight, autoRequestLocation = false,
-                        destination = destination, road = route?.road, navigating = started) { fix = it }
+                        destination = destination, road = route?.road.takeUnless{pinPicking}, navigating = started&&!pinPicking,
+                        onMapPointSelected=if(pinPicking) ({ point -> if(isEcuadorPoint(point)) pinDraft=ManualCandidate("Punto del mapa",point) }) else null) { fix = it }
                 }
+                if(pinPicking) {
+                    Text("Toca el mapa para marcar el punto exacto. Confirma su nombre y referencia.")
+                    pinDraft?.let { Text("${it.point.latitude}, ${it.point.longitude}") }
+                    OutlinedTextField(pinName,{pinName=it.take(120)},label={Text("Nombre del lugar")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(pinReference,{pinReference=it.take(180)},label={Text("Referencia (opcional)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedButton({pinPicking=false;pinDraft=null},Modifier.weight(1f)){Text("Cancelar")}
+                        Button({pinDraft?.let{confirmManual(it.copy(label=pinName.trim(),reference=pinReference.trim()))}},Modifier.weight(1f),enabled=pinDraft!=null&&pinName.isNotBlank()){Text("Confirmar punto")}
+                    }
+                } else {
                 when {
                     !canNavigate -> Text("Acepta la carrera para iniciar la navegación.")
+                    confirmedHere -> Text("Punto confirmado con tu ubicación actual. No se registró llegada ni se guardó la dirección.",color=Color(0xFF166546))
                     current == null -> Text("Esperando ubicación. Revisa el GPS y los permisos de Movitour.")
                     failure != null -> Text(failure!!, color = MaterialTheme.colorScheme.error)
                     route == null -> Text(if (started) "Recalculando ruta por calles…" else "Calculando la ruta por calles…")
@@ -97,27 +120,28 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
                     }
                 }
                 RouteFooter(showSearch=canNavigate&&officialPoint==null,canNavigate=canNavigate,
-                    primaryEnabled=current!=null&&(failure!=null||route!=null),
+                    primaryEnabled=current!=null&&(failure!=null||route!=null||confirmedHere&&manualPoint?.point?.let{current.distance(it)>25f}==true),
                     primaryLabel=if(failure!=null||started)"Recalcular" else "Iniciar ruta",
                     onBack=onDismiss,onSearch={manualSearch=true},onPrimary={
                         if(officialPoint==null && manualPoint==null) manualSearch=true
+                        else if(confirmedHere) {
+                            confirmedHere=false;started=true;directions=null;failure=null;step=0;attempt++
+                        }
                         else if(failure!=null||started) {
                             directions=null;failure=null;step=0;attempt++
                         } else started=true
                     })
+                }
             }
         }
     }
     if (manualSearch && officialPoint==null) InternalRouteSearch(target.label, target.sharedText ?: manualPoint?.label ?: target.address,
-        search=readAddressSearch,onConfirm={ selected ->
-            manualPoint=selected
-            started=true
-            directions=null
-            failure=null
-            step=0
-            attempt++
-            manualSearch=false
-        },
+        search=readAddressSearch,currentFix=fix,onChoosePin={
+            pinDraft=manualPoint?:currentManualCandidate(fix)
+            pinName=(manualPoint?.label?:target.address).take(120)
+            pinReference=manualPoint?.reference.orEmpty()
+            manualSearch=false;pinPicking=true
+        },onConfirm=::confirmManual,
         onDismiss={ manualSearch=false; if(directions==null && failure==null) failure="Busca y confirma el punto para navegar." })
 }
 

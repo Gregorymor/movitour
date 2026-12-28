@@ -903,6 +903,23 @@ def test_navigation_choice():
  tap_transition('Confirmar','Navegar')
  tap_transition('Navegar','Buscar destino')
  find('Destino ficticio')
+ # Explicit capture of the location where the driver already is, no Google route.
+ for _ in range(3):
+  adb('emu','geo','fix','-79.9','-2.1');time.sleep(1)
+ before=adb('logcat','-d','-s','MapProbe:I').count(b'destination internal no write')
+ tap_transition('Usar mi ubicación actual','Mi ubicación actual',target_exact=False)
+ tap_transition('Confirmar punto','Punto confirmado con tu ubicación actual.',target_exact=False)
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'destination internal no write')==before
+ shot('ubicacion-actual-confirmada-sin-ruta')
+ tap_transition('Buscar dirección','Buscar destino')
+ tap_transition('Seleccionar punto en el mapa','Toca el mapa',target_exact=False)
+ find('Nombre del lugar')
+ find('Referencia (opcional)')
+ shot('ajustar-pin-en-mapa')
+ tap_transition('Confirmar punto','Punto confirmado con tu ubicación actual.',target_exact=False)
+ assert adb('logcat','-d','-s','MapProbe:I').count(b'destination internal no write')==before
+ shot('pin-confirmado')
+ tap_transition('Buscar dirección','Buscar destino')
  tap_transition('Buscar ubicación','Destino A')
  find('Destino B')
  def choose(label,exact=True):
@@ -924,7 +941,7 @@ def test_navigation_choice():
  share('https://maps.app.goo.gl/abc')
  find('Enlace reducido o sin punto exacto.')
  log=adb('logcat','-d','-s','MapProbe:I')
- for line in (b'navigation parser 26 cases PASS',b'manual route capability legacy denied',b'official pickup route internal, no write',b'only explicit boarding changes stage',b'selected destination internal no write',b'shared destination internal no write'):
+ for line in (b'navigation parser 26 cases PASS',b'current GPS accuracy/age/region seven checks PASS',b'manual route capability legacy denied',b'official pickup route internal, no write',b'only explicit boarding changes stage',b'selected destination internal no write',b'shared destination internal no write'):
   assert line in log,line
  before=log.count(b'destination internal no write')
  find('Buscar ubicación',True,exact=True)
@@ -998,7 +1015,7 @@ def test_route_footer():
 
 errors=[]
 all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
+for name,test in ([("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
@@ -1016,7 +1033,7 @@ if errors:
 # Separate synthetic conversation to verify header and composer while the IME is open.
 adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
 try:
- if '--navigation-only' not in sys.argv and '--visual-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
+ if '--navigation-only' not in sys.argv and '--visual-only' not in sys.argv and '--pin-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
 finally:
  adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
  adb('shell','am','force-stop',app)
