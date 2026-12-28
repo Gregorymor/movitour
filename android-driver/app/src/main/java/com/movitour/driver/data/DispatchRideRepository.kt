@@ -79,15 +79,14 @@ class RideNoLongerAvailable : IllegalStateException("Esta oferta ya no está dis
 data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—")
 
 class DispatchRideRepository(private val client: SupabaseClient,
-    private val progress: android.content.SharedPreferences? = null) {
+    private val progress: android.content.SharedPreferences) {
     // Only distinguish an early start from a reservation after Viper confirms acceptance.
-    private val simulated = mutableMapOf<String, String>()
     internal fun markAdvanced(driver: String, ride: AssignedRide) {
         val value = ride.id + "|" + ride.requestedTime
-        if (progress == null) simulated[driver] = value else progress.edit().putString(driver, value).apply()
+        progress.edit().putString(driver, value).apply()
     }
-    private fun advanced(driver: String, id: String?, time: String) =
-        (progress?.getString(driver, null) ?: simulated[driver]) == "$id|$time"
+    internal fun advanced(driver: String, id: String?, time: String) =
+        progress.getString(driver, null) == "$id|$time"
 
     internal suspend fun scheduledOffers(): List<ScheduledDriverOffer> =
         client.postgrest.rpc("viper_ofertas_programadas").decodeList<ScheduledDriverOffer>()

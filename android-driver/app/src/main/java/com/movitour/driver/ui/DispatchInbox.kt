@@ -405,7 +405,7 @@ fun DispatchInbox(
     var earlyId by remember(authenticatedDriverId) { mutableStateOf<String?>(null) }
     fun commitAccept(ride: AssignedRide, minutes: Int, early: Boolean = false) {
         val eligible = if (early) scheduledRides.filterNot { it.broadcast } else pendingRides
-        if (minutes !in listOf(10, 15, 20) || acceptingRideId != null || occupied ||
+        if ((minutes !in listOf(10, 15, 20) && !(early && minutes == 5)) || acceptingRideId != null || occupied ||
             loading || error != null || eligible.none { it.id == ride.id && it.status == ride.status }) return
         picker = null
         offer = null
@@ -443,7 +443,13 @@ fun DispatchInbox(
                 title = { Text("Aceptar ahora · ${ride.number}") },
                 text = { Column {
                     Text("La carrera pasará a En camino antes de la hora prevista.")
-                    ArrivalTimeChoices(choice, ready) { choice = it }
+                    Text("Minutos para llegar al origen", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(5, 10, 15, 20).forEach { minutes ->
+                            RideNavButton("$minutes", Modifier.weight(1f), active = choice == minutes,
+                                enabled = ready) { choice = minutes }
+                        }
+                    }
                 } },
                 confirmButton = { Button(enabled = ready && choice != null, onClick = {
                     choice?.let { commitAccept(ride, it, early = true) }

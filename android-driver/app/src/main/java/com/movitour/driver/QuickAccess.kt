@@ -32,7 +32,7 @@ internal class QuickAccess(private val activity: MainActivity) {
                 }
             }
             check(verified)
-            prefs.edit().remove("pending").apply()
+            check(prefs.edit().remove("pending").commit())
         } catch (failure: Exception) {
             clear()
             throw failure
@@ -54,7 +54,7 @@ internal class QuickAccess(private val activity: MainActivity) {
             init(Cipher.ENCRYPT_MODE, store.getCertificate(alias).publicKey)
             doFinal(token.toByteArray())
         }
-        prefs.edit().putString("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+        check(prefs.edit().putString("sealed", Base64.encodeToString(sealed, Base64.NO_WRAP)).commit())
     }
 
     private fun enroll(driver: String, token: String) {

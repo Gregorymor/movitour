@@ -102,7 +102,7 @@ class MapProbe : Instrumentation() {
             install(Auth) { autoLoadFromStorage=false; autoSaveToStorage=false }
             install(Postgrest)
         }
-        val repo = DispatchRideRepository(client)
+        val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
         if (testScheduled) {
             val now = java.time.Instant.now()
             val requested = now.plusSeconds(53 * 60)
@@ -121,7 +121,7 @@ class MapProbe : Instrumentation() {
                         var released by remember { mutableStateOf(false) }
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                             DispatchInbox(repo, "simulado", modifier = Modifier.weight(1f),
-                                readAssignments = { if (released) emptyList() else listOf(if (advanced) future.copy(status = RideStatus.ACCEPTED, scheduledRelease = null, advanced = true) else future) },
+                                readAssignments = { if (released) emptyList() else listOf(if (advanced && repo.advanced("simulado", future.id, future.requestedTime)) future.copy(status = RideStatus.ACCEPTED, scheduledRelease = null, advanced = true) else future) },
                                 readPassenger = { null },
                                 confirmAssignment = { id, minutes ->
                                     check(early && id == future.id && minutes == 10 && !advanced)
