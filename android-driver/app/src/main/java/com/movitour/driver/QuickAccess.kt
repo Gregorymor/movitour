@@ -81,15 +81,15 @@ internal class QuickAccess(private val activity: MainActivity) {
             val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) {
-                        result(runCatching { String(checkNotNull(auth.cryptoObject?.cipher).doFinal(encrypted)) }.getOrNull())
+                        result(runCatching { String(checkNotNull(auth.cryptoObject?.cipher).doFinal(encrypted)) }.onFailure { android.util.Log.e("BioTest","decrypt",it) }.getOrNull())
                     }
-                    override fun onAuthenticationError(code: Int, message: CharSequence) = result(null)
+                    override fun onAuthenticationError(code: Int, message: CharSequence) = result(null).also { android.util.Log.e("BioTest","prompt $code $message") }
                 })
             prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButtonText("Cancelar").build(), BiometricPrompt.CryptoObject(operation))
-        }.onFailure { result(null) }
+        }.onFailure { android.util.Log.e("BioTest","init",it); result(null) }
     }
 }
 

@@ -79,6 +79,8 @@ class MapProbe : Instrumentation() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         if (bio != null) {
             try {
+                runOnMainSync { activity.setContent { androidx.compose.material3.Text("Prueba de huella") } }
+                Thread.sleep(1200)
                 val gate = QuickAccess(activity)
                 val fake = "synthetic-driver-session"
                 check(gate.supported()) { "Biometría no disponible" }
