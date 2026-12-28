@@ -382,7 +382,7 @@ def test_compact_controls():
   find('Programadas')
   for label in ['Aceptar','Rechazar','Disponibles']:
    bounds=find(label)
-   assert bounds[1]<bounds[3] and bounds[3]<=1280,(label,bounds)
+   assert bounds[1]<bounds[3] and bounds[3]<=1244 and 0 < bounds[0] < bounds[2] < 720,(label,bounds)
   shot('controles-compactos')
   adb('shell','am','force-stop',app)
   adb('shell','wm','size','640x1280')

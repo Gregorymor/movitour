@@ -817,13 +817,14 @@ fun DispatchInbox(
                 onTimedPause(requested)
             })
     }
-    Column(modifier = if (fixedGpsPage) modifier.fillMaxSize() else modifier.fillMaxWidth(),
+    Column(modifier = if (fixedGpsPage) modifier.fillMaxSize()
+        .padding(bottom = if (showScheduled) 0.dp else 18.dp) else modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
         val activeControlsHeight = if (featuredRide != null && !showScheduled) 54.dp else 0.dp
         val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else
-            minOf(524.dp, maxHeight*0.80f, (maxHeight - activeControlsHeight - 30.dp).coerceAtLeast(56.dp))
+            (maxHeight - activeControlsHeight - 60.dp).coerceAtLeast(56.dp)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         if (canReturn && (historyOnly || page == DriverDestination.Alerts)) {
             Button(
@@ -1211,7 +1212,13 @@ private fun DriverBottomAction(label: String, modifier: Modifier, tone: Color,
             disabledContentColor = Color(0xFF5A697A)
         ),
         contentPadding = PaddingValues(horizontal = 3.dp, vertical = 5.dp)
-    ) { Text(label, maxLines = 1, fontWeight = FontWeight.Bold) }
+    ) {
+        BoxWithConstraints(contentAlignment = Alignment.Center) {
+            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val fit = maxWidth.value / (if (label == "Disponibles") 6.2f else 5.1f)
+            Text(label, maxLines = 1, fontWeight = FontWeight.Bold, fontSize = minOf(14f, fit / scale).sp)
+        }
+    }
 }
 
 @Composable
