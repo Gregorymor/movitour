@@ -16,6 +16,13 @@
         </service>
         <service android:name=".DispatchLocationService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="location" />
         <activity android:name=".RideLockAlertActivity" android:exported="false" android:excludeFromRecents="true" />
+        <activity android:name=".NavigationShareActivity" android:exported="true" android:excludeFromRecents="true" android:label="Movitour · Navegar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -859,9 +859,54 @@ def test_route_search():
  assert b'manual navigation search stage 0 no write' in log and b'manual navigation search stage 1 no write' in log
  print('OK búsqueda recogida sin GPS y destino 422, confirmación manual sin alterar carrera',flush=True)
 
+def test_navigation_choice():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','navigationChoice','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Navegar',True,exact=True)
+ find('Navegar · Recogida',exact=True)
+ find('Punto a navegar: -2.18,-79.88')
+ shot('navegar-selector-recogida')
+ find('Waze',True,exact=True)
+ find('Waze no está disponible. Elige Google Maps.')
+ find('Google Maps',True,exact=True)
+ find('Navegar',exact=True)
+ def share(url):
+  adb('shell','am','start','-a','android.intent.action.SEND','-t','text/plain','--es','android.intent.extra.TEXT',"'"+url+"'",'-n',app+'/.NavigationShareActivity')
+ share('https://maps.google.com/?q=-2.2%2C-79.8')
+ find('Navegar · Recogida')
+ find('Punto a navegar: -2.2,-79.8')
+ shot('navegar-ubicacion-compartida')
+ find('Google Maps',True,exact=True)
+ find('Navegar',exact=True)
+ share('https://maps.app.goo.gl/abc')
+ find('Enlace reducido o sin punto exacto.')
+ before=adb('logcat','-d','-s','MapProbe:I')
+ # A touch on disabled provider must not open or mutate anything.
+ find('Google Maps',True,exact=True)
+ find('Enlace reducido o sin punto exacto.')
+ find('Waze',True,exact=True)
+ find('Enlace reducido o sin punto exacto.')
+ after=adb('logcat','-d','-s','MapProbe:I')
+ assert after.count(b'pickup exact no write')==before.count(b'pickup exact no write')
+ assert after.count(b'shared explicit location exact no write')==before.count(b'shared explicit location exact no write')
+ find('Cerrar',True,exact=True)
+ find('A bordo',True,exact=True)
+ find('Confirmar abordaje')
+ find('Confirmar',True,exact=True)
+ find('Navegar',True,exact=True)
+ find('Navegar · Destino')
+ find('Punto a navegar: -2.19,-79.89')
+ shot('navegar-selector-destino')
+ find('Waze',True,exact=True)
+ log=adb('logcat','-d','-s','MapProbe:I')
+ for line in (b'navigation parser 26 cases PASS',b'provider WAZE pickup exact no write',b'provider GOOGLE pickup exact no write',b'shared explicit location exact no write',b'only explicit boarding changes stage',b'provider WAZE destination exact no write'):
+  assert line in log,line
+ print('OK Navegar selección Maps/Waze, ubicación compartida, rechazo enlace corto, etapas correctas sin mutación de ruta',flush=True)
+
 errors=[]
-all_tests=[("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([all_tests[i] for i in (0,8)] if '--alerts-only' in sys.argv else [all_tests[i] for i in (0,1,5,9)] if FOCUS and '--full-functional' not in sys.argv else all_tests):
+all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Búsqueda manual de recogida y destino",test_route_search),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
+for name,test in ([all_tests[i] for i in (0,1,6,9)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
@@ -879,7 +924,7 @@ if errors:
 # Separate synthetic conversation to verify header and composer while the IME is open.
 adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
 try:
- if '--alerts-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
+ if '--navigation-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
 finally:
  adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
  adb('shell','am','force-stop',app)

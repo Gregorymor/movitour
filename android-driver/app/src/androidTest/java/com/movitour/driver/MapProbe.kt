@@ -27,12 +27,13 @@ class MapProbe : Instrumentation() {
     private var testRouteFlow = false
     private var testRelaunchFlow = false
     private var testRouteSearch = false
+    private var testNavigationChoice = false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testRouteSearch = arguments?.getString("routeSearch") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testRouteSearch = arguments?.getString("routeSearch") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
@@ -134,6 +135,68 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
+        if(testNavigationChoice) {
+            val pointCases=listOf("-2.18,-79.88","geo:-2.18,-79.88","https://maps.google.com/?q=-2.18%2C-79.88",
+                "https://www.google.com/maps/search/?api=1&query=-2.18%2C-79.88","https://maps.apple.com/?ll=-2.18,-79.88",
+                "https://waze.com/ul?ll=-2.18,-79.88","https://www.google.com/maps/dir/?api=1&destination=-2.18,-79.88")
+            for(p in pointCases) check(parseNavigationInput(p).target?.let { it.latitude==-2.18 && it.longitude==-79.88 }==true) { "Valid point not parsed" }
+            for(p in listOf("Av. Francisco de Orellana 123","https://maps.google.com/?q=Avenida%20Central","geo:0,0?q=Parque%20Central"))
+                check(parseNavigationInput(p).target?.address?.isNotBlank()==true)
+            for(p in listOf("0,0","91,0","-2,181","NaN,NaN","https://maps.app.goo.gl/abc","https://goo.gl/maps/abc",
+                "https://maps.apple.com/p/abc","https://evil.example/?q=-2,-79","https://google.com.evil.example/maps?q=-2,-79",
+                "https://maps.google.com@evil.example/?q=-2,-79","intent://maps.google.com/?q=-2,-79","file:///tmp/path",
+                "https://www.google.com/maps/@-2.18,-79.88,18z","https://maps.google.com/?q=-2,-79&q=-3,-80",
+                "https://maps.google.com/?q=javascript:evil","https://maps.google.com:81/?q=-2,-79")){
+                check(parseNavigationInput(p).target==null) { "Unsafe or ambiguous location accepted: "+p }
+            }
+            val pt=checkNotNull(parseNavigationInput("-2.18,-79.88").target)
+            check(providerUri(NavigationProvider.GOOGLE,pt).scheme=="google.navigation")
+            check(providerUri(NavigationProvider.WAZE,pt).scheme=="waze")
+            android.util.Log.i("MapProbe","navigation parser 26 cases PASS, URI schemes verified")
+            var stage=RideStatus.ACCEPTED
+            val ride=AssignedRide("TEST-NAV","Origen ficticio","Destino ficticio",java.time.Instant.now().toString(),"\$8.00",
+                RideStatus.ACCEPTED,"NAV-QA",originGps="-2.18,-79.88",destinationGps="-2.19,-79.89")
+            runOnMainSync {
+                activity.setContent {
+                    MaterialTheme {
+                        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                            DispatchInbox(repo,"nav-fixture",modifier=Modifier.weight(1f),
+                                readAssignments={listOf(ride.copy(status=stage))},
+                                readPassenger={null},
+                                sharedNavigationText=activity.incomingNavigationText,onSharedNavigationHandled={activity.clearIncomingNavigationText()},
+                                navigationLaunch={provider,target ->
+                                    check(target.point)
+                                    when {
+                                        target.latitude==-2.18 && target.longitude==-79.88 -> {
+                                            check(stage==RideStatus.ACCEPTED)
+                                            android.util.Log.i("MapProbe","provider "+provider+" pickup exact no write")
+                                            provider==NavigationProvider.GOOGLE
+                                        }
+                                        target.latitude==-2.2 && target.longitude==-79.8 -> {
+                                            check(stage==RideStatus.ACCEPTED && provider==NavigationProvider.GOOGLE)
+                                            android.util.Log.i("MapProbe","shared explicit location exact no write")
+                                            true
+                                        }
+                                        target.latitude==-2.19 && target.longitude==-79.89 -> {
+                                            check(stage==RideStatus.BOARDED && provider==NavigationProvider.WAZE)
+                                            android.util.Log.i("MapProbe","provider WAZE destination exact no write")
+                                            true
+                                        }
+                                        else -> error("Unexpected navigation target")
+                                    }
+                                },
+                                advanceAssignment={id,action ->
+                                    check(id=="TEST-NAV" && action=="abordar" && stage==RideStatus.ACCEPTED)
+                                    stage=RideStatus.BOARDED
+                                    android.util.Log.i("MapProbe","only explicit boarding changes stage")
+                                    "en_curso"
+                                })
+                        }
+                    }
+                }
+            }
+            return
+        }
         if(testRouteSearch) {
             runOnMainSync {
                 activity.setContent {

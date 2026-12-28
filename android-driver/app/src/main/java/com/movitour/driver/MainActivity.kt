@@ -44,6 +44,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     internal var incomingRideAlert by mutableStateOf<RideAlertTarget?>(null)
         private set
     internal fun clearIncomingRideAlert() { incomingRideAlert = null }
+    internal var incomingNavigationText by mutableStateOf<String?>(null)
+        private set
+    internal fun clearIncomingNavigationText() { incomingNavigationText = null }
+    private fun receiveNavigationShare(intent: android.content.Intent?) {
+        if (intent?.action != android.content.Intent.ACTION_SEND || intent.type != "text/plain") return
+        incomingNavigationText = runCatching { intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() && it.length<=2000 } }.getOrNull()
+        intent.removeExtra(android.content.Intent.EXTRA_TEXT)
+    }
 
     private fun receiveRideAlert(intent: android.content.Intent?) {
         val target = RideAlertTarget.from(intent, allowExpired = true) ?: return
@@ -55,17 +63,19 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         receiveRideAlert(intent)
+        receiveNavigationShare(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         receiveRideAlert(intent)
-        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) { DriverApp(incomingRideAlert, ::clearIncomingRideAlert) } }
+        receiveNavigationShare(intent)
+        setContent { MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF112A49), secondary = Color(0xFFFFCF27), background = Color.White, surface = Color.White)) { DriverApp(incomingRideAlert, ::clearIncomingRideAlert, incomingNavigationText, ::clearIncomingNavigationText) } }
     }
 }
 
 @Composable
-private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
+private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit, sharedNavigationText: String?, clearSharedNavigation: () -> Unit) {
     var emailAddress by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     val publicKey = BuildConfig.MOVITOUR_KEY.ifBlank { "sb_publishable_LmiQoEOP9xuBuvcvSZHhIg_xwDYVC61" }
@@ -121,6 +131,14 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
     LaunchedEffect(destination, session) { pageScroll.scrollTo(0) }
     var returnToMapRequest by remember(session) { mutableIntStateOf(0) }
     val goOnline = { destination = DriverDestination.Online }
+    LaunchedEffect(sharedNavigationText,session?.second) {
+        if(sharedNavigationText!=null) {
+            if(session==null) {
+                android.widget.Toast.makeText(availabilityContext,"Inicia sesión y pega la ubicación desde Navegar. No se guardó el enlace.",android.widget.Toast.LENGTH_LONG).show()
+                clearSharedNavigation()
+            } else goOnline()
+        }
+    }
     LaunchedEffect(session, rideAlert) {
         if (session != null && rideAlert != null) {
             goOnline()
@@ -407,6 +425,8 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit) {
                             alertWasScheduled = rideAlert?.scheduled == true,
                             alertRelaunchEvent = rideAlert?.relaunchEvent, relaunchState = relaunchState,
                             onAlertHandled = clearRideAlert,
+                            sharedNavigationText = sharedNavigationText?.takeIf { destination == DriverDestination.Online },
+                            onSharedNavigationHandled = clearSharedNavigation,
                             checkoutSupported = checkoutSupported,
                             onDispatchChat = { destination = DriverDestination.Chat },
                             onRequestActiveCancellation = { draft ->
