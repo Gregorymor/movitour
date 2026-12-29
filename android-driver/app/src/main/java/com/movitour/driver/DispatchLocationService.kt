@@ -111,6 +111,13 @@ class DispatchLocationService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Independent of network requests to dispatch.
+        scope.launch {
+            while (isActive && sharing === session) {
+                TripMeter.heartbeat()
+                delay(15000L)
+            }
+        }
         scope.launch {
             var last = -15_000L
             var lastPaused: Boolean? = null

@@ -87,6 +87,27 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val navy = Color(0xFF112A49)
+    var showMeter by remember(driverId) { mutableStateOf(false) }
+    if (showMeter && driverId != null) {
+        var info by remember { mutableStateOf("") }
+        LaunchedEffect(driverId) {
+            while (true) {
+                val count = context.getSharedPreferences("meter_viper_"+driverId,0).all.size
+                val ack = context.getSharedPreferences("viper_ack_"+driverId,0).getLong("last",0L)
+                val stamp = if (ack==0L) "Sin confirmación" else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(ack))
+                info = com.movitour.driver.meter.TripMeter.diagnostics()+"\n\nEnvíos pendientes: $count\nÚltima recepción confirmada por la central\n$stamp"
+                kotlinx.coroutines.delay(1000L)
+            }
+        }
+        AlertDialog(onDismissRequest = { showMeter=false },containerColor=Color.White,
+            title = { Text("VIPER · Diagnóstico GPS",color=navy) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Surface(color=Color(0xFFE1F4EF),shape=MaterialTheme.shapes.medium) {
+                    Text(info,Modifier.fillMaxWidth().padding(14.dp),color=navy)
+                }
+                Text("Medición de prueba. No cambia el cobro.",Modifier.padding(top=12.dp))
+            } },confirmButton={ TextButton(onClick={showMeter=false}){Text("Cerrar")} })
+    }
     val gold = Color(0xFFFFCF27)
     var name by remember(client, driverId) { mutableStateOf("Conductor") }
     var rating by remember(client, driverId) { mutableStateOf<Pair<Double,Int>?>(if(client==null) 5.0 to 0 else null) }
@@ -183,6 +204,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 entry("Seguridad", Icons.Outlined.Security) {
                     showSafety = true
                 }
+                if (driverId != null) entry("VIPER · Diagnóstico GPS", Icons.Outlined.GpsFixed) { scope.launch { drawer.close() }; showMeter = true }
                 if (driverId != null) entry("Botón flotante", Icons.Outlined.DirectionsCar) { scope.launch { drawer.close() }; showBubble = true }
                 entry("Configuración", Icons.Outlined.Settings) {
                     launchIntent(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))

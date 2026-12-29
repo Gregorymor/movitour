@@ -157,24 +157,31 @@ internal fun DispatchInbox(
     val pendingMeter = remember(authenticatedDriverId) {
         context.getSharedPreferences("meter_viper_"+authenticatedDriverId, android.content.Context.MODE_PRIVATE)
     }
+    var sendRevision by remember(pendingMeter) { mutableIntStateOf(0) }
     fun finishMeter(id: String) {
         val result = TripMeter.end(id) ?: return
         pendingMeter.edit().putString(id,result.joinToString(",")).apply()
+        sendRevision++
     }
-    LaunchedEffect(repository,authenticatedDriverId) {
+    LaunchedEffect(repository,authenticatedDriverId,sendRevision) {
+        var retryDelay = 15000L
         while (true) {
             for ((id,raw) in pendingMeter.all) {
                 val data = (raw as? String)?.split(",")?.mapNotNull { it.toLongOrNull() } ?: continue
                 if (data.size != 3) continue
                 try {
                     kotlinx.coroutines.withTimeoutOrNull(6000L) {
-                        repository.reportMeasurement(id,data.toLongArray())
-                        pendingMeter.edit().remove(id).apply()
+                        if (repository.reportMeasurement(id,data.toLongArray())) {
+                            pendingMeter.edit().remove(id).apply()
+                            context.getSharedPreferences("viper_ack_"+authenticatedDriverId,0)
+                                .edit().putLong("last",System.currentTimeMillis()).apply()
+                        }
                     }
                 } catch (e: CancellationException) { throw e }
-                  catch (_: Exception) { break }
+                  catch (_: Exception) { continue }
             }
-            kotlinx.coroutines.delay(15000L)
+            kotlinx.coroutines.delay(retryDelay)
+            retryDelay = (retryDelay*2).coerceAtMost(300000L)
         }
     }
     val relaunches = relaunchState ?: remember(repository, authenticatedDriverId) {

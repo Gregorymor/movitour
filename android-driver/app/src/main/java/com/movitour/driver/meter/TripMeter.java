@@ -4,6 +4,7 @@ import android.location.Location;
 import android.content.Context;
 import android.hardware.*;
 import android.os.SystemClock;
+import android.os.PowerManager;
 
 // Main looper only. Reuse dispatch GPS permission, notification and lifetime.
 public final class TripMeter implements SensorEventListener {
@@ -12,6 +13,26 @@ public final class TripMeter implements SensorEventListener {
     private final Meter meter = new Meter();
     private final long start = SystemClock.elapsedRealtime();
     private Location previous;
+    private PowerManager.WakeLock awake;
+    private long renewed;
+    private int gaps;
+    private void protect() {
+        if (awake == null) return;
+        long now = SystemClock.elapsedRealtime();
+        try {
+            if (!awake.isHeld() || now-renewed >= 240000) {
+                awake.acquire(300000L);
+                renewed=now;
+            }
+        } catch (SecurityException ignored) { awake=null; }
+    }
+    public static void heartbeat() { if (current!=null) current.protect(); }
+    public static String diagnostics() {
+        TripMeter t=current;
+        if(t==null)return "Sin carrera en medición";
+        return status(t.id)+"\nPausas GPS de más de 5 s: "+t.gaps+
+            "\nProtección en segundo plano: "+(t.awake!=null && t.awake.isHeld()?"activa":"inactiva");
+    }
 
     private final Stillness still = new Stillness();
     private final SensorManager sensors;
@@ -20,6 +41,12 @@ public final class TripMeter implements SensorEventListener {
         still.add(e.timestamp/1000000,e.values[0],e.values[1],e.values[2]);
     }
     private TripMeter(Context context, String id, boolean recovered) {
+        PowerManager pm=context.getSystemService(PowerManager.class);
+        if(pm!=null) {
+            awake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Movitour:ViperGPS");
+            awake.setReferenceCounted(false);
+            protect();
+        }
         sensors = context.getSystemService(SensorManager.class);
         if (sensors != null) try {
             Sensor sensor = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -38,6 +65,7 @@ public final class TripMeter implements SensorEventListener {
     }
     public static void reset() {
         if(current != null && current.sensors != null) current.sensors.unregisterListener(current);
+        if(current!=null && current.awake!=null && current.awake.isHeld()) current.awake.release();
         current = null;
     }
     public static String status(String id) {
@@ -52,19 +80,21 @@ public final class TripMeter implements SensorEventListener {
     private void sample(Location p) {
         long t = p.getElapsedRealtimeNanos()/1000000, now = SystemClock.elapsedRealtime();
         double err = p.hasSpeedAccuracy() ? p.getSpeedAccuracyMetersPerSecond() : -1;
-        if (p.isFromMockProvider() || t < start || !p.hasSpeed() || !p.hasAccuracy() || !Track.fresh(t,now)
+        if (p.isFromMockProvider() || t < start || !p.hasSpeed() || !p.hasAccuracy() || t>now || now-t>60000
                 || !Track.valid(p.getAccuracy(),p.getSpeed(),err)) return;
         if (previous == null) {
             meter.start(t, Track.filtered(p.getSpeed(),err));
             meter.interrupted = recovered || t-start > 5000;
         } else {
             if (t <= meter.high) return;
+            long interval=t-meter.high;
             if (meter.last>=0 && meter.speed==0 && still.supported(meter.last,t,p.distanceTo(previous),
                     previous.getAccuracy(),p.getAccuracy(),previous.getSpeed(),p.getSpeed(),
                     previous.hasSpeedAccuracy()?previous.getSpeedAccuracyMetersPerSecond():-1,err))
                 meter.stationaryGap(t);
             else Track.accept(meter,t,now,p.getSpeed(),p.getAccuracy(),err,p.distanceTo(previous),previous.getAccuracy());
             if (meter.high != t) return;
+            if(interval>5000) gaps++;
         }
         previous = new Location(p);
     }

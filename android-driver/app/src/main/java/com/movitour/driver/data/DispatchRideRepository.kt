@@ -317,13 +317,13 @@ class DispatchRideRepository(private val client: SupabaseClient,
             put("p_viaje", rideId); put("p_etapa", stage)
         }).decodeAs<String>()
 
-    suspend fun reportMeasurement(id: String, sample: LongArray) {
-        client.postgrest.rpc("viper_prueba_guardar", buildJsonObject {
+    suspend fun reportMeasurement(id: String, sample: LongArray): Boolean {
+        return client.postgrest.rpc("viper_prueba_guardar", buildJsonObject {
             put("viaje", id)
             put("mm", sample[0])
             put("minutos", sample[1])
             put("parcial", sample[2] != 0L)
-        })
+        }).decodeAs<Boolean>()
     }
 
     suspend fun markWaiting(rideId: String): Boolean = registerStage(rideId, "en_espera") == "en_espera"
