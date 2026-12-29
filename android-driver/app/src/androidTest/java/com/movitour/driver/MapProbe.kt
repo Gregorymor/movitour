@@ -30,12 +30,13 @@ class MapProbe : Instrumentation() {
     private var testArrivalFlow = false
     private var testCheckoutVariant:String? = null
     private var testRouteFooter=false
+    private var testPhoneFlow=false
     private var compactActive = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val llegada=arrivalWhatsAppMessage("  Kimberly   Wang ")
         check(llegada=="Hola, Kimberly. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia.")
@@ -155,6 +156,43 @@ class MapProbe : Instrumentation() {
             install(Postgrest)
         }
         val repo = DispatchRideRepository(client, targetContext.getSharedPreferences("probe_progress", 0))
+        if(testPhoneFlow) {
+            val mode=java.io.File(targetContext.filesDir,"qa-phone-mode")
+            val id="driver-fixture"
+            var actual="+593900000000"
+            var pending:String?=null
+            var state:String?=null
+            var requests=0
+            fun result(outcome:JsonObject?=null)=buildJsonObject{
+                put("conductor_id",id);put("telefono",actual);put("pendiente",pending?.let{JsonPrimitive(it)}?:JsonNull)
+                put("estado",state?.let{JsonPrimitive(it)}?:JsonNull);put("resultado",outcome?:JsonNull)
+            }
+            runOnMainSync {
+                activity.setContent { MaterialTheme { Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
+                    DriverPhoneContactCard(id,"conductor@example.org",
+                        call={payload->
+                            val action=runCatching{mode.readText().trim()}.getOrDefault("")
+                            if(action=="legacy") error("PGRST202 synthetic")
+                            if(payload.isEmpty()){
+                                if(pending!=null&&action=="reject"){pending=null;state="rechazada";mode.delete();android.util.Log.i("MapProbe","server rejected, old number retained")}
+                                if(pending!=null&&action=="approve"){actual=pending!!;pending=null;state="aprobada";mode.delete();android.util.Log.i("MapProbe","server approved, current changed")}
+                                result()
+                            }else {
+                                check(payload.keys==setOf("p_telefono")&&pending==null)
+                                val number=payload["p_telefono"]!!.jsonPrimitive.content
+                                check(number=="+593987654321"||number=="+593987654322")
+                                requests++; check(requests<=2);pending=number;state="pendiente"
+                                android.util.Log.i("MapProbe","request synthetic #"+requests+" no current write")
+                                result(buildJsonObject{put("ok",true);put("estado","pendiente")})
+                            }
+                        },readLegacy={
+                            android.util.Log.i("MapProbe","legacy read only; no write")
+                            result()
+                        },onEmail={error("Email not touched")})
+                } } }
+            }
+            return
+        }
         if(testRouteFooter) {
             runOnMainSync {
                 activity.setContent { MaterialTheme {
@@ -559,8 +597,8 @@ class MapProbe : Instrumentation() {
                                     }
                                 } else if (page == DriverDestination.Passenger) PassengerScreen(null, { page = DriverDestination.Online }) else if (page == DriverDestination.Profile) {
                                     DriverProfileCard(Json.parseToJsonElement("""{"nombre":"Conductor de prueba","categoria":"socio_conductor","licencia_vence":"2028-01-15","vehiculos_asignados":[{"placa":"ABC-0123","unidad":105}]}""").jsonObject)
-                                    var testPhone by remember { mutableStateOf("+593900000000") }
-                                    DriverContactCard("conductor@example.org", testPhone, true,
+                                    var testPhonePending by remember { mutableStateOf<String?>(null) }
+                                    DriverContactCard("conductor@example.org", "+593900000000", true,
                                         onEmail = { next ->
                                             check(next == "nuevo@example.org")
                                             android.util.Log.i("MapProbe", "synthetic email change requested; no mail sent")
@@ -568,8 +606,8 @@ class MapProbe : Instrumentation() {
                                         },
                                         onPhone = { next ->
                                             check(next == "+593987654321")
-                                            testPhone = next
-                                        })
+                                            testPhonePending = next
+                                        },phonePending=testPhonePending,phoneRequestState=if(testPhonePending!=null)"pendiente" else null)
                                     var packet by remember { mutableStateOf(DriverDocumentPacket()) }
                                     DriverDocumentsForm(packet, false, onRetry = {}, onPick = { slot ->
                                         packet = packet.copy(files = packet.files + slot.key)

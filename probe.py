@@ -660,14 +660,14 @@ def test_map_and_navigation():
  find('Solicitud iniciada.')
  assert b'synthetic email change requested; no mail sent' in adb('logcat','-d','-s','MapProbe:I')
  find('conductor@example.org')
- find('Cambiar teléfono',True)
+ find('Solicitar cambio de teléfono',True)
  find('Nuevo teléfono',True)
  adb('shell','input','keyevent','KEYCODE_MOVE_END')
  adb('shell','input','keyevent',*(['KEYCODE_DEL']*15))
  adb('shell','input','text','0987654321')
- find('Guardar teléfono',True,exact=True)
- find('+593987654321')
- find('Teléfono guardado.')
+ find('Solicitar cambio',True,exact=True)
+ find('+593900000000',exact=True)
+ find('Nuevo número pendiente de aprobación: +593987654321',exact=True)
  shot('mi-perfil-contacto')
  adb('shell','input','swipe',str(w//2),str(h-180),str(h//3),'450')
  find('Mis documentos')
@@ -1021,9 +1021,54 @@ def test_route_footer():
  shot('footer-adaptable-411')
  print('OK 30 mediciones reales de Compose a 320/360/411dp y fuente 1.0/1.3, sin palabra cortada',flush=True)
 
+def test_phone_approval():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','run-as',app,'rm','-f','files/qa-phone-mode')
+ adb('shell','am','instrument','-e','phoneFlow','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('+593900000000',exact=True)
+ def request(number):
+  tap_transition('Solicitar cambio de teléfono','Cambiar teléfono de contacto')
+  find('Nuevo teléfono',True)
+  adb('shell','input','text',number)
+  find('Solicitar cambio',True,exact=True)
+  find('Nuevo número pendiente de aprobación: +593'+number[1:],exact=True)
+  find('+593900000000',exact=True)
+  doc=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+  assert not any(n.get('text')=='+593'+number[1:] for n in doc.iter('node'))
+  controls=[n for n in doc.iter('node') if n.get('text')=='Solicitar cambio de teléfono']
+  assert controls and all(n.get('enabled')=='false' for n in controls),[(n.attrib) for n in controls]
+ def review(value,expected):
+  adb('shell','run-as',app,'sh','-c',"'echo "+value+" > files/qa-phone-mode'")
+  time.sleep(17)
+  find(expected,exact=True)
+ request('0987654321')
+ shot('telefono-pendiente')
+ review('reject','La última solicitud no fue aprobada.')
+ find('+593900000000',exact=True)
+ shot('telefono-rechazado')
+ request('0987654322')
+ review('approve','La última solicitud fue aprobada.')
+ find('+593987654322',exact=True)
+ shot('telefono-aprobado')
+ log=adb('logcat','-d','-s','MapProbe:I')
+ assert log.count(b'request synthetic #')==2
+ assert b'server rejected, old number retained' in log and b'server approved, current changed' in log
+ adb('shell','am','force-stop',app)
+ adb('shell','run-as',app,'sh','-c',"'echo legacy > files/qa-phone-mode'")
+ adb('shell','am','instrument','-e','phoneFlow','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('+593900000000',exact=True)
+ doc=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ controls=[n for n in doc.iter('node') if n.get('text')=='Solicitar cambio de teléfono']
+ assert controls and all(n.get('enabled')=='false' for n in controls)
+ assert b'legacy read only; no write' in adb('logcat','-d','-s','MapProbe:I')
+ shot('telefono-legacy-solo-lectura')
+ adb('shell','run-as',app,'rm','-f','files/qa-phone-mode')
+ print('OK teléfono vigente hasta aprobación, solicitud pendiente, rechazo y aprobación, legacy solo lectura, cero SMS/red externa',flush=True)
+
 errors=[]
 all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
+for name,test in ([("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
@@ -1041,7 +1086,7 @@ if errors:
 # Separate synthetic conversation to verify header and composer while the IME is open.
 adb('shell','settings','put','secure','show_ime_with_hard_keyboard','1')
 try:
- if '--navigation-only' not in sys.argv and '--visual-only' not in sys.argv and '--pin-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
+ if '--navigation-only' not in sys.argv and '--visual-only' not in sys.argv and '--pin-only' not in sys.argv and '--phone-only' not in sys.argv: sp.check_call(['python3','android-driver/tests/probe-chat-ime.py'])
 finally:
  adb('shell','settings','delete','secure','show_ime_with_hard_keyboard')
  adb('shell','am','force-stop',app)

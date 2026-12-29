@@ -91,7 +91,7 @@ jobs:
           cores: 2
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 probe.py --focus --pin-only
+          script: python3 probe.py --focus --phone-only
       - uses: actions/upload-artifact@v4
         if: always()
         with:

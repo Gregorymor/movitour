@@ -25,7 +25,10 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
 internal fun JsonObject.label(key: String): String? =
@@ -137,42 +140,94 @@ internal fun DriverProfileCard(data: JsonObject, portrait: ImageBitmap? = null) 
 
 @Composable
 private fun DriverProfileContact(client: SupabaseClient, driverId: String) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var email by remember(client, driverId) { mutableStateOf(client.auth.currentUserOrNull()?.email) }
-    var number by remember(client, driverId) { mutableStateOf<String?>(null) }
-    var phoneAvailable by remember(client, driverId) { mutableStateOf(false) }
-    suspend fun loadPhone(phone: String? = null): String? {
-        val payload = buildJsonObject { if (phone != null) put("p_telefono", phone) }
-        val result = client.postgrest.rpc("viper_mi_telefono_conductor", payload).decodeAs<JsonObject>()
-        check(result.label("conductor_id") == driverId)
-        return result.label("telefono")
-    }
-    LaunchedEffect(client, driverId, lifecycle) {
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var email by remember(client,driverId) { mutableStateOf(client.auth.currentUserOrNull()?.email) }
+    LaunchedEffect(client,driverId,lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                email = client.auth.retrieveUserForCurrentSession(updateSession = false).email
-            } catch (cancelled: CancellationException) { throw cancelled }
-              catch (_: Exception) { /* Keep the last known email in this session. */ }
-            try {
-                number = loadPhone()
-                phoneAvailable = true
-            } catch (cancelled: CancellationException) { throw cancelled }
-              catch (_: Exception) { phoneAvailable = false }
+            try { email=client.auth.retrieveUserForCurrentSession(updateSession=false).email }
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){}
         }
     }
-    DriverContactCard(email, number, phoneAvailable,
-        onEmail = { next ->
-            val returned = client.auth.updateUser(redirectUrl = "https://viper.moviturs.com/conductores") { this.email = next }
-            val current = returned.email
-            email = current ?: email
-            if (current.equals(next, ignoreCase = true)) "Correo actualizado."
-            else "Solicitud iniciada. Revisa tus correos para verificar el cambio."
-        },
-        onPhone = { next ->
-            val saved = loadPhone(next)
-            check(saved == next)
-            number = saved
-        })
+    key(client,driverId) {
+        DriverPhoneContactCard(driverId,email,
+            call={args->client.postgrest.rpc("viper_mi_telefono_conductor_v2",args).decodeAs<JsonObject>()},
+            readLegacy={client.postgrest.rpc("viper_mi_telefono_conductor",buildJsonObject{}).decodeAs<JsonObject>()},
+            onEmail={next->
+                val returned=client.auth.updateUser(redirectUrl="https://viper.moviturs.com/conductores"){this.email=next}
+                val current=returned.email
+                email=current?:email
+                if(current.equals(next,ignoreCase=true)) "Correo actualizado."
+                else "Solicitud iniciada. Revisa tus correos para verificar el cambio."
+            })
+    }
+}
+
+/** Same authenticated v2 contract and UI in production and isolated instrumentation. */
+@Composable
+internal fun DriverPhoneContactCard(driverId:String,email:String?,
+    call:suspend(JsonObject)->JsonObject,readLegacy:suspend()->JsonObject,onEmail:suspend(String)->String) {
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    val mutex=remember(driverId){Mutex()}
+    var number by remember(driverId){mutableStateOf<String?>(null)}
+    var phoneAvailable by remember(driverId){mutableStateOf(false)}
+    var phonePending by remember(driverId){mutableStateOf<String?>(null)}
+    var phoneRequestState by remember(driverId){mutableStateOf<String?>(null)}
+    var refresh by remember(driverId){mutableIntStateOf(0)}
+    val callCurrent by rememberUpdatedState(call)
+    val legacyCurrent by rememberUpdatedState(readLegacy)
+    fun applyPhone(result:JsonObject) {
+        check(result.label("conductor_id")==driverId)
+        val state=result.label("estado")
+        val pending=result.label("pendiente")
+        check((state=="pendiente")== (pending!=null))
+        number=result.label("telefono")
+        phonePending=pending
+        phoneRequestState=state
+    }
+    suspend fun readPhone()=mutex.withLock {
+        try{
+            applyPhone(callCurrent(buildJsonObject{}));phoneAvailable=true
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){
+            phoneAvailable=false
+            // Read-only legacy fallback. Never submit p_telefono to the old RPC.
+            try {
+                val old=legacyCurrent()
+                if(old.label("conductor_id")==driverId) number=old.label("telefono")
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+        }
+    }
+    LaunchedEffect(driverId,lifecycle,phonePending!=null,refresh) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            readPhone()
+            while(phonePending!=null) { delay(15_000L);readPhone() }
+        }
+    }
+    DriverContactCard(email,number,phoneAvailable,onEmail=onEmail,onPhone={next->
+        mutex.withLock {
+            try {
+                check(phoneAvailable && phonePending==null)
+                val result=callCurrent(buildJsonObject{put("p_telefono",next)})
+                applyPhone(result)
+                val outcome=result["resultado"] as? JsonObject
+                if((outcome?.get("ok") as? JsonPrimitive)?.booleanOrNull!=true ||
+                    outcome?.label("estado")!="pendiente" || phonePending!=next)
+                    throw IllegalStateException(when(outcome?.label("estado")) {
+                        "numero_no_disponible"->"El número no está disponible."
+                        "ya_hay_pendiente"->"Ya tienes una solicitud pendiente."
+                        "sin_cambio"->"Ese teléfono ya está vigente."
+                        else->"No se confirmó la solicitud."
+                    })
+            } catch(e:CancellationException) {
+                phoneAvailable=false;refresh++
+                throw e
+            } catch(e:Exception) {
+                phoneAvailable=false;refresh++
+                throw e
+            }
+        }
+    },phonePending=phonePending,phoneRequestState=phoneRequestState)
 }
 
 internal suspend fun loadPortrait(client: SupabaseClient, path: String): ImageBitmap? =

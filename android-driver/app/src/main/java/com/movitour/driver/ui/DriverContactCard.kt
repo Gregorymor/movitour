@@ -33,6 +33,8 @@ internal fun DriverContactCard(
     phoneAvailable: Boolean,
     onEmail: suspend (String) -> String,
     onPhone: suspend (String) -> Unit,
+    phonePending: String? = null,
+    phoneRequestState: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     val navy = Color(0xFF112A49)
@@ -42,6 +44,9 @@ internal fun DriverContactCard(
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackIsError by remember { mutableStateOf(false) }
 
+    LaunchedEffect(phoneRequestState) {
+        if(phoneRequestState in setOf("aprobada","rechazada","obsoleta") && feedback?.startsWith("Solicitud enviada.")==true) feedback=null
+    }
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F4F9))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Datos de contacto", color = navy, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
@@ -53,8 +58,16 @@ internal fun DriverContactCard(
             HorizontalDivider()
             Text("Teléfono de contacto", style = MaterialTheme.typography.labelLarge, color = navy)
             Text(contactPhone ?: if (phoneAvailable) "Sin número registrado" else "No disponible", style = MaterialTheme.typography.bodyLarge)
-            OutlinedButton(onClick = { editEmail = false; value = contactPhone.orEmpty(); feedback = null }, enabled = phoneAvailable) {
-                Text("Cambiar teléfono")
+            if (phonePending != null) {
+                Text("Nuevo número pendiente de aprobación: $phonePending", color = navy, fontWeight = FontWeight.Medium)
+                Text("Tu teléfono anterior seguirá vigente hasta que Administración confirme.", style = MaterialTheme.typography.bodySmall)
+            } else if (phoneRequestState == "aprobada") {
+                Text("La última solicitud fue aprobada.", style = MaterialTheme.typography.bodySmall)
+            } else if (phoneRequestState == "rechazada" || phoneRequestState == "obsoleta") {
+                Text("La última solicitud no fue aprobada.", style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(onClick = { editEmail = false; value = ""; feedback = null }, enabled = phoneAvailable && phonePending == null) {
+                Text("Solicitar cambio de teléfono")
             }
             if (editEmail == null) feedback?.let { Text(it, color = if (feedbackIsError) MaterialTheme.colorScheme.error else navy) }
         }
@@ -71,7 +84,7 @@ internal fun DriverContactCard(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (emailMode) Text("Sigue usando tu correo actual hasta completar la verificación del cambio.")
-                else Text("Este número es para que Despacho pueda contactarte. No cambia tu acceso.")
+                else Text("El nuevo teléfono requiere aprobación de Administración. Tu número actual seguirá vigente y no cambia el acceso.")
                 OutlinedTextField(
                     value = value,
                     onValueChange = { value = it.take(if (emailMode) 254 else 32); feedback = null },
@@ -96,7 +109,7 @@ internal fun DriverContactCard(
                         feedback = withTimeout(10_000L) {
                             if (emailMode) onEmail(next) else {
                                 onPhone(next)
-                                "Teléfono guardado."
+                                "Solicitud enviada. Pendiente de aprobación de Administración."
                             }
                         }
                         feedbackIsError = false
@@ -106,13 +119,17 @@ internal fun DriverContactCard(
                         feedback = "No se confirmó el cambio. Revisa tu cuenta antes de volver a intentar."
                     } catch (cancelled: CancellationException) {
                         throw cancelled
+                    } catch (e: IllegalStateException) {
+                        feedbackIsError = true
+                        val allowed = setOf("El número no está disponible.", "Ya tienes una solicitud pendiente.", "Ese teléfono ya está vigente.", "No se confirmó la solicitud.")
+                        feedback = if (!emailMode && e.message?.let { it in allowed } == true) e.message else if (emailMode) "No se pudo solicitar el cambio. Verifica el correo e intenta de nuevo." else "No se pudo confirmar la solicitud. Revisa tu cuenta antes de intentar nuevamente."
                     } catch (_: Exception) {
                         feedbackIsError = true
                         feedback = if (emailMode) "No se pudo solicitar el cambio. Verifica el correo e intenta de nuevo."
-                            else "No se pudo confirmar el teléfono. Intenta de nuevo."
+                            else "No se pudo confirmar la solicitud. Revisa tu cuenta antes de intentar nuevamente."
                     } finally { sending = false }
                 }
-            }) { Text(if (sending) "Confirmando…" else if (emailMode) "Solicitar cambio" else "Guardar teléfono") }
+            }) { Text(if (sending) "Confirmando…" else "Solicitar cambio") }
         },
         dismissButton = { TextButton(enabled = !sending, onClick = { editEmail = null }) { Text("Cancelar") } },
     )
