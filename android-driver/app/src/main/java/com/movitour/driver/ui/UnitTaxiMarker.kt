@@ -14,8 +14,8 @@ internal fun driverUnitLabel(unit:String?):String? = unit?.trim()?.takeIf { it.m
 internal fun unitTaxiMarker(resources: Resources, unit: String?, heading: Int? = null): Bitmap {
     val dp=resources.displayMetrics.density.coerceAtLeast(1f)
     val label=driverUnitLabel(unit)
-    val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=Typeface.DEFAULT_BOLD;textSize=12f;textAlign=Paint.Align.CENTER}
-    val labelWidth=label?.let{paint.measureText(it)+12f}?:0f
+    val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{typeface=Typeface.DEFAULT_BOLD;textSize=9.5f;textAlign=Paint.Align.CENTER}
+    val labelWidth=label?.let{paint.measureText(it)+8f}?:0f
     val widthDp=if(label==null)64f else maxOf(64f,labelWidth+4f)
     val heightDp=if(label==null)64f else 92f
     val width=(widthDp*dp).roundToInt().coerceAtLeast(64)
@@ -33,12 +33,14 @@ internal fun unitTaxiMarker(resources: Resources, unit: String?, heading: Int? =
     canvas.restore()
     if(label!=null){
         val left=cx-labelWidth/2f;val right=cx+labelWidth/2f
-        val top=cy-44f;val bottom=cy-24f
+        val radians=Math.toRadians((heading?:0).toDouble())
+        val clearance=17f+4f*kotlin.math.abs(kotlin.math.sin(2*radians)).toFloat()
+        val bottom=cy-clearance;val top=bottom-15f
         paint.color=Color.parseColor("#FFD34F")
         paint.style=Paint.Style.FILL
-        canvas.drawRoundRect(left,top,right,bottom,5f,5f,paint)
-        paint.color=Color.parseColor("#112A49");paint.style=Paint.Style.STROKE;paint.strokeWidth=1.2f
-        canvas.drawRoundRect(left,top,right,bottom,5f,5f,paint)
+        canvas.drawRoundRect(left,top,right,bottom,4f,4f,paint)
+        paint.color=Color.parseColor("#112A49");paint.style=Paint.Style.STROKE;paint.strokeWidth=1f
+        canvas.drawRoundRect(left,top,right,bottom,4f,4f,paint)
         paint.style=Paint.Style.FILL
         canvas.drawText(label,cx,(top+bottom)/2f-(paint.ascent()+paint.descent())/2f,paint)
     }

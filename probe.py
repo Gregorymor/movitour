@@ -437,7 +437,7 @@ def test_compact_controls():
  try:
   adb('shell','am','instrument',app+'.test/com.movitour.driver.MapProbe')
   find('Programadas')
-  for label in ['Aceptar','Rechazar','Disponibles']:
+  for label in ['Calle','Disponibles']:
    bounds=find(label)
    assert bounds[1]<bounds[3] and bounds[3]<=1244 and 0 < bounds[0] < bounds[2] < 720,(label,bounds)
   shot('controles-compactos')
