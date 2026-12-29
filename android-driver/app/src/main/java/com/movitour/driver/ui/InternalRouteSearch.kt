@@ -19,6 +19,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 import com.movitour.driver.data.RoutePoint
+import com.movitour.driver.data.DispatchRideRepository
+import com.movitour.driver.data.PlaceOption
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
 
@@ -55,6 +59,7 @@ private suspend fun nativeAddressSearch(context:Context,query:String):List<Manua
 
 @Composable
 internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(String)->List<ManualCandidate>)?=null,
+    repository:DispatchRideRepository?,rideId:String,
     currentFix:Location?=null,onChoosePin:(()->Unit)?=null,
     onConfirm:(ManualCandidate)->Unit,onDismiss:()->Unit) {
     val context=LocalContext.current
@@ -68,13 +73,70 @@ internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(Str
     var busy by remember {mutableStateOf(false)}
     var message by remember {mutableStateOf<String?>(null)}
     val parsed=remember(query){parseNavigationInput(query)}
-    fun change(value:String) {query=value.take(2000);results=emptyList();selected=null;message=null}
+    var options by remember {mutableStateOf(emptyList<PlaceOption>())}
+    var token by remember {mutableStateOf(java.util.UUID.randomUUID().toString())}
+    var revision by remember {mutableIntStateOf(0)}
+    var waiting by remember {mutableStateOf(false)}
+    var onlineHint by remember {mutableStateOf("")}
+    fun clearOptions() {
+        revision++;options=emptyList();waiting=false;onlineHint=""
+    }
+    fun change(value:String) {clearOptions();query=value.take(2000);results=emptyList();selected=null;message=null}
+    LaunchedEffect(query,revision) {
+        val q=parsed.target?.address ?: return@LaunchedEffect
+        if(repository==null || search!=null || q.length !in 3..150 || selected!=null || results.isNotEmpty() || busy) return@LaunchedEffect
+        val stamp=revision
+        delay(450)
+        if(stamp!=revision)return@LaunchedEffect
+        waiting=true
+        try{
+            val rows=repository.suggestPlaces(rideId,token,q,currentManualCandidate(currentFix)?.point)
+            ensureActive()
+            if(stamp==revision){
+                options=rows.filterNot { differentKilometre(q,it.title) }
+                if(options.isEmpty()) onlineHint="Sin coincidencias. Agrega el sector o la ciudad."
+            }
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){if(stamp==revision)onlineHint="Sin sugerencias en línea. Prueba Buscar ubicación o marca el punto en el mapa."}
+        finally{if(stamp==revision)waiting=false}
+    }
     AlertDialog(onDismissRequest={if(!busy)onDismiss()},title={Text("Buscar ${if(stage=="Recogida")"recogida" else "destino"}")},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Confirma el punto para navegar dentro de Viper. No cambia la dirección oficial de la carrera, su tarifa ni la llegada.")
+            Text("Busca una calle, negocio o sector. El punto solo se usará para navegar.")
             OutlinedTextField(query,{change(it)},modifier=Modifier.fillMaxWidth(),label={Text("Dirección, coordenadas o enlace")},enabled=!busy,maxLines=3)
+            if(waiting) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(onlineHint.isNotEmpty()) Text(onlineHint,style=MaterialTheme.typography.bodySmall)
+            if(options.isNotEmpty() && repository!=null){
+                Text("Google Maps",fontWeight=FontWeight.Bold)
+                options.forEach { item ->
+                    Surface(enabled=!busy,onClick={
+                        val session=token
+                        busy=true;message=null
+                        scope.launch {
+                            try {
+                                val point=repository.resolvePlace(rideId,session,item.id)
+                                check(isEcuadorPoint(point))
+                                val choice=ManualCandidate(item.title,point)
+                                clearOptions()
+                                candidateName=item.title.take(120);candidateReference=""
+                                results=listOf(choice);selected=choice
+                            }catch(e:CancellationException){throw e}
+                            catch(_:Exception){message="No se pudo ubicar ese lugar. Intenta de nuevo o selecciona el punto en el mapa."}
+                            finally {busy=false;token=java.util.UUID.randomUUID().toString()}
+                        }
+                    },modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium,
+                       color=Color(0xFFE9F2FC),contentColor=Color(0xFF112A49)){
+                        Text(item.title,Modifier.padding(12.dp))
+                    }
+                }
+            }
+            if(results.size==1 && selected!=null && search==null && !selected!!.fromCurrent){
+                Text(selected!!.label,fontWeight=FontWeight.Bold)
+                Text("%.6f, %.6f".format(java.util.Locale.US,selected!!.point.latitude,selected!!.point.longitude),style=MaterialTheme.typography.bodySmall)
+            }
             TextButton(enabled=!busy,onClick={clipboard.getText()?.text?.let(::change)}){Text("Pegar ubicación")}
             OutlinedButton(enabled=!busy,onClick={
+                clearOptions()
                 val point=currentManualCandidate(currentFix)
                 results=listOfNotNull(point);selected=point;candidateName=initial.take(120);candidateReference=""
                 message=if(point==null)"Espera una ubicación GPS reciente y precisa (máximo 25 m)." else null
@@ -83,7 +145,7 @@ internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(Str
             if(parsed.issue!=null&&query.isNotBlank()) Text(parsed.issue,color=MaterialTheme.colorScheme.error)
             Button(enabled=parsed.target!=null&&!busy,onClick={
                 val target=parsed.target?:return@Button
-                selected=null;results=emptyList();message=null
+                clearOptions();selected=null;results=emptyList();message=null
                 if(target.point) {
                     val point=RoutePoint(target.latitude!!,target.longitude!!)
                     if(isEcuadorPoint(point)) results=listOf(ManualCandidate("Ubicación recibida · "+target.query(),point))
@@ -92,7 +154,7 @@ internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(Str
                     val q=target.address.orEmpty();busy=true
                     scope.launch {
                         try {
-                            results=(search?.invoke(q)?:nativeAddressSearch(context,q)).filter{isEcuadorPoint(it.point)}.take(5)
+                            results=(search?.invoke(q)?:nativeAddressSearch(context,q)).filter{isEcuadorPoint(it.point) && !differentKilometre(q,it.label)}.take(5)
                             if(results.isEmpty()) message="Sin resultados. Escribe otra dirección o pega las coordenadas del marcador."
                         } catch(e:CancellationException){throw e}
                         catch(_:Exception){message="Buscador no disponible. Pega las coordenadas del marcador."}
@@ -100,7 +162,7 @@ internal fun InternalRouteSearch(stage:String,initial:String,search:(suspend(Str
                     }
                 }
             }){Text(if(busy)"Buscando…" else "Buscar ubicación")}
-            Column(Modifier.selectableGroup()) {
+            if(results.size>1 || search!=null || selected==null || selected?.fromCurrent==true) Column(Modifier.selectableGroup()) {
                 results.forEach { item ->
                     Row(Modifier.fillMaxWidth().selectable(selected==item,onClick={selected=item;candidateName=if(item.fromCurrent)initial.take(120) else item.label.take(120);candidateReference=""}),verticalAlignment=Alignment.CenterVertically) {
                         RadioButton(selected==item,onClick=null)

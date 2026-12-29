@@ -136,7 +136,7 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
         }
     }
     if (manualSearch && officialPoint==null) InternalRouteSearch(target.label, target.sharedText ?: manualPoint?.label ?: target.address,
-        search=readAddressSearch,currentFix=fix,onChoosePin={
+        search=readAddressSearch,repository=repository,rideId=rideId,currentFix=fix,onChoosePin={
             pinDraft=manualPoint?:currentManualCandidate(fix)
             pinName=(manualPoint?.label?:target.address).take(120)
             pinReference=manualPoint?.reference.orEmpty()

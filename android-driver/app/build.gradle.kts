@@ -12,8 +12,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "com.movitour.driver.MapProbe"
         targetSdk = 36
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 243) + 100
-        versionName = "0.3.128-piloto"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 244) + 100
+        versionName = "0.3.129-piloto"
         val ownerRouter = System.getenv("VIPER_ANDROID_ROUTE_ENDPOINT").orEmpty().trimEnd('/')
         require(ownerRouter.isBlank() || ownerRouter.matches(Regex("https://viper\\.moviturs\\.com/[A-Za-z0-9/_-]+")))
         buildConfigField("String", "VIPER_ROUTE_ENDPOINT", "\"$ownerRouter\"")

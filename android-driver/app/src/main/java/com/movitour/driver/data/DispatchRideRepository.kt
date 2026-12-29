@@ -80,6 +80,17 @@ data class PortalRide(val number: String, val date: String, val origin: String, 
 
 class DispatchRideRepository(private val client: SupabaseClient,
     private val progress: android.content.SharedPreferences) {
+    internal suspend fun suggestPlaces(ride:String,session:String,text:String,center:RoutePoint?):List<PlaceOption>{
+        val rows=placesRequest(checkNotNull(client.auth.currentSessionOrNull()).accessToken,ride,session,text,null,center).getJSONArray("items")
+        return List(minOf(rows.length(),5)){i->
+            val row=rows.getJSONObject(i)
+            PlaceOption(row.getString("id"),row.getString("title"))
+        }
+    }
+    internal suspend fun resolvePlace(ride:String,session:String,place:String):RoutePoint{
+        val row=placesRequest(checkNotNull(client.auth.currentSessionOrNull()).accessToken,ride,session,null,place,null)
+        return RoutePoint(row.getDouble("lat"),row.getDouble("lng"))
+    }
     internal val street = Street(client,progress)
     // Only distinguish an early start from a reservation after Viper confirms acceptance.
     internal fun markAdvanced(driver: String, ride: AssignedRide) {
