@@ -12,6 +12,22 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
 
+internal fun streetFare(tariff: JsonObject, mm: Long, minutes: Long, final: Boolean): BigDecimal {
+    fun rate(key: String) = tariff.getValue(key).jsonPrimitive.content.toBigDecimal()
+    val km = BigDecimal.valueOf(mm, 6)
+    val distance = rate("base") + km * rate("precioKm")
+    val waiting = rate("precioEspera") * BigDecimal.valueOf(minutes) + rate("recargo")
+    val usesVip = tariff["formula"]?.jsonPrimitive?.contentOrNull == "vip_efectivo_v2"
+    val total = if (usesVip) {
+        val subtotal = distance + waiting
+        if (final) subtotal.max(rate("minima")) else subtotal
+    } else distance.max(rate("minima")) + waiting // Preserve the tariff of an existing legacy trial.
+    return total.setScale(2, RoundingMode.HALF_UP)
+}
+private fun streetDistanceLabel(mm: Long, minutes: Long, partial: Boolean) =
+    String.format(Locale.US, "%.3f km · Espera %d min", BigDecimal.valueOf(mm, 6), minutes) +
+        (if (partial) " · Parcial" else "")
+
 internal class Street(private val client: SupabaseClient, private val prefs: android.content.SharedPreferences) {
     var id by mutableStateOf("")
         private set
@@ -22,6 +38,7 @@ internal class Street(private val client: SupabaseClient, private val prefs: and
     private var previous = longArrayOf(0,0,0)
     private var lastSave = 0L
     val active get() = id.isNotEmpty()
+    val vipProfile get() = tariff["formula"]?.jsonPrimitive?.contentOrNull == "vip_efectivo_v2"
     private fun sample(): LongArray {
         val live = TripMeter.snapshot(id) ?: longArrayOf(0,0,1)
         return longArrayOf(previous[0]+live[0],previous[1]+live[1],maxOf(previous[2],live[2]))
@@ -42,15 +59,9 @@ internal class Street(private val client: SupabaseClient, private val prefs: and
             lastSave=now
         }
     }
-    fun display(): Pair<String,String> {
+    fun display(final: Boolean = false): Pair<String,String> {
         val s=sample()
-        fun rate(key:String)=tariff.getValue(key).jsonPrimitive.content.toBigDecimal()
-        val km=BigDecimal.valueOf(s[0],6)
-        val total=(rate("base")+km*rate("precioKm")).max(rate("minima"))+
-            rate("precioEspera")*BigDecimal.valueOf(s[1])+rate("recargo")
-        val label=String.format(Locale.US,"%.3f km · Espera %d min",km,s[1])+
-            (if(s[2]!=0L) " · Parcial" else "")
-        return "$"+total.setScale(2,RoundingMode.HALF_UP).toPlainString() to label
+        return "$"+streetFare(tariff,s[0],s[1],final).toPlainString() to streetDistanceLabel(s[0],s[1],s[2]!=0L)
     }
     suspend fun request(context:Context, action:String):Boolean {
         if(busy) return false
@@ -61,11 +72,10 @@ internal class Street(private val client: SupabaseClient, private val prefs: and
         busy=true
         try {
             val closing=action=="fin"
-            val summary=if(closing) display() else null
             val s=if(closing) sample() else longArrayOf(0,0,0)
             val response=withTimeoutOrNull(12000L) {
                 client.postgrest.rpc("viper_calle_v1",buildJsonObject {
-                    put("accion",action)
+                    put("accion",action+"_vip_v2")
                     if(closing){
                         put("viaje",id);put("mm",s[0]);put("minutos",s[1]);put("parcial",s[2]!=0L)
                     }
@@ -81,13 +91,21 @@ internal class Street(private val client: SupabaseClient, private val prefs: and
                 prefs.edit().remove("calle:"+id).apply()
             }
             if(next.isNotEmpty()){
-                tariff=response.getValue("tarifa").jsonObject
+                val incoming=response.getValue("tarifa").jsonObject
+                if(response["nuevo"]?.jsonPrimitive?.booleanOrNull==true && incoming["formula"]?.jsonPrimitive?.contentOrNull!="vip_efectivo_v2") error("unexpected tariff")
+                tariff=incoming
                 id=next
                 begin(context,response["nuevo"]?.jsonPrimitive?.booleanOrNull!=true)
                 notice=""
             } else {
                 id=""
-                if(summary!=null) notice="Calle finalizada · "+summary.first+" de prueba · "+summary.second+" · Despacho avisado"
+                if(closing) {
+                    val amount=response.getValue("importe_prueba").jsonPrimitive.content.toBigDecimal().setScale(2,RoundingMode.HALF_UP)
+                    val mm=response.getValue("distancia_mm").jsonPrimitive.long
+                    val minutes=response.getValue("espera_min").jsonPrimitive.long
+                    val partial=response.getValue("parcial").jsonPrimitive.boolean
+                    notice="Calle finalizada · $"+amount.toPlainString()+" de prueba · "+streetDistanceLabel(mm,minutes,partial)+" · Despacho avisado"
+                }
             }
             return true
         } catch(e:CancellationException){ throw e }

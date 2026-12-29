@@ -1742,7 +1742,8 @@ private fun StreetPanel(street:com.movitour.driver.data.Street, now:java.time.In
         Surface(Modifier.fillMaxWidth(),color=Color(0xFF092127),shape=MaterialTheme.shapes.large) {
             Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
-                    Text("CALLE · PRUEBA · NO COBRAR",color=Color(0xFF74E8C6),fontSize=11.sp)
+                    Text(if(street.vipProfile) "VIP PARTICULARES · EFECTIVO · PRUEBA" else "CALLE · PRUEBA · NO COBRAR",color=Color(0xFF74E8C6),fontSize=11.sp)
+                    if(street.vipProfile) Text("NO COBRAR",color=Color(0xFF74E8C6),fontSize=11.sp)
                     Text(display.first,color=Color(0xFFFFE246),fontWeight=FontWeight.Bold,fontSize=36.sp)
                     Text(display.second,color=Color.White,fontSize=13.sp)
                 }
@@ -1750,7 +1751,7 @@ private fun StreetPanel(street:com.movitour.driver.data.Street, now:java.time.In
             }
         }
         if(closeStreet) AlertDialog(onDismissRequest={closeStreet=false},title={Text("¿Finalizar carrera de calle?")},
-            text={Text(display.first+" de prueba · "+display.second)},
+            text={ val closing=street.display(final=true); Text(closing.first+" de prueba · "+closing.second) },
             confirmButton={TextButton(onClick={closeStreet=false;scope.launch{
                 if(street.request(context,"fin")) {
                     onFinished()

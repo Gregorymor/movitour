@@ -1077,6 +1077,7 @@ def test_eta_defaults():
    time.sleep(1)
   assert log.count(b'ETA confirmed TEST-001 ')==1 and ('ETA confirmed TEST-001 '+str(minutes)).encode() in log,log
   assert_no_driver_crash()
+  assert b'Calle VIP: raw 0.45 / 1.98, final 2.50 / 5.95, legacy 4.03' in log
   print('OK ETA',scenario,minutes,flush=True)
 
 errors=[]

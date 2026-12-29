@@ -40,6 +40,15 @@ class MapProbe : Instrumentation() {
     private var testScheduled = false
     override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; etaScenario = arguments?.getString("etaScenario"); etaExpected = arguments?.getString("etaExpected")?.toIntOrNull() ?: 10; testOffers = arguments?.getString("offers") == "yes" || etaScenario != null; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
+        val vipTariff=Json.parseToJsonElement("""{"base":0.45,"minima":2.50,"precioKm":0.45,"precioEspera":0.10,"recargo":0,"formula":"vip_efectivo_v2","version":1}""").jsonObject
+        val legacyTariff=Json.parseToJsonElement("""{"base":2.50,"minima":2.50,"precioKm":0.45,"precioEspera":0.10,"recargo":0}""").jsonObject
+        fun fare(tariff:JsonObject,mm:Long,min:Long,final:Boolean)=com.movitour.driver.data.streetFare(tariff,mm,min,final).toPlainString()
+        check(fare(vipTariff,0,0,false)=="0.45")
+        check(fare(vipTariff,2073000,6,false)=="1.98")
+        check(fare(vipTariff,2073000,6,true)=="2.50")
+        check(fare(vipTariff,10000000,10,true)=="5.95")
+        check(fare(legacyTariff,2073000,6,false)=="4.03")
+        android.util.Log.i("MapProbe","Calle VIP: raw 0.45 / 1.98, final 2.50 / 5.95, legacy 4.03")
         val llegada=arrivalWhatsAppMessage("  Kimberly   Wang ")
         check(llegada=="Hola, Kimberly. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia.")
         check(arrivalWhatsAppMessage("  *María-José*   Pérez").startsWith("Hola, María-José."))
