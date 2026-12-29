@@ -99,9 +99,13 @@ public final class TripMeter implements SensorEventListener {
         previous = new Location(p);
     }
     public static long[] end(String id) {
+        long[] result=snapshot(id);
+        if(result!=null)reset();
+        return result;
+    }
+    public static long[] snapshot(String id) {
         TripMeter trip = current;
         if (trip == null || !trip.id.equals(id)) return null;
-        reset();
         Meter m = trip.meter;
         boolean partial = m.interrupted || trip.previous == null || m.elapsed <= 0
                 || SystemClock.elapsedRealtime()-m.high > 5000;

@@ -365,8 +365,16 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit, s
             if (current != null) {
                 if (fleetSafetySupported) FleetSafetyInbox(current.first, current.second, !reconnecting && !busy, showBanner = !chatPage)
                 val gpsPermissionFlow = com.movitour.driver.ui.DispatchGpsConsent(current.first, current.second, driverPaused, !reconnecting && !busy)
+                val street = current.first.street
+                LaunchedEffect(street) {
+                    while (!street.request(availabilityContext,"estado")) kotlinx.coroutines.delay(15000L)
+                    while (true) {
+                        street.tick(availabilityContext)
+                        kotlinx.coroutines.delay(1000L)
+                    }
+                }
                 ShiftAlerts(current.first, current.second, offeredRideIds, deadlines,
-                    paused = driverPaused, sessionReady = !reconnecting && !busy, showPrompt = !gpsPermissionFlow,
+                    paused = driverPaused || street.active, sessionReady = !reconnecting && !busy, showPrompt = !gpsPermissionFlow,
                     onAvailabilityError = { offersSyncError = it }, relaunchState = relaunchState, onlineScreen = destination == DriverDestination.Online)
                 if (reconnecting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())

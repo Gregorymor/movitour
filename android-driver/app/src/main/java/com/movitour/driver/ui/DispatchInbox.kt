@@ -295,22 +295,23 @@ internal fun DispatchInbox(
     val currentInProgress = started.firstOrNull { it.id == focusedRideId && (it.status == RideStatus.BOARDED || it.waitingForPassenger) }
         ?: started.firstOrNull { it.status == RideStatus.BOARDED }
         ?: started.firstOrNull { it.waitingForPassenger }
+    val street = repository.street
     val measured = rides.firstOrNull { it.status == RideStatus.BOARDED && !it.broadcast }
-    LaunchedEffect(assignmentsLoaded, measured?.id, measured?.checkout, DispatchLocationService.active) {
-        if (assignmentsLoaded) {
+    LaunchedEffect(street.active,street.busy,assignmentsLoaded, measured?.id, measured?.checkout, DispatchLocationService.active) {
+        if (assignmentsLoaded && !street.active && !street.busy) {
             if (measured == null) TripMeter.reset()
             else if (measured.checkout != null) finishMeter(measured.id)
             else if (DispatchLocationService.active) TripMeter.begin(context,measured.id,true)
         }
     }
-    val featuredRide = currentInProgress ?: started.firstOrNull { it.id == focusedRideId }
+    val featuredRide = if(street.active) null else currentInProgress ?: started.firstOrNull { it.id == focusedRideId }
         ?: started.firstOrNull { it.advanced }
         ?: started.filter { rideLocalDay(it.requestedTime) == today ||
             com.movitour.driver.data.DispatchSchedule.reminderDue(it.scheduledRelease, it.requestedTime, now) }
             .maxWithOrNull(compareBy<AssignedRide> { it.status == RideStatus.BOARDED }.thenBy { it.requestedTime })
     // Keep Android's normal lock behavior for offers, reservations and completed rides.
     // No background wake lock, and a manual lock still works.
-    val keepTripScreenOn = featuredRide != null
+    val keepTripScreenOn = featuredRide != null || street.active
     val tripWindow = remember(context) {
         generateSequence(context) { ctx -> (ctx as? ContextWrapper)?.baseContext?.takeUnless { it === ctx } }
             .filterIsInstance<Activity>().firstOrNull()?.window
@@ -365,7 +366,7 @@ internal fun DispatchInbox(
     val navy = Color(0xFF112A49)
     val yellow = Color(0xFFFFCF27)
     val pendingRides = rides.filter { it.status == RideStatus.PENDING && !isScheduledRide(it, now) && (!driverPaused || !it.broadcast) }
-    val occupied = rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it, now) }
+    val occupied = street.active || street.busy || rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it, now) }
     val queuedAssignments = pendingRides.filterNot { it.broadcast }.sortedBy { it.requestedTime }
     val freeOffers = pendingRides.filter { it.broadcast }
     var offersTab by remember { mutableStateOf(false) }
@@ -405,7 +406,7 @@ internal fun DispatchInbox(
         val instant = java.time.Instant.now()
         val target = verified.rides.firstOrNull { it.id == id }
         val pending = target?.takeIf { it.status == RideStatus.PENDING && !isScheduledRide(it,instant) && (!driverPaused || !it.broadcast) }
-        val verifiedOccupied = verified.rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it,instant) }
+        val verifiedOccupied = street.active || street.busy || verified.rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it,instant) }
         // A real relaunch can reach the native alert before a foreground read has converged.
         // Never consume or mark unavailable on that initial absence; recheck briefly.
         val eventMissing = alertRelaunchEvent != null && relaunches.event(id) == null
@@ -973,7 +974,7 @@ internal fun DispatchInbox(
         val bodySpace=if(fixedGpsPage) Modifier.weight(1f).fillMaxWidth().clipToBounds() else Modifier.fillMaxWidth()
         BoxWithConstraints(bodySpace) {
         // bodySpace already excludes the measured bottom trip card. Do not reserve its height twice.
-        val activeMapFill = fixedGpsPage && !showScheduled && featuredRide != null
+        val activeMapFill = fixedGpsPage && !showScheduled && (featuredRide != null || street.active)
         val mapHeight = if(maxHeight == Dp.Infinity) 400.dp else (maxHeight - 60.dp).coerceAtLeast(56.dp)
         Column(Modifier.fillMaxWidth().then(if(activeMapFill) Modifier.fillMaxHeight() else Modifier), verticalArrangement = Arrangement.spacedBy(if(fixedGpsPage) 6.dp else 12.dp)) {
         if (canReturn && (historyOnly || page == DriverDestination.Alerts)) {
@@ -1013,7 +1014,7 @@ internal fun DispatchInbox(
                     showScheduled = !showScheduled
                 }
                 if (onTimedPause != null || onTogglePause != null) {
-                    ShiftSlider(Modifier.weight(1f),driverPaused,timedPauseBusy, occupied, offersSyncError!=null,
+                    if(street.active) Text("EN CALLE",Modifier.weight(1f),color=navy,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold) else ShiftSlider(Modifier.weight(1f),driverPaused,timedPauseBusy, occupied, offersSyncError!=null,
                         open={ if(onTimedPause!=null) showPausePicker=true else onTogglePause?.invoke() },
                         resume={
                             showScheduled=false
@@ -1296,10 +1297,35 @@ internal fun DispatchInbox(
         }
     }
     }
-    if (fixedGpsPage && !showScheduled && occupied && featuredRide == null) {
+    var closeStreet by remember { mutableStateOf(false) }
+    if (fixedGpsPage && !showScheduled && street.notice.isNotEmpty()) {
+        TextButton(onClick={street.notice=""}) { Text(street.notice,color=navy) }
+    }
+    if (fixedGpsPage && !showScheduled && street.active) {
+        val display=remember(now,street.id){street.display()}
+        Surface(Modifier.fillMaxWidth(),color=Color(0xFF092127),shape=MaterialTheme.shapes.large) {
+            Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("CALLE · PRUEBA · NO COBRAR",color=Color(0xFF74E8C6),fontSize=11.sp)
+                    Text(display.first,color=Color(0xFFFFE246),fontWeight=FontWeight.Bold,fontSize=36.sp)
+                    Text(display.second,color=Color.White,fontSize=13.sp)
+                }
+                Button(enabled=!street.busy,onClick={closeStreet=true},colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFCA56),contentColor=navy)){ Text("Finalizar") }
+            }
+        }
+        if(closeStreet) AlertDialog(onDismissRequest={closeStreet=false},title={Text("¿Finalizar carrera de calle?")},
+            text={Text(display.first+" de prueba · "+display.second)},
+            confirmButton={TextButton(onClick={closeStreet=false;scope.launch{street.request(context,"fin")}}){Text("Finalizar y avisar")}},
+            dismissButton={TextButton(onClick={closeStreet=false}){Text("Seguir ocupado")}})
+    } else if (fixedGpsPage && !showScheduled && occupied && featuredRide == null && !street.busy) {
             Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
         }
-        if (fixedGpsPage && !showScheduled && featuredRide == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (fixedGpsPage && !showScheduled && featuredRide == null && !street.active) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            if(pendingRides.isEmpty() && !occupied && !driverPaused){
+                DriverBottomAction("Calle",Modifier.weight(1f),tone=Color(0xFF0D704F),active=true,enabled=assignmentsLoaded && !loading && error==null && acceptingRideId==null) {
+                    scope.launch { street.request(context,"inicio") }
+                }
+            } else {
             val ready = pendingRides.isNotEmpty() && acceptingRideId == null && error == null && !loading
             DriverBottomAction("Aceptar", Modifier.weight(1f), tone = Color(0xFF166546), active = picker == "Aceptar", enabled = ready && !occupied) {
                 offersTab = queuedAssignments.isEmpty()
@@ -1308,6 +1334,7 @@ internal fun DispatchInbox(
             val rejectTarget = pendingRides.firstOrNull { it.id == lastPresentedId } ?: pendingRides.singleOrNull()
             DriverBottomAction("Rechazar", Modifier.weight(1f), tone = Color(0xFF912C39),
                 active = false, enabled = ready && rejectTarget != null) { rejectTarget?.let(::rejectRide) }
+            }
             DriverBottomAction("Disponibles", Modifier.weight(1.15f), tone = navy, active = picker == "Disponibles" || picker == null, enabled = acceptingRideId == null) { offersTab = queuedAssignments.isEmpty(); picker = "Disponibles" }
         }
     }

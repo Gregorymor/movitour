@@ -80,6 +80,7 @@ data class PortalRide(val number: String, val date: String, val origin: String, 
 
 class DispatchRideRepository(private val client: SupabaseClient,
     private val progress: android.content.SharedPreferences) {
+    internal val street = Street(client,progress)
     // Only distinguish an early start from a reservation after Viper confirms acceptance.
     internal fun markAdvanced(driver: String, ride: AssignedRide) {
         val value = ride.id + "|" + ride.requestedTime
