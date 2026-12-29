@@ -604,12 +604,12 @@ internal fun DispatchInbox(
                 else list.forEach { ride ->
                     if (occupied && !ride.broadcast) Text("En cola", fontWeight = FontWeight.Bold)
                     RideOfferDetails(ride, navy, driverOfferFix)
-                    val choice = inlineEta?.takeIf { it.first == ride.id }?.second
+                    val choice = inlineEta?.takeIf { it.first == ride.id }?.second ?: 10
                     val available = !occupied && !loading && acceptingRideId == null
                     if (action != "Rechazar" && !occupied) ArrivalTimeChoices(choice, available) { inlineEta = ride.id to it }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!street.active && action != "Rechazar") Button(enabled = available && choice != null,
-                            onClick = { choice?.let { commitAccept(ride, it) } },
+                        if (!street.active && action != "Rechazar") Button(enabled = available,
+                            onClick = { commitAccept(ride, choice) },
                             colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text("Aceptar carrera") }
                         if (!street.active && action != "Aceptar") TextButton(onClick = { rejectRide(ride) }) { Text("Rechazar") }
                     }
@@ -630,7 +630,7 @@ internal fun DispatchInbox(
         key(ride.id) {
             OfferPanel(ride,driverOfferFix,secondsLeft,eta,valid && active!=null,
                 choose={ eta=it },
-                accept={ if(active!=null && SystemClock.elapsedRealtime()<active.second) eta?.let { commitAccept(ride,it) } },
+                accept={ if(active!=null && SystemClock.elapsedRealtime()<active.second) commitAccept(ride,eta ?: 10) },
                 reject={ if(active!=null && SystemClock.elapsedRealtime()<active.second) rejectRide(ride) })
         }
     }
@@ -1148,12 +1148,12 @@ internal fun DispatchInbox(
                     }
                     if (ride.status == RideStatus.ACCEPTED) confirmedEta[ride.id]?.let { Text("Llegada al origen: $it min") }
                     if (!showScheduled && ride.status == RideStatus.PENDING && !fixedGpsPage) {
-                        val choice = inlineEta?.takeIf { it.first == ride.id }?.second
+                        val choice = inlineEta?.takeIf { it.first == ride.id }?.second ?: 10
                         val available = !occupied && !loading && acceptingRideId == null && error == null
                         if (!occupied) ArrivalTimeChoices(choice, available) { inlineEta = ride.id to it }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RideNavButton("Aceptar carrera", Modifier.weight(1f), active = available && choice != null,
-                                enabled = available && choice != null) { choice?.let { commitAccept(ride, it) } }
+                            RideNavButton("Aceptar carrera", Modifier.weight(1f), active = available,
+                                enabled = available) { commitAccept(ride, choice) }
                             RideNavButton("Rechazar", Modifier.weight(1f)) { rejectRide(ride) }
                         }
                     }
@@ -1424,10 +1424,10 @@ private fun ActiveCancellationDialog(number: String, canReleaseNow: Boolean, bus
 @Composable
 internal fun ArrivalTimeChoices(selected: Int?, enabled: Boolean, onChoose: (Int) -> Unit) {
     val navy = Color(0xFF112A49)
-    Text("Minutos para llegar al origen", fontWeight = FontWeight.SemiBold)
+    Text("Llegada: ${selected ?: 10} min" + if (selected == null || selected == 10) " · por defecto" else "", fontWeight = FontWeight.SemiBold)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        listOf(10, 15, 20).forEach { minutes ->
-            FilterChip(selected = selected == minutes, onClick = { onChoose(minutes) }, enabled = enabled,
+        listOf(15, 20).forEach { minutes ->
+            FilterChip(selected = selected == minutes, onClick = { onChoose(if (selected == minutes) 10 else minutes) }, enabled = enabled,
                 modifier = Modifier.weight(1f),
                 colors = FilterChipDefaults.filterChipColors(
                     labelColor = navy, selectedContainerColor = navy, selectedLabelColor = Color.White),

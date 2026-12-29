@@ -23,6 +23,8 @@ import kotlinx.serialization.json.*
 class MapProbe : Instrumentation() {
     private var bio: String? = null
     private var testOffers = false
+    private var etaScenario: String? = null
+    private var etaExpected: Int = 10
     private var testAlertHandoff = false
     private var testRouteFlow = false
     private var testRelaunchFlow = false
@@ -36,7 +38,7 @@ class MapProbe : Instrumentation() {
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; testOffers = arguments?.getString("offers") == "yes"; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; etaScenario = arguments?.getString("etaScenario"); etaExpected = arguments?.getString("etaExpected")?.toIntOrNull() ?: 10; testOffers = arguments?.getString("offers") == "yes" || etaScenario != null; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val llegada=arrivalWhatsAppMessage("  Kimberly   Wang ")
         check(llegada=="Hola, Kimberly. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia.")
@@ -702,7 +704,7 @@ class MapProbe : Instrumentation() {
                                         packet = packet.copy(files = packet.files + slot.key)
                                     }, onSend = { packet = packet.copy(state = "en_revision") })
                                     OutlinedButton(onClick = { page = DriverDestination.Online }) { Text("← Volver a Carreras en línea") }
-                                } else DispatchInbox(repo,"simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo",JsonPrimitive("105"))),showDispatchGpsSharing=true,driverPaused=paused,
+                                } else DispatchInbox(repo,etaScenario?.let { "eta-fixture-$it-$etaExpected" } ?: "simulado",modifier=if(page == DriverDestination.Online) Modifier.weight(1f) else Modifier,page=page,vehicles=listOf(Vehicle("ABC-0123","Amarillo",JsonPrimitive("105"))),showDispatchGpsSharing=true,driverPaused=paused,
                                     timedPauseUntil=pausedUntil, returnToMapRequest=returnToMapRequest, onTimedPause={ minutes ->
                                         paused=minutes>0
                                         pausedUntil=if(paused) java.time.Instant.now().plusSeconds(minutes*60L) else null
@@ -729,7 +731,8 @@ class MapProbe : Instrumentation() {
                                         if (testOffers && java.io.File(targetContext.filesDir, "test-poll-unavailable").exists()) {
                                             throw java.io.IOException("Synthetic list refresh failure")
                                         }
-                                        if (testAlertHandoff) fixture
+                                        if (etaScenario != null) fixture.take(1).map { it.copy(status = if (accepted == it.id) RideStatus.ACCEPTED else RideStatus.PENDING, noticeSeconds = if (etaScenario == "list") 0 else 60) }
+                                        else if (testAlertHandoff) fixture
                                         else if (testActiveRelease) fixture.take(1).filter { accepted != null }.map { it.copy(status = RideStatus.ACCEPTED) }
                                         else if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED))
                                         else if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "https://maps.example/pickup", destination = "Avenida de prueba", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0, originHasGps = true, originReference = "Puerta azul", destinationReference = "Entrada lateral") else it } + earlier +
@@ -738,7 +741,7 @@ class MapProbe : Instrumentation() {
                                             earlier.copy(id = "PEND-CIERRE-1", number = "TEST-CIERRE-1", status = RideStatus.ACCEPTED, driverFare = "Por confirmar"),
                                             earlier.copy(id = "PEND-CIERRE-2", number = "TEST-CIERRE-2", status = RideStatus.ACCEPTED)
                                         ) else emptyList() },
-                                    confirmAssignment = { id,minutes -> check(minutes==10); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
+                                    confirmAssignment = { id,minutes -> check(minutes == etaExpected); check(testOffers); check(accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id); if (etaScenario != null) android.util.Log.i("MapProbe","ETA confirmed $id $minutes") },
                                     rejectAssignment = { id -> check(testOffers && id == "TEST-001"); released = id; true },
                                     confirmBroadcast = { id,minutes -> check(testOffers && released == id && minutes == 10 && accepted == null); accepted = id; android.util.Log.i("MapProbe","mock accepted " + id) },
                                     readPassenger = { id ->

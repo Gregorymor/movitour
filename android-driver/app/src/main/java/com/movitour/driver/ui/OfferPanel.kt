@@ -170,7 +170,7 @@ internal fun OfferPanel(ride:AssignedRide,fix:Location?,seconds:Int,eta:Int?,val
                         ArrivalTimeChoices(eta,valid,choose)
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(enabled=valid,onClick=reject,modifier=Modifier.heightIn(min=50.dp),contentPadding=PaddingValues(12.dp)) {Text(if(ride.broadcast) "Omitir" else "Rechazar")}
-                            Button(enabled=valid && eta!=null,onClick=accept,modifier=Modifier.weight(1f).heightIn(min=50.dp),
+                            Button(enabled=valid,onClick=accept,modifier=Modifier.weight(1f).heightIn(min=50.dp),
                                 colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=ink,disabledContainerColor=Color(0xFFFFEDB1),disabledContentColor=Color(0xFF685628))) {
                                 Text(if(ride.driverFare.startsWith("$")) "Aceptar por "+ride.driverFare else "Aceptar carrera", fontWeight=FontWeight.Bold)
                             }

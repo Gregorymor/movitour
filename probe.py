@@ -169,7 +169,7 @@ def test_offer_and_checkout():
  offer_screen=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
  minutes={n.get('text'):tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
           for n in offer_screen.iter('node') if re.fullmatch(r'\d+',n.get('text',''))}
- assert set(minutes)=={'10','15','20'},minutes
+ assert set(minutes)=={'15','20'},minutes
  assert len({(b[1],b[3]) for b in minutes.values()})==1,minutes
  first_countdown=next(int(re.search(r'\d+',n.get('text')).group()) for n in offer_screen.iter('node') if n.get('text','').startswith('Responde en'))
  assert 41 <= first_countdown <= 60,first_countdown
@@ -202,8 +202,7 @@ def test_offer_and_checkout():
  # Take the previously released offer from En espera, not an assigned ride.
  find('Disponibles',True)
  find('En espera',True)
- find('Minutos para llegar al origen')
- find('10',True)
+ find('Llegada: 10 min · por defecto',exact=True)
  find('Aceptar carrera',True)
  find('Carrera confirmada')
  find('Tu tarifa: $8.00',exact=True)
@@ -1052,9 +1051,37 @@ def test_phone_approval():
  adb('shell','run-as',app,'rm','-f','files/qa-phone-mode')
  print('OK teléfono vigente hasta aprobación, solicitud pendiente, rechazo y aprobación, legacy solo lectura, cero SMS/red externa',flush=True)
 
+def test_eta_defaults():
+ # Real Compose offer and available-list controls; only synthetic assignments.
+ for scenario,minutes in [('popup',10),('popup',15),('list',20),('list',10)]:
+  adb('shell','am','force-stop',app)
+  adb('logcat','-c')
+  adb('shell','run-as',app,'rm','-f','files/test-poll-unavailable')
+  adb('shell','am','instrument','-e','etaScenario',scenario,'-e','etaExpected',str(minutes),app+'.test/com.movitour.driver.MapProbe')
+  if scenario=='list':
+   find('Disponibles',True,exact=True)
+   find('TEST-001',exact=True)
+  else:
+   find('Nueva carrera',exact=True)
+  find('Llegada: 10 min · por defecto',exact=True)
+  labels={n.get('text','') for n in ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml')).iter('node')}
+  assert {'15','20'} <= labels and '10' not in labels,labels
+  assert b'ETA confirmed' not in adb('logcat','-d','-s','MapProbe:I')
+  if minutes!=10:
+   tap_transition(str(minutes),'Llegada: '+str(minutes)+' min')
+  shot('eta-'+scenario+'-'+str(minutes))
+  find('Aceptar por $8.00' if scenario=='popup' else 'Aceptar carrera',True,exact=True)
+  for _ in range(10):
+   log=adb('logcat','-d','-s','MapProbe:I')
+   if ('ETA confirmed TEST-001 '+str(minutes)).encode() in log:break
+   time.sleep(1)
+  assert log.count(b'ETA confirmed TEST-001 ')==1 and ('ETA confirmed TEST-001 '+str(minutes)).encode() in log,log
+  assert_no_driver_crash()
+  print('OK ETA',scenario,minutes,flush=True)
+
 errors=[]
 all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([("VIPER inicia al notificar llegada",test_arrival_template),("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
+for name,test in ([("Aceptar 10 min por defecto, 15/20 opcionales",test_eta_defaults),("VIPER inicia al notificar llegada",test_arrival_template),("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
