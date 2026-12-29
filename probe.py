@@ -71,7 +71,12 @@ for perm in ['COARSE','FINE']:adb('shell','pm','grant',app,'android.permission.A
 adb('shell','settings','put','secure','anr_show_background','0')
 adb('logcat','-c')
 adb('shell','am','start','-W','-n',app+'/.MainActivity')
-find('Bienvenido a Movitour')
+try:
+ find('Bienvenido a Movitour')
+ assert_no_driver_crash()
+except Exception:
+ print(adb('logcat','-b','crash','-d').decode(errors='replace')[-12000:],flush=True)
+ raise
 shot('inicio')
 def open_panel(control, expected):
  # On the first launch, Android may discard a tap during window focus transition.

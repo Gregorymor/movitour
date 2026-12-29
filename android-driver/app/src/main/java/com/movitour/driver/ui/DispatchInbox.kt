@@ -367,6 +367,8 @@ internal fun DispatchInbox(
     val yellow = Color(0xFFFFCF27)
     val pendingRides = rides.filter { it.status == RideStatus.PENDING && !isScheduledRide(it, now) && (!driverPaused || !it.broadcast) }
     val occupied = street.active || street.busy || rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it, now) }
+    // A street ride can preview offers but must never accept them while occupied.
+    val streetPreview = street.active && !driverPaused
     val queuedAssignments = pendingRides.filterNot { it.broadcast }.sortedBy { it.requestedTime }
     val freeOffers = pendingRides.filter { it.broadcast }
     var offersTab by remember { mutableStateOf(false) }
@@ -381,9 +383,9 @@ internal fun DispatchInbox(
             offer = null
         }
     }
-    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { Triple(it.id,it.noticeSeconds,it.relaunch?.evento) }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, scheduledNotice, alertRideId) {
+    LaunchedEffect(driverPaused, foreground, page, showScheduled, pendingRides.map { Triple(it.id,it.noticeSeconds,it.relaunch?.evento) }, loading, error, picker, acceptingRideId, offer, detailsForId, occupied, streetPreview, scheduledNotice, alertRideId) {
         if (alertRideId != null) return@LaunchedEffect
-        if (driverPaused || !foreground || page != DriverDestination.Online || occupied || loading || error != null || detailsForId != null || scheduledNotice != null ||
+        if (driverPaused || !foreground || page != DriverDestination.Online || (occupied && !streetPreview) || loading || error != null || detailsForId != null || scheduledNotice != null ||
             picker != null || acceptingRideId != null || offer != null) return@LaunchedEffect
         val ride = pendingRides.firstOrNull { it.id !in offeredIds && (!relaunches.alreadyPresented(it.id) || deadlines?.containsKey(it.id)==true) && (it.noticeSeconds ?: 60) > 0 && (deadlines?.get(it.id) ?: Long.MAX_VALUE)>SystemClock.elapsedRealtime() && !isScheduledRide(it, java.time.Instant.now()) && (it.scheduledRelease != null || rideLocalDay(it.requestedTime) == today) } ?: return@LaunchedEffect
         offeredIds.add(ride.id)
@@ -398,7 +400,7 @@ internal fun DispatchInbox(
         // If Android already posted the alert, leave it and its sound running.
         if(end>SystemClock.elapsedRealtime()) offer=ride.id to end
     }
-    LaunchedEffect(alertRideId, alertExpiry, alertRelaunchEvent, checkedAlert, foreground, page, loading, assignmentsLoaded, error, driverPaused, acceptingRideId) {
+    LaunchedEffect(alertRideId, alertExpiry, alertRelaunchEvent, checkedAlert, foreground, page, loading, assignmentsLoaded, error, driverPaused, acceptingRideId, streetPreview, street.busy) {
         val id = alertRideId ?: return@LaunchedEffect
         val verified = checkedAlert?.takeIf { it.id == id && it.expiry == alertExpiry } ?: return@LaunchedEffect
         if (!foreground || page != DriverDestination.Online || loading || !assignmentsLoaded || error != null || acceptingRideId != null) return@LaunchedEffect
@@ -406,11 +408,12 @@ internal fun DispatchInbox(
         val instant = java.time.Instant.now()
         val target = verified.rides.firstOrNull { it.id == id }
         val pending = target?.takeIf { it.status == RideStatus.PENDING && !isScheduledRide(it,instant) && (!driverPaused || !it.broadcast) }
-        val verifiedOccupied = street.active || street.busy || verified.rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it,instant) }
+        if (street.busy && !street.active) return@LaunchedEffect
+        val verifiedOccupied = verified.rides.any { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED,RideStatus.BOARDED) && !isScheduledRide(it,instant) }
         // A real relaunch can reach the native alert before a foreground read has converged.
         // Never consume or mark unavailable on that initial absence; recheck briefly.
         val eventMissing = alertRelaunchEvent != null && relaunches.event(id) == null
-        if (!alertWasScheduled && alertRelaunchEvent != null && (pending == null || eventMissing) && !driverPaused && !verifiedOccupied &&
+        if (!alertWasScheduled && alertRelaunchEvent != null && (pending == null || eventMissing) && !driverPaused && (!verifiedOccupied || streetPreview) &&
             nowMs < minOf(alertExpiry, handoffStartedAt + 9_000L)) {
             onAlertDecision?.invoke("waiting_snapshot rows=${verified.rides.size} target=${target!=null}")
             return@LaunchedEffect
@@ -422,12 +425,12 @@ internal fun DispatchInbox(
                 offer = null
                 showScheduled = false
                 // If another trip is active, view the reservation without replacing it.
-                if (!verifiedOccupied || featuredRide?.id == id) focusedRideId = id
+                if ((!street.active && !verifiedOccupied) || featuredRide?.id == id) focusedRideId = id
                 detailsForId = id
                 onAlertHandled()
                 return@LaunchedEffect
             }
-            if (!alertWasScheduled && pending != null && !verifiedOccupied && (pending.noticeSeconds ?: 60) > 0 && alertRelaunchEvent == relaunches.event(id)) {
+            if (!alertWasScheduled && pending != null && (!verifiedOccupied || streetPreview) && (pending.noticeSeconds ?: 60) > 0 && alertRelaunchEvent == relaunches.event(id)) {
                 val end = minOf(alertExpiry, deadlines?.get(id) ?: alertExpiry,
                     nowMs + (pending.noticeSeconds ?: OFFER_WINDOW_SECONDS) * 1000L)
                 if (end > nowMs) {
@@ -562,7 +565,7 @@ internal fun DispatchInbox(
                 }
                 val list = if (offersTab) freeOffers else queuedAssignments
                 if (occupied) Text("Termina tu carrera actual antes de aceptar otra.", fontWeight = FontWeight.SemiBold)
-                val resumable = if (offersTab && action != "Rechazar") started
+                val resumable = if (!street.active && offersTab && action != "Rechazar") started
                     .filter { !it.broadcast && (rideLocalDay(it.requestedTime) != today || it.id != featuredRide?.id) }
                     .sortedBy { it.requestedTime } else emptyList()
                 if (error == null && resumable.isNotEmpty()) {
@@ -590,10 +593,10 @@ internal fun DispatchInbox(
                     val available = !occupied && !loading && acceptingRideId == null
                     if (action != "Rechazar" && !occupied) ArrivalTimeChoices(choice, available) { inlineEta = ride.id to it }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (action != "Rechazar") Button(enabled = available && choice != null,
+                        if (!street.active && action != "Rechazar") Button(enabled = available && choice != null,
                             onClick = { choice?.let { commitAccept(ride, it) } },
                             colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text("Aceptar carrera") }
-                        if (action != "Aceptar") TextButton(onClick = { rejectRide(ride) }) { Text("Rechazar") }
+                        if (!street.active && action != "Aceptar") TextButton(onClick = { rejectRide(ride) }) { Text("Rechazar") }
                     }
                     HorizontalDivider()
                 }
@@ -606,7 +609,7 @@ internal fun DispatchInbox(
         // A previous dialog's cleanup must not clear the next offer queued by another effect.
         if (offerSnapshot != null && offeredRide == null && offer == offerSnapshot && foreground && assignmentsLoaded && !loading && error == null) { offer = null; explicitNativeOffer = false }
     }
-    offeredRide?.let { ride ->
+    if (!street.active) offeredRide?.let { ride ->
         val active = offer?.takeIf { it.first == ride.id }
         val valid = pendingRides.any { it.id == ride.id } && error == null && !loading && acceptingRideId == null && !occupied
         key(ride.id) {
@@ -1297,26 +1300,22 @@ internal fun DispatchInbox(
         }
     }
     }
-    var closeStreet by remember { mutableStateOf(false) }
+
     if (fixedGpsPage && !showScheduled && street.notice.isNotEmpty()) {
         TextButton(onClick={street.notice=""}) { Text(street.notice,color=navy) }
     }
     if (fixedGpsPage && !showScheduled && street.active) {
-        val display=remember(now,street.id){street.display()}
-        Surface(Modifier.fillMaxWidth(),color=Color(0xFF092127),shape=MaterialTheme.shapes.large) {
-            Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f)){
-                    Text("CALLE · PRUEBA · NO COBRAR",color=Color(0xFF74E8C6),fontSize=11.sp)
-                    Text(display.first,color=Color(0xFFFFE246),fontWeight=FontWeight.Bold,fontSize=36.sp)
-                    Text(display.second,color=Color.White,fontSize=13.sp)
-                }
-                Button(enabled=!street.busy,onClick={closeStreet=true},colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFCA56),contentColor=navy)){ Text("Finalizar") }
-            }
-        }
-        if(closeStreet) AlertDialog(onDismissRequest={closeStreet=false},title={Text("¿Finalizar carrera de calle?")},
-            text={Text(display.first+" de prueba · "+display.second)},
-            confirmButton={TextButton(onClick={closeStreet=false;scope.launch{street.request(context,"fin")}}){Text("Finalizar y avisar")}},
-            dismissButton={TextButton(onClick={closeStreet=false}){Text("Seguir ocupado")}})
+        StreetPanel(street, now, streetPreview && error==null, pendingRides, offeredRide, driverOfferFix,
+            onPreview={ broadcast ->
+                offersTab=broadcast
+                picker="Disponibles"
+                offer=null
+                explicitNativeOffer=false
+            }, onFinished={
+                offer=null
+                explicitNativeOffer=false
+                refresh++
+            })
     } else if (fixedGpsPage && !showScheduled && occupied && featuredRide == null && !street.busy) {
             Text("Tienes carreras aceptadas por cerrar. Ve a Disponibles → En espera para retomarlas.",color=navy,style=MaterialTheme.typography.labelMedium)
         }
@@ -1688,4 +1687,53 @@ private fun OfferRouteBlock(label: String, address: String, tint: Color, navy: C
                 style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+@Composable
+private fun StreetPanel(street:com.movitour.driver.data.Street, now:java.time.Instant,
+    streetPreview:Boolean,pendingRides:List<AssignedRide>,offeredRide:AssignedRide?,
+    driverOfferFix:android.location.Location?,onPreview:(Boolean)->Unit,onFinished:()->Unit) {
+    val scope=rememberCoroutineScope()
+    val context=LocalContext.current
+    val navy=Color(0xFF112A49)
+    var closeStreet by remember { mutableStateOf(false) }
+        val display=remember(now,street.id){street.display()}
+        if (streetPreview && pendingRides.isNotEmpty()) {
+            val preview = offeredRide ?: pendingRides.last()
+            val distance = pickupDistanceLabel(preview,driverOfferFix)
+            Surface(onClick = {
+                onPreview(preview.broadcast)
+                context.getSystemService(android.app.NotificationManager::class.java).cancel(preview.id.hashCode())
+            },modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium,
+                color=Color(0xFFFFF1C4),contentColor=navy) {
+                Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(if(pendingRides.size==1) "Central · 1 disponible" else "Central · "+pendingRides.size+" disponibles",Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                        Text("Ver detalles ›",fontWeight=FontWeight.Bold)
+                    }
+                    Text(preview.origin.ifBlank { "Origen por confirmar" }+" → "+preview.destination.ifBlank { "Destino por confirmar" },
+                        maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text((if(preview.broadcast) "Enviada " else "Abordaje ")+ecuadorRideDate(preview.requestedTime)+
+                        (distance?.let { " · "+it } ?: ""),style=MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Surface(Modifier.fillMaxWidth(),color=Color(0xFF092127),shape=MaterialTheme.shapes.large) {
+            Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text("CALLE · PRUEBA · NO COBRAR",color=Color(0xFF74E8C6),fontSize=11.sp)
+                    Text(display.first,color=Color(0xFFFFE246),fontWeight=FontWeight.Bold,fontSize=36.sp)
+                    Text(display.second,color=Color.White,fontSize=13.sp)
+                }
+                Button(enabled=!street.busy,onClick={closeStreet=true},colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFCA56),contentColor=navy)){ Text("Finalizar") }
+            }
+        }
+        if(closeStreet) AlertDialog(onDismissRequest={closeStreet=false},title={Text("¿Finalizar carrera de calle?")},
+            text={Text(display.first+" de prueba · "+display.second)},
+            confirmButton={TextButton(onClick={closeStreet=false;scope.launch{
+                if(street.request(context,"fin")) {
+                    onFinished()
+                }
+            }}){Text("Finalizar y avisar")}},
+            dismissButton={TextButton(onClick={closeStreet=false}){Text("Seguir ocupado")}})
 }

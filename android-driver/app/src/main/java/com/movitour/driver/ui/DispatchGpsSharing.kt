@@ -24,6 +24,7 @@ internal fun isUsableDispatchFix(fix: Location?, now: Long): Boolean = fix != nu
 @Composable
 internal fun DispatchGpsConsent(repository: DispatchRideRepository, driver: String, paused: Boolean, ready: Boolean): Boolean {
     val context = LocalContext.current
+    StreetLifecycle(repository,ready)
     val prefs = remember(context) { context.getSharedPreferences("location-disclosure-v2",Context.MODE_PRIVATE) }
     fun hasFine() = context.checkSelfPermission(ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     var consent by remember(repository) { mutableStateOf(prefs.getBoolean(driver,false)) }
@@ -63,4 +64,18 @@ internal fun DispatchGpsConsent(repository: DispatchRideRepository, driver: Stri
     if (ready && resumed && !ask && !permissionPending && (!consent || !precise) && !DispatchLocationService.active)
         TextButton(onClick={ask=true}) { Text(if(consent) "Permitir ubicación precisa" else "Activar GPS") }
     return ready && (ask || permissionPending)
+}
+
+@Composable
+private fun StreetLifecycle(repository:DispatchRideRepository,ready:Boolean) {
+    val app=LocalContext.current.applicationContext
+    LaunchedEffect(repository,ready) {
+        if(!ready) return@LaunchedEffect
+        val street=repository.street
+        while(!street.request(app,"estado")) kotlinx.coroutines.delay(15000L)
+        while(true) {
+            street.tick(app)
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
 }
