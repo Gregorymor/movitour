@@ -77,6 +77,7 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                          driverId: String?, onSelect: (DriverDestination) -> Unit,
                          dispatchEmergencyDialer: ((Intent) -> Unit)? = null,
                          sendFleetSafetyAlert: (suspend () -> Boolean)? = null,
+                         readStreetReceipt: (suspend () -> com.movitour.driver.data.StreetReceipt?)? = null,
                          content: @Composable (() -> Unit) -> Unit) {
     if (!enabled) { content({}); return }
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -87,6 +88,26 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val navy = Color(0xFF112A49)
+    var showReceipt by remember(driverId) { mutableStateOf(false) }
+    var receiptLoading by remember(driverId) { mutableStateOf(false) }
+    var receiptError by remember(driverId) { mutableStateOf(false) }
+    var receipt by remember(driverId) { mutableStateOf<com.movitour.driver.data.StreetReceipt?>(null) }
+    if (showReceipt && driverId != null && readStreetReceipt != null) {
+        LaunchedEffect(driverId,showReceipt) {
+            receiptLoading=true; receiptError=false; receipt=null
+            try { receipt=readStreetReceipt() }
+            catch (e:kotlinx.coroutines.CancellationException) { throw e }
+            catch (_:Exception) { receiptError=true }
+            finally { receiptLoading=false }
+        }
+        val saved=receipt
+        if(saved!=null) StreetReceiptDialog(saved) { showReceipt=false;receipt=null }
+        else AlertDialog(onDismissRequest={ showReceipt=false },containerColor=Color.White,
+            title={ Text("Último recibo · Calle",color=navy) },
+            text={ if(receiptLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else Text(if(receiptError) "No se pudo consultar el recibo. Comprueba tu conexión y vuelve a intentar." else "No tienes carreras Calle finalizadas.") },
+            confirmButton={ TextButton(onClick={showReceipt=false}){Text("Cerrar")} })
+    }
     var showMeter by remember(driverId) { mutableStateOf(false) }
     if (showMeter && driverId != null) {
         var info by remember { mutableStateOf("") }
@@ -194,7 +215,10 @@ internal fun DriverDrawer(current: DriverDestination, enabled: Boolean, client: 
                 }
                 entry("Inicio", Icons.Outlined.Home, DriverDestination.Home)
                 entry("Ciudad · Carreras en línea", Icons.Outlined.DirectionsCar, DriverDestination.Online)
-                entry("Mis carreras", Icons.Outlined.Assignment, DriverDestination.Completed)
+                entry("Mis carreras · Central", Icons.Outlined.Assignment, DriverDestination.Completed)
+                if(driverId!=null && readStreetReceipt!=null) entry("Último recibo · Calle", Icons.Outlined.Description) {
+                    scope.launch { drawer.close(); receiptLoading=true; showReceipt=true }
+                }
                 entry("Cartera · Mi cuenta", Icons.Outlined.AccountBalanceWallet, DriverDestination.Account)
                 entry("Chat", Icons.Outlined.Chat, DriverDestination.Chat)
                 entry("Notificaciones", Icons.Outlined.Notifications, DriverDestination.Alerts)

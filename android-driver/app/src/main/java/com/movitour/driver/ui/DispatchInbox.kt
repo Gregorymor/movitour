@@ -1322,7 +1322,14 @@ internal fun DispatchInbox(
     }
     }
 
-    if (fixedGpsPage && !showScheduled && street.notice.isNotEmpty()) {
+    // Completion is a one-time receipt dialog, not residual text over the next assignment.
+    val centralTakesPriority = featuredRide != null || started.isNotEmpty() || pendingRides.isNotEmpty()
+    LaunchedEffect(centralTakesPriority,street.completedReceipt) {
+        if (centralTakesPriority) { street.dismissReceipt(); street.notice="" }
+    }
+    if (fixedGpsPage && !showScheduled && !centralTakesPriority && !street.active)
+        street.completedReceipt?.let { StreetReceiptDialog(it,street::dismissReceipt) }
+    if (fixedGpsPage && !showScheduled && !centralTakesPriority && street.notice.isNotEmpty()) {
         TextButton(onClick={street.notice=""}) { Text(street.notice,color=navy) }
     }
     if (fixedGpsPage && !showScheduled && street.active) {

@@ -1080,9 +1080,31 @@ def test_eta_defaults():
   assert b'Calle VIP: raw 0.45 / 1.98, final 2.50 / 5.95, legacy 4.03' in log
   print('OK ETA',scenario,minutes,flush=True)
 
+def test_street_receipt():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','receiptFlow','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Central · En camino',exact=True)
+ find('Menú',tap=True,exact=True)
+ find('Mis carreras · Central',exact=True)
+ find('Último recibo · Calle',tap=True,exact=True)
+ find('Recibo · Carrera Calle',exact=True)
+ find('$8.31',exact=True)
+ find('12.922 km',exact=True)
+ find('PRUEBA · NO COBRAR · SIN VALOR FISCAL',exact=True)
+ find('Compartir recibo',exact=True)
+ shot('recibo-calle')
+ find('Cerrar',tap=True,exact=True)
+ find('Central · En camino',exact=True)
+ find('TEST-CENTRAL-001',exact=True)
+ log=adb('logcat','-d','-s','MapProbe:I')
+ assert b'Calle receipt: confirmed amount' in log and b'Loaded synthetic saved Calle receipt' in log
+ assert_no_driver_crash()
+ print('OK receipt menu, exact data, sharing action, Central unchanged after dismissal',flush=True)
+
 errors=[]
 all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([("Aceptar 10 min por defecto, 15/20 opcionales",test_eta_defaults),("VIPER inicia al notificar llegada",test_arrival_template),("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
+for name,test in ([("Recibo Calle separado de Central",test_street_receipt),("Aceptar 10 min por defecto, 15/20 opcionales",test_eta_defaults),("VIPER inicia al notificar llegada",test_arrival_template),("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)

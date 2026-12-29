@@ -23,6 +23,7 @@ import kotlinx.serialization.json.*
 class MapProbe : Instrumentation() {
     private var bio: String? = null
     private var testOffers = false
+    private var testReceipt = false
     private var etaScenario: String? = null
     private var etaExpected: Int = 10
     private var testAlertHandoff = false
@@ -38,7 +39,7 @@ class MapProbe : Instrumentation() {
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; etaScenario = arguments?.getString("etaScenario"); etaExpected = arguments?.getString("etaExpected")?.toIntOrNull() ?: 10; testOffers = arguments?.getString("offers") == "yes" || etaScenario != null; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testReceipt=arguments?.getString("receiptFlow")=="yes"; testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; etaScenario = arguments?.getString("etaScenario"); etaExpected = arguments?.getString("etaExpected")?.toIntOrNull() ?: 10; testOffers = arguments?.getString("offers") == "yes" || etaScenario != null; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val vipTariff=Json.parseToJsonElement("""{"base":0.45,"minima":2.50,"precioKm":0.45,"precioEspera":0.10,"recargo":0,"formula":"vip_efectivo_v2","version":1}""").jsonObject
         val legacyTariff=Json.parseToJsonElement("""{"base":2.50,"minima":2.50,"precioKm":0.45,"precioEspera":0.10,"recargo":0}""").jsonObject
@@ -49,6 +50,16 @@ class MapProbe : Instrumentation() {
         check(fare(vipTariff,10000000,10,true)=="5.95")
         check(fare(legacyTariff,2073000,6,false)=="4.03")
         android.util.Log.i("MapProbe","Calle VIP: raw 0.45 / 1.98, final 2.50 / 5.95, legacy 4.03")
+        val receiptRow=Json.parseToJsonElement("""{"id":"00000000-0000-0000-0000-000000000001","unidad":"105","fin":"2026-12-29T21:59:00+00:00","importe_prueba":8.31,"distancia_mm":12922000,"espera_min":0,"parcial":false}""")
+        val receipt=checkNotNull(com.movitour.driver.data.StreetReceipt.read(receiptRow))
+        check(receipt.amount=="8.31" && receipt.distance=="12.922" && receipt.minutes==0L)
+        check(receipt.dateLabel=="29/12/2026 · 16:59:00" && receipt.unit=="105")
+        check(com.movitour.driver.data.StreetReceipt.read(JsonNull)==null)
+        val share=streetReceiptShareIntent(receipt)
+        check(share.action==Intent.ACTION_SEND && share.type=="text/plain")
+        val shared=share.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        check(shared.contains("CARRERA CALLE") && shared.contains("NO COBRAR") && shared.contains("8.31") && shared.contains("12.922") && !shared.contains("Tarifa a cobrar"))
+        android.util.Log.i("MapProbe","Calle receipt: confirmed amount, Ecuador date, explicit share, no fiscal value")
         val llegada=arrivalWhatsAppMessage("  Kimberly   Wang ")
         check(llegada=="Hola, Kimberly. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia.")
         check(arrivalWhatsAppMessage("  *María-José*   Pérez").startsWith("Hola, María-José."))
@@ -113,6 +124,24 @@ class MapProbe : Instrumentation() {
             android.Manifest.permission.HIDE_OVERLAY_WINDOWS, targetContext.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         val activity = startActivitySync(Intent(targetContext,MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        if(testReceipt) {
+            runOnMainSync {
+                activity.setContent { MaterialTheme {
+                    DriverDrawer(DriverDestination.Online,true,null,"fixture-receipt",{},readStreetReceipt={
+                        android.util.Log.i("MapProbe","Loaded synthetic saved Calle receipt")
+                        receipt
+                    }) { openMenu ->
+                        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                            DriverTopBar(openMenu)
+                            Text("Central · En camino")
+                            Text("TEST-CENTRAL-001")
+                        }
+                    }
+                } }
+            }
+            Thread.sleep(120000)
+            finish(0,Bundle());return
+        }
         if (bio != null) {
             try {
                 runOnMainSync { activity.setContent { androidx.compose.material3.Text("Prueba de huella") } }

@@ -348,7 +348,7 @@ private fun DriverApp(rideAlert: RideAlertTarget?, clearRideAlert: () -> Unit, s
             }
             else -> destination = it
         }
-    }, sendFleetSafetyAlert = fleetSafetySender) { openMenu ->
+    }, sendFleetSafetyAlert = fleetSafetySender, readStreetReceipt = session?.first?.let { repo -> suspend { repo.street.latestReceipt() } }) { openMenu ->
     val chatPage = session != null && destination in listOf(DriverDestination.Chat, DriverDestination.PassengerChat)
     Scaffold(topBar = {
         if (session != null && !chatPage) {

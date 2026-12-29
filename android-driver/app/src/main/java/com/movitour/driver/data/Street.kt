@@ -34,6 +34,14 @@ internal class Street(private val client: SupabaseClient, private val prefs: and
     var busy by mutableStateOf(false)
         private set
     var notice by mutableStateOf("")
+    var completedReceipt by mutableStateOf<StreetReceipt?>(null)
+        private set
+    fun dismissReceipt() { completedReceipt=null }
+    suspend fun latestReceipt(): StreetReceipt? {
+        val result=withTimeout(12000L) { client.postgrest.rpc("viper_calle_v1",buildJsonObject { put("accion","recibo_vip_v2") }).decodeAs<JsonObject>() }
+        check(result["ok"]?.jsonPrimitive?.booleanOrNull==true)
+        return StreetReceipt.read(result["recibo"])
+    }
     private var tariff = JsonObject(emptyMap())
     private var previous = longArrayOf(0,0,0)
     private var lastSave = 0L
@@ -91,6 +99,7 @@ internal class Street(private val client: SupabaseClient, private val prefs: and
                 prefs.edit().remove("calle:"+id).apply()
             }
             if(next.isNotEmpty()){
+                completedReceipt=null
                 val incoming=response.getValue("tarifa").jsonObject
                 if(response["nuevo"]?.jsonPrimitive?.booleanOrNull==true && incoming["formula"]?.jsonPrimitive?.contentOrNull!="vip_efectivo_v2") error("unexpected tariff")
                 tariff=incoming
@@ -99,12 +108,13 @@ internal class Street(private val client: SupabaseClient, private val prefs: and
                 notice=""
             } else {
                 id=""
+                notice=""
                 if(closing) {
-                    val amount=response.getValue("importe_prueba").jsonPrimitive.content.toBigDecimal().setScale(2,RoundingMode.HALF_UP)
-                    val mm=response.getValue("distancia_mm").jsonPrimitive.long
-                    val minutes=response.getValue("espera_min").jsonPrimitive.long
-                    val partial=response.getValue("parcial").jsonPrimitive.boolean
-                    notice="Calle finalizada · $"+amount.toPlainString()+" de prueba · "+streetDistanceLabel(mm,minutes,partial)+" · Despacho avisado"
+                    completedReceipt=runCatching { StreetReceipt.read(response["recibo"]) }.getOrNull()
+                    if(completedReceipt==null) {
+                        // Older server or receipt temporarily unavailable: do not present an estimate as a receipt.
+                        android.widget.Toast.makeText(context,"Carrera Calle finalizada. Consulta el recibo desde Menú.",android.widget.Toast.LENGTH_LONG).show()
+                    }
                 }
             }
             return true
