@@ -57,6 +57,8 @@ public final class TripMeter implements SensorEventListener {
         meter.minuteMode = meter.pulse25 = true;
     }
     private final boolean recovered;
+    public static boolean isMeasuring(String id) { return current != null && current.id.equals(id); }
+    public static boolean canBegin(String id) { return current == null || isMeasuring(id); }
     public static void begin(Context context, String id, boolean recovered) {
         if (current == null || !current.id.equals(id)) { reset(); current = new TripMeter(context,id,recovered); }
     }

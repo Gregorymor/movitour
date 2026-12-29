@@ -327,12 +327,15 @@ class MapProbe : Instrumentation() {
                     MaterialTheme {
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                             DispatchInbox(repo,"arrival-fixture",modifier=Modifier.weight(1f),
+                                meterGpsActive=true,
                                 readAssignments={listOf(ride.copy(waitingForPassenger=waiting))},readPassenger={null},
                                 waitAssignment={id -> check(id==ride.id && !waiting); waiting=true; android.util.Log.i("MapProbe","arrival stage once");true},
                                 readActiveWhatsAppContact={id->check(id==ride.id);com.movitour.driver.data.ActiveWhatsAppContact("  Kimberly   Wang ","0990000002")},
                                 openArrivalWhatsApp={num,msg->
                                     check(num=="593990000002" && msg==arrivalWhatsAppMessage("Kimberly Wang") && waiting)
                                     check(arrivalWhatsAppUri(num,msg).getQueryParameter("text")==msg)
+                                    check(com.movitour.driver.meter.TripMeter.isMeasuring(ride.id)) { "VIPER debe arrancar antes de abrir WhatsApp" }
+                                    android.util.Log.i("MapProbe","arrival meter started before WhatsApp")
                                     android.util.Log.i("MapProbe","arrival draft exact 10 minutes not sent")
                                     false
                                 })
