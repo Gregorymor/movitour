@@ -191,6 +191,91 @@ class MapProbe : Instrumentation() {
                         },onEmail={error("Email not touched")})
                 } } }
             }
+            // Test actual Compose accessibility actions, not transient screen coordinates.
+            fun nodes(root:android.view.accessibility.AccessibilityNodeInfo?):List<android.view.accessibility.AccessibilityNodeInfo> {
+                if(root==null) return emptyList()
+                return listOf(root)+(0 until root.childCount).flatMap{nodes(root.getChild(it))}
+            }
+            fun scan()=nodes(uiAutomation.rootInActiveWindow)
+            fun awaitNode(label:String,timeout:Long=30_000L):android.view.accessibility.AccessibilityNodeInfo {
+                val end=android.os.SystemClock.elapsedRealtime()+timeout
+                while(android.os.SystemClock.elapsedRealtime()<end){
+                    scan().firstOrNull{it.text?.toString()==label || it.contentDescription?.toString()==label}?.let{return it}
+                    Thread.sleep(250)
+                }
+                error("UI missing: "+label+" ; "+scan().mapNotNull{it.text})
+            }
+            fun click(label:String) {
+                val end=android.os.SystemClock.elapsedRealtime()+20_000L
+                while(android.os.SystemClock.elapsedRealtime()<end) {
+                    var node:android.view.accessibility.AccessibilityNodeInfo?=awaitNode(label)
+                    while(node!=null){
+                        if(node.isEnabled && node.isClickable && node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) return
+                        node=node.parent
+                    }
+                    Thread.sleep(300)
+                }
+                error("Could not activate UI: "+label)
+            }
+            fun disabled() {
+                val initial=awaitNode("Solicitar cambio de teléfono")
+                val bounds=android.graphics.Rect();initial.getBoundsInScreen(bounds)
+                check(initial.isVisibleToUser && bounds.width()>0 && bounds.height()>0)
+                var node:android.view.accessibility.AccessibilityNodeInfo?=initial
+                var foundDisabled=false
+                while(node!=null) {
+                    if(!node.isEnabled) foundDisabled=true
+                    check(!(node.isEnabled&&node.isClickable)){"Pending phone UI unexpectedly clickable"}
+                    node=node.parent
+                }
+                check(foundDisabled){"Missing disabled ancestor"}
+                check(!initial.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+                Thread.sleep(300)
+                check(scan().none{it.text?.toString()=="Cambiar teléfono de contacto"})
+            }
+            fun snapshot(name:String) {
+                uiAutomation.takeScreenshot()?.let{bitmap->
+                    java.io.File(targetContext.filesDir,name+".png").outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+                    bitmap.recycle()
+                }
+            }
+            fun request(number:String) {
+                click("Solicitar cambio de teléfono")
+                awaitNode("Cambiar teléfono de contacto")
+                val end=android.os.SystemClock.elapsedRealtime()+10_000L
+                var entered=false
+                while(android.os.SystemClock.elapsedRealtime()<end&&!entered) {
+                    val edit=scan().firstOrNull{it.isEditable&&it.isEnabled}
+                    if(edit!=null) entered=edit.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,Bundle().apply{
+                        putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,number)
+                    })
+                    if(!entered)Thread.sleep(300)
+                }
+                check(entered){"No editable phone field"}
+                awaitNode(number)
+                click("Solicitar cambio")
+                awaitNode("Nuevo número pendiente de aprobación: +593"+number.drop(1))
+                awaitNode("+593900000000")
+                check(scan().none{it.text?.toString()=="+593"+number.drop(1)})
+                disabled()
+            }
+            try {
+                awaitNode("+593900000000")
+                if(runCatching{mode.readText().trim()}.getOrDefault("")=="legacy") {
+                    disabled();snapshot("telefono-legacy-solo-lectura")
+                } else {
+                    request("0987654321");snapshot("telefono-pendiente")
+                    mode.writeText("reject")
+                    awaitNode("La última solicitud no fue aprobada.",40_000L)
+                    awaitNode("+593900000000");snapshot("telefono-rechazado")
+                    request("0987654322");mode.writeText("approve")
+                    awaitNode("La última solicitud fue aprobada.",40_000L)
+                    awaitNode("+593987654322");snapshot("telefono-aprobado")
+                    runOnMainSync{check(requests==2){"unexpected request count"}}
+                }
+                android.util.Log.i("MapProbe","PHONE QA PASS exact UI actions, no real network/SMS")
+                finish(0,Bundle())
+            }catch(t:Throwable){android.util.Log.e("MapProbe","PHONE QA FAIL",t);finish(1,Bundle())}
             return
         }
         if(testRouteFooter) {
