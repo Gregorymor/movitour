@@ -1027,6 +1027,25 @@ def test_phone_approval():
  adb('shell','run-as',app,'rm','-f','files/qa-phone-mode')
  adb('shell','am','instrument','-e','phoneFlow','yes',app+'.test/com.movitour.driver.MapProbe')
  find('+593900000000',exact=True)
+ def assert_phone_disabled():
+  # UIAutomator reports enabled=true on Compose TextView child even when
+  # its button semantics ancestor is disabled. Verify ancestor and actual tap.
+  doc=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+  parents={child:parent for parent in doc.iter() for child in parent}
+  controls=[n for n in doc.iter('node') if n.get('text')=='Solicitar cambio de teléfono']
+  assert len(controls)==1
+  node=controls[0]; ancestors=[]
+  while node is not None:
+   ancestors.append(node);node=parents.get(node)
+  assert any(n.get('enabled')=='false' for n in ancestors),[n.attrib for n in ancestors]
+  before=adb('logcat','-d','-s','MapProbe:I').count(b'request synthetic #')
+  a,b,c,d=map(int,re.findall(r'\d+',controls[0].get('bounds')))
+  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
+  time.sleep(1)
+  adb('shell','rm','-f','/sdcard/ui.xml');adb('shell','uiautomator','dump','/sdcard/ui.xml')
+  fresh=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+  assert not any(n.get('text')=='Cambiar teléfono de contacto' for n in fresh.iter('node'))
+  assert adb('logcat','-d','-s','MapProbe:I').count(b'request synthetic #')==before
  def request(number):
   tap_transition('Solicitar cambio de teléfono','Cambiar teléfono de contacto')
   find('Nuevo teléfono',True)
@@ -1036,8 +1055,7 @@ def test_phone_approval():
   find('+593900000000',exact=True)
   doc=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
   assert not any(n.get('text')=='+593'+number[1:] for n in doc.iter('node'))
-  controls=[n for n in doc.iter('node') if n.get('text')=='Solicitar cambio de teléfono']
-  assert controls and all(n.get('enabled')=='false' for n in controls),[(n.attrib) for n in controls]
+  assert_phone_disabled()
  def review(value,expected):
   adb('shell','run-as',app,'sh','-c',"'echo "+value+" > files/qa-phone-mode'")
   time.sleep(17)
@@ -1059,8 +1077,7 @@ def test_phone_approval():
  adb('shell','am','instrument','-e','phoneFlow','yes',app+'.test/com.movitour.driver.MapProbe')
  find('+593900000000',exact=True)
  doc=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
- controls=[n for n in doc.iter('node') if n.get('text')=='Solicitar cambio de teléfono']
- assert controls and all(n.get('enabled')=='false' for n in controls)
+ assert_phone_disabled()
  assert b'legacy read only; no write' in adb('logcat','-d','-s','MapProbe:I')
  shot('telefono-legacy-solo-lectura')
  adb('shell','run-as',app,'rm','-f','files/qa-phone-mode')
