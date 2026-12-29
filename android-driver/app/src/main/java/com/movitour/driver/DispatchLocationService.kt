@@ -1,5 +1,6 @@
 package com.movitour.driver
 
+import com.movitour.driver.meter.TripMeter
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.app.*
 import android.content.*
@@ -48,6 +49,7 @@ class DispatchLocationService : Service() {
         }
         suspend fun stop(context: Context, repo: DispatchRideRepository) {
             if (sharing?.repo !== repo) return
+            TripMeter.reset()
             sharing = null
             active = false
             status = ""
@@ -73,7 +75,10 @@ class DispatchLocationService : Service() {
         if (isUsableDispatchFix(location, SystemClock.elapsedRealtimeNanos()) &&
             location.elapsedRealtimeNanos >= (fix?.elapsedRealtimeNanos ?: 0L)) fix = Location(location)
     }
-    private val listener = LocationListener { consider(it) }
+    private val listener = LocationListener {
+        if (own != null && sharing === own && it.provider == LocationManager.GPS_PROVIDER) TripMeter.record(it)
+        consider(it)
+    }
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (own != null) return START_NOT_STICKY
@@ -96,7 +101,7 @@ class DispatchLocationService : Service() {
             for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
                 if (provider !in manager.allProviders) continue
                 try {
-                    manager.requestLocationUpdates(provider, 3_000L, 0f, listener, Looper.getMainLooper())
+                    manager.requestLocationUpdates(provider, if (provider == LocationManager.GPS_PROVIDER) 1000L else 3000L, 0f, listener, Looper.getMainLooper())
                     registered = true
                     manager.getLastKnownLocation(provider)?.let(::consider)
                 } catch (_: IllegalArgumentException) { }
@@ -143,6 +148,7 @@ class DispatchLocationService : Service() {
         if (::manager.isInitialized) runCatching { manager.removeUpdates(listener) }
         val old = own
         if (old != null && sharing === old) {
+            TripMeter.reset()
             sharing = null
             active = false
             status = "GPS detenido"

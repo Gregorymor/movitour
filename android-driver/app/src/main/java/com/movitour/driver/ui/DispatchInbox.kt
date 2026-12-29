@@ -1,4 +1,6 @@
 package com.movitour.driver.ui
+import com.movitour.driver.meter.TripMeter
+import com.movitour.driver.DispatchLocationService
 
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -152,6 +154,29 @@ internal fun DispatchInbox(
     // Keep a user-opened native alert through transient Activity pause/resume (notification shade).
     var explicitNativeOffer by remember(repository,authenticatedDriverId) { mutableStateOf(false) }
     val context = LocalContext.current
+    val pendingMeter = remember(authenticatedDriverId) {
+        context.getSharedPreferences("meter_viper_"+authenticatedDriverId, android.content.Context.MODE_PRIVATE)
+    }
+    fun finishMeter(id: String) {
+        val result = TripMeter.end(id) ?: return
+        pendingMeter.edit().putString(id,result.joinToString(",")).apply()
+    }
+    LaunchedEffect(repository,authenticatedDriverId) {
+        while (true) {
+            for ((id,raw) in pendingMeter.all) {
+                val data = (raw as? String)?.split(",")?.mapNotNull { it.toLongOrNull() } ?: continue
+                if (data.size != 3) continue
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(6000L) {
+                        repository.reportMeasurement(id,data.toLongArray())
+                        pendingMeter.edit().remove(id).apply()
+                    }
+                } catch (e: CancellationException) { throw e }
+                  catch (_: Exception) { break }
+            }
+            kotlinx.coroutines.delay(15000L)
+        }
+    }
     val relaunches = relaunchState ?: remember(repository, authenticatedDriverId) {
         com.movitour.driver.data.RelaunchAlertState(context.getSharedPreferences("driver-relaunch-alerts", android.content.Context.MODE_PRIVATE), authenticatedDriverId)
     }
@@ -263,6 +288,14 @@ internal fun DispatchInbox(
     val currentInProgress = started.firstOrNull { it.id == focusedRideId && (it.status == RideStatus.BOARDED || it.waitingForPassenger) }
         ?: started.firstOrNull { it.status == RideStatus.BOARDED }
         ?: started.firstOrNull { it.waitingForPassenger }
+    val measured = rides.firstOrNull { it.status == RideStatus.BOARDED && !it.broadcast }
+    LaunchedEffect(assignmentsLoaded, measured?.id, measured?.checkout, DispatchLocationService.active) {
+        if (assignmentsLoaded) {
+            if (measured == null) TripMeter.reset()
+            else if (measured.checkout != null) finishMeter(measured.id)
+            else if (DispatchLocationService.active) TripMeter.begin(context,measured.id,true)
+        }
+    }
     val featuredRide = currentInProgress ?: started.firstOrNull { it.id == focusedRideId }
         ?: started.firstOrNull { it.advanced }
         ?: started.filter { rideLocalDay(it.requestedTime) == today ||
@@ -639,6 +672,7 @@ internal fun DispatchInbox(
                     scope.launch {
                         try {
                             if (releaseActive(id, reason)) {
+                                TripMeter.cancel(id)
                                 offeredIds.add(id)
                                 relaunches.markPresented(id)
                                 if (offer?.first == id) offer = null
@@ -681,6 +715,8 @@ internal fun DispatchInbox(
                 if (!boarding) {
                     Text("Pasajero · "+ride.passenger, fontWeight = FontWeight.Bold)
                     Text("Servicio · "+ecuadorRideDate(ride.requestedTime))
+                    Text("VIPER GPS · "+TripMeter.status(ride.id), color = navy)
+                    Text("Medición de prueba sin efecto en el cobro", style = MaterialTheme.typography.labelSmall)
                     Surface(color = Color(0xFFE8F4ED), contentColor = Color(0xFF14553C), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(ride.number, fontWeight = FontWeight.Bold); Text("Tu tarifa asignada"); Text(ride.driverFare, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp) }
                     }
@@ -707,6 +743,7 @@ internal fun DispatchInbox(
                     try {
                         if (!boarding && !legacyClose) {
                             val summary = kotlinx.coroutines.withTimeout(12_000L) { arriveAssignment(ride.id) }
+                            finishMeter(ride.id)
                             val extras = additions(ride.id)
                             if (extras.startedAt != 0L) saveAdditions(ride.id, extras.resume(System.currentTimeMillis()))
                             val arrived = ride.copy(checkout = summary)
@@ -717,6 +754,8 @@ internal fun DispatchInbox(
                         }
                         when (kotlinx.coroutines.withTimeout(12_000L) { advanceAssignment(ride.id, action) }) {
                             expected -> {
+                                if (!boarding) finishMeter(ride.id)
+                                else if (DispatchLocationService.active) TripMeter.begin(context,ride.id,false)
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = next, waitingForPassenger = false) else it }
                                 acceptanceMessage = ride.number + if (boarding) ": Abordado" else ": Terminada"
                                 historyRefresh++
@@ -996,7 +1035,12 @@ internal fun DispatchInbox(
             val elapsed = if (waiting && start != null) java.time.Duration.between(start, now).seconds.coerceAtLeast(0L)
                 else onboardWait.elapsed(now.toEpochMilli()).takeIf { it > 0 || onboardWait.startedAt != 0L }?.div(1000L)
             val clock = elapsed?.let { String.format(java.util.Locale.ROOT, " · %02d:%02d", it / 60, it % 60) }.orEmpty()
-            Text(phase + if (!boarding && clock.isNotEmpty()) " · Espera" + clock else clock, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            val phaseInfo = when {
+                !boarding && clock.isNotEmpty() -> " · Espera" + clock
+                !boarding && featuredRide.checkout == null -> " · VIPER " + TripMeter.status(featuredRide.id)
+                else -> clock
+            }
+            Text(phase + phaseInfo, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 textAlign = TextAlign.Center, color = navy, fontWeight = FontWeight.SemiBold)
         }
         if (fixedGpsPage) {
