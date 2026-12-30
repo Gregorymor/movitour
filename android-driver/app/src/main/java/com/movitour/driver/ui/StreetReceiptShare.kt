@@ -91,7 +91,7 @@ internal fun streetReceiptShareIntent(context: Context, receipt: StreetReceipt):
         return Intent(Intent.ACTION_SEND).setType("image/png")
             .putExtra(Intent.EXTRA_STREAM,uri)
             .putExtra(Intent.EXTRA_SUBJECT,"Movitour · Recibo Carrera Calle "+receipt.reference)
-            .setClipData(ClipData.newRawUri("Recibo Calle",uri))
+            .apply { clipData=ClipData.newRawUri("Recibo Calle",uri) }
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     } catch (e:Exception) {
         file.delete()
