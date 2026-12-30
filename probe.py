@@ -1094,11 +1094,14 @@ def test_street_receipt():
  find('PRUEBA · NO COBRAR · SIN VALOR FISCAL',exact=True)
  find('Compartir recibo',exact=True)
  shot('recibo-calle')
+ data=adb('exec-out','run-as',app,'cat','cache/receipt-probe.png')
+ assert data.startswith(b'\x89PNG\r\n\x1a\n') and struct.unpack('>II',data[16:24])==(900,1180)
+ open('recibo-compartido.png','wb').write(data)
  find('Cerrar',tap=True,exact=True)
  find('Central · En camino',exact=True)
  find('TEST-CENTRAL-001',exact=True)
  log=adb('logcat','-d','-s','MapProbe:I')
- assert b'Calle receipt: confirmed amount' in log and b'Loaded synthetic saved Calle receipt' in log
+ assert b'PNG 900x1180, content URI read-only' in log and b'Loaded synthetic saved Calle receipt' in log
  assert_no_driver_crash()
  print('OK receipt menu, exact data, sharing action, Central unchanged after dismissal',flush=True)
 

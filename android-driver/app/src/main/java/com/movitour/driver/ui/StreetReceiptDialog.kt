@@ -15,11 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.movitour.driver.data.StreetReceipt
 
-internal fun streetReceiptShareIntent(receipt: StreetReceipt): Intent =
-    Intent(Intent.ACTION_SEND).setType("text/plain")
-        .putExtra(Intent.EXTRA_SUBJECT,"Movitour · Recibo Carrera Calle "+receipt.reference)
-        .putExtra(Intent.EXTRA_TEXT,receipt.shareText())
-
 @Composable
 internal fun StreetReceiptDialog(receipt: StreetReceipt, onClose: () -> Unit) {
     val context=LocalContext.current
@@ -57,9 +52,11 @@ internal fun StreetReceiptDialog(receipt: StreetReceipt, onClose: () -> Unit) {
             }
         },dismissButton={ TextButton(onClick=onClose){Text("Cerrar")} },
         confirmButton={ Button(onClick={
-            try { context.startActivity(Intent.createChooser(streetReceiptShareIntent(receipt),"Compartir recibo")) }
+            try { context.startActivity(Intent.createChooser(streetReceiptShareIntent(context,receipt),"Compartir recibo")) }
             catch (_:android.content.ActivityNotFoundException) {
                 android.widget.Toast.makeText(context,"No hay una aplicación para compartir.",android.widget.Toast.LENGTH_SHORT).show()
+            } catch (_:Exception) {
+                android.widget.Toast.makeText(context,"No se pudo preparar el recibo. Inténtalo nuevamente.",android.widget.Toast.LENGTH_LONG).show()
             }
         },colors=ButtonDefaults.buttonColors(containerColor=navy)){Text("Compartir recibo")} })
 }
