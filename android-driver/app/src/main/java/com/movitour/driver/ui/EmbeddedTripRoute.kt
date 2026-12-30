@@ -68,16 +68,16 @@ internal fun EmbeddedTripRouteDialog(target: TripRouteTarget, vehicles: List<Veh
                 429 -> "Espera unos segundos y vuelve a calcular."
                 else -> "No se encontró una ruta por calles. Vuelve a intentarlo."
             }
-            if (e.status == 422 && officialPoint==null) manualSearch = true
+            if (e.status == 422 && officialPoint==null && manualPoint==null) manualSearch = true
         } catch (_: Exception) { failure = "No se pudo calcular la ruta. Revisa tu conexión." }
     }
-    LaunchedEffect(current, started, step) {
+    LaunchedEffect(current, started, step, turn) {
         if (started && current != null && turn != null && current.distance(turn.end) < 22f) step++
     }
     fun confirmManual(selected:ManualCandidate) {
         manualPoint=selected
         confirmedHere=selected.fromCurrent || currentManualCandidate(fix)?.let { fix!!.distance(selected.point)<=15f }==true
-        started=!confirmedHere
+        started=false
         directions=null;failure=null;step=0;attempt++;manualSearch=false;pinPicking=false;pinDraft=null
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

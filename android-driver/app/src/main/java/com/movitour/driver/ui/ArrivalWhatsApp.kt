@@ -13,3 +13,21 @@ internal fun arrivalWhatsAppUri(number:String,message:String):Uri {
     require(number.matches(Regex("[1-9][0-9]{7,14}")))
     return Uri.Builder().scheme("https").authority("wa.me").appendPath(number).appendQueryParameter("text",message).build()
 }
+
+internal fun arrivalDirectUri(number:String,message:String):Uri {
+    require(number.matches(Regex("[1-9][0-9]{7,14}")) && message.isNotBlank())
+    return Uri.Builder().scheme("whatsapp").authority("send")
+        .appendQueryParameter("phone",number).appendQueryParameter("text",message).build()
+}
+
+internal fun launchArrival(context:android.content.Context,number:String,message:String):Boolean {
+    val links=listOf(arrivalDirectUri(number,message),arrivalWhatsAppUri(number,message))
+    return listOf("com.whatsapp","com.whatsapp.w4b").any { pkg ->
+        links.any { uri ->
+            runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,uri)
+                    .setPackage(pkg).putExtra(android.content.Intent.EXTRA_TEXT,message))
+            }.isSuccess
+        }
+    }
+}

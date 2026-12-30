@@ -940,7 +940,8 @@ def test_navigation_choice():
    adb('shell','uiautomator','dump','/sdcard/ui.xml')
    tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
    if any(n.get('text')=='Confirmar punto' and n.get('enabled')=='true' for n in tree.iter('node')):break
-  tap_transition('Confirmar punto','NAVEGACIÓN ACTIVA')
+  tap_transition('Confirmar punto','Iniciar ruta')
+  tap_transition('Iniciar ruta','NAVEGACIÓN ACTIVA')
  choose('Destino A')
  find('Gira a la derecha')
  shot('navegar-interno-destino-buscado')

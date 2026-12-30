@@ -1276,6 +1276,19 @@ internal fun DispatchInbox(
         val boarding = ride.status == RideStatus.ACCEPTED
         val waiting = boarding && ride.waitingForPassenger
         val actionEnabled = canProgressRide(ride)
+        var arrivalDraft by remember(ride.id){mutableStateOf<String?>(null)}
+        var showDraft by remember(ride.id){mutableStateOf(false)}
+        if(showDraft && arrivalDraft!=null && boarding){
+            AlertDialog(onDismissRequest={showDraft=false},title={Text("Mensaje de llegada")},
+                text={Text(arrivalDraft.orEmpty())},
+                confirmButton={TextButton(onClick={
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Llegada",arrivalDraft.orEmpty()))
+                    showDraft=false
+                    android.widget.Toast.makeText(context,"Mensaje copiado",android.widget.Toast.LENGTH_SHORT).show()
+                }){Text("Copiar mensaje")}},
+                dismissButton={TextButton(onClick={showDraft=false}){Text("Cerrar")}})
+        }
         val extra = additions(ride.id)
         val showTripExtras = checkoutSupported == true && ride.status == RideStatus.BOARDED && ride.checkout == null
         val nextLabel = when {
@@ -1307,17 +1320,13 @@ internal fun DispatchInbox(
                               val number = contact?.telefono?.takeIf { raw -> raw.all { it in "+0123456789()- ." } }
                                   ?.let(::normalizeDriverContactPhone)?.removePrefix("+")?.takeIf { it.matches(Regex("[1-9][0-9]{7,14}")) }
                               val message = arrivalWhatsAppMessage(contact?.nombre)
+                              arrivalDraft=message
                               val opened = number?.let { n ->
-                                  openArrivalWhatsApp?.invoke(n, message) ?: listOf("com.whatsapp","com.whatsapp.w4b").any { pkg ->
-                                      runCatching {
-                                          val uri = arrivalWhatsAppUri(n,message)
-                                          context.startActivity(Intent(Intent.ACTION_VIEW,uri).setPackage(pkg))
-                                      }.isSuccess
-                                  }
+                                  openArrivalWhatsApp?.invoke(n, message) ?: launchArrival(context,n,message)
                               } == true
                               val notice = if (opened) "Llegada registrada. Revisa y envía el mensaje en WhatsApp." else "Llegada registrada. No se abrió WhatsApp: no hay contacto confirmado o no está disponible. El mensaje no se envió."
                               android.widget.Toast.makeText(context,notice,android.widget.Toast.LENGTH_LONG).show()
-                              if (!opened) acceptanceError = notice
+                              if (!opened) { acceptanceError = notice; showDraft=true }
                           } catch (e: CancellationException) { throw e }
                             catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
                                 acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar llegada. Revisa la conexión."
@@ -1353,6 +1362,9 @@ internal fun DispatchInbox(
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCCD9E7))
         ) {
             Column(Modifier.fillMaxWidth()) {
+            if (arrivalDraft!=null && boarding) TextButton(onClick={showDraft=true},modifier=Modifier.fillMaxWidth()){
+                Text("Ver o copiar mensaje de llegada")
+            }
             if (ride.checkout == null) Button(enabled = actionEnabled, onClick = {
                 detailsForId=ride.id
                 routeTarget=if(boarding)TripRouteTarget("Recogida",ride.origin,ride.originGps,autoStart=true) else TripRouteTarget("Destino",ride.destination,ride.destinationGps,autoStart=true)

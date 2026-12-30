@@ -216,7 +216,7 @@ class DispatchRideRepository(private val client: SupabaseClient,
     suspend fun activeWhatsAppContact(rideId: String): ActiveWhatsAppContact? {
         checkNotNull(client.auth.currentSessionOrNull())
         val response = client.postgrest.rpc("viper_contacto_whatsapp_activo_v1", buildJsonObject { put("p_viaje", rideId) }).decodeAs<JsonElement>()
-        return if (response == JsonNull) null else Json.decodeFromJsonElement<ActiveWhatsAppContact>(response)
+        return if (response == JsonNull) null else Json { ignoreUnknownKeys = true }.decodeFromJsonElement<ActiveWhatsAppContact>(response)
     }
 
     suspend fun assignedPassenger(rideId: String): AssignedPassenger? {
