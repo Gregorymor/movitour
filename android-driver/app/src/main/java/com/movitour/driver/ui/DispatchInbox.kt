@@ -81,6 +81,7 @@ internal fun DispatchInbox(
     onDispatchChat: (() -> Unit)? = null,
     readActiveWhatsAppContact: suspend (String) -> com.movitour.driver.data.ActiveWhatsAppContact? = repository::activeWhatsAppContact,
     openArrivalWhatsApp: ((String, String) -> Boolean)? = null,
+    openCustomerWhatsApp: ((android.net.Uri) -> Boolean)? = null,
     onTimedPause: ((Int) -> Unit)? = null,
     timedPauseUntil: java.time.Instant? = null,
     timedPauseBusy: Boolean = false,
@@ -636,7 +637,7 @@ internal fun DispatchInbox(
     }
     var quickChat by remember { mutableStateOf(false) }
     if (quickChat) DriverQuickChat(rides.filter { !it.broadcast && it.status in setOf(RideStatus.ACCEPTED, RideStatus.BOARDED) }, readActiveWhatsAppContact,
-        onDispatch = { onDispatchChat?.invoke() }, onDismiss = { quickChat = false })
+        onDispatch = { onDispatchChat?.invoke() }, onDismiss = { quickChat = false }, openCustomer = openCustomerWhatsApp)
     var routeTarget by remember(authenticatedDriverId) { mutableStateOf<TripRouteTarget?>(null) }
     // Explicit share from WhatsApp can supply a search only when no official GPS exists.
     LaunchedEffect(sharedNavigationText,page,foreground,assignmentsLoaded,rides,loading,error) {

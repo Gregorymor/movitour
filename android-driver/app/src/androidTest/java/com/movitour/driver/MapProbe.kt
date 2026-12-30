@@ -35,11 +35,12 @@ class MapProbe : Instrumentation() {
     private var testRouteFooter=false
     private var testPhoneFlow=false
     private var compactActive = false
+    private var testQuickCustomer = false
     private var testActiveRelease = false
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testReceipt=arguments?.getString("receiptFlow")=="yes"; testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; compactActive = arguments?.getString("compactActive") == "yes"; etaScenario = arguments?.getString("etaScenario"); etaExpected = arguments?.getString("etaExpected")?.toIntOrNull() ?: 10; testOffers = arguments?.getString("offers") == "yes" || etaScenario != null; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testReceipt=arguments?.getString("receiptFlow")=="yes"; testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; testQuickCustomer = arguments?.getString("quickCustomer") == "yes"; compactActive = arguments?.getString("compactActive") == "yes" || testQuickCustomer; etaScenario = arguments?.getString("etaScenario"); etaExpected = arguments?.getString("etaExpected")?.toIntOrNull() ?: 10; testOffers = arguments?.getString("offers") == "yes" || etaScenario != null; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
         val vipTariff=Json.parseToJsonElement("""{"base":0.45,"minima":2.50,"precioKm":0.45,"precioEspera":0.10,"recargo":0,"formula":"vip_efectivo_v2","version":1}""").jsonObject
         val legacyTariff=Json.parseToJsonElement("""{"base":2.50,"minima":2.50,"precioKm":0.45,"precioEspera":0.10,"recargo":0}""").jsonObject
@@ -82,6 +83,15 @@ class MapProbe : Instrumentation() {
         check(wa.scheme=="https" && wa.host=="wa.me" && wa.path=="/593990000002" && wa.getQueryParameter("text")==llegada)
         check(wa.encodedQuery.orEmpty().contains("%0A") && wa.encodedQuery.orEmpty().contains("%F0%9F%9A%95",ignoreCase=true))
         android.util.Log.i("MapProbe","arrival template first-name, formatting, URI roundtrip, same exact recipient")
+        val clientDraft="Hola, María & José. ¿Listos? 🚕\nA+B #100%."
+        val clientUri=customerWhatsAppUri("593990000002",clientDraft)
+        check(clientUri.scheme=="https" && clientUri.host=="wa.me" && clientUri.path=="/593990000002" && clientUri.getQueryParameter("text")==clientDraft)
+        check(clientUri.queryParameterNames==setOf("text"))
+        check(runCatching { customerWhatsAppUri("593990000002","  ") }.isFailure)
+        check(runCatching { customerWhatsAppUri("wrong","Hola") }.isFailure)
+        check(customerWhatsAppUri("593990000002",null).query==null)
+        android.util.Log.i("MapProbe","customer text URI exact accents emoji line break reserved chars; blank and invalid reject")
+
         val north = android.location.Location("gps").apply {
             latitude=-2.178;longitude=-79.886;accuracy=3f;elapsedRealtimeNanos=1_000_000_000L
         }
@@ -693,6 +703,7 @@ class MapProbe : Instrumentation() {
         var accepted: String? = if (compactActive || testActiveRelease) "TEST-001" else null
         var progress = if (compactActive) RideStatus.BOARDED else RideStatus.ACCEPTED
         var waiting = false
+        var customerOpenAttempts = 0
         var checkout: com.movitour.driver.data.DriverCheckout? = null
         val earlier = AssignedRide("OLD", "Punto anterior ficticio", "Llegada anterior", java.time.Instant.now().minusSeconds(259200).toString(), "6.00", RideStatus.COMPLETED, "TEST-ANTERIOR")
         runOnMainSync {
@@ -766,6 +777,13 @@ class MapProbe : Instrumentation() {
                                     onAlertHandled = { if(testAlertHandoff) activity.clearIncomingRideAlert() },
                                     onDispatchChat = { page = DriverDestination.Chat },
                                     readActiveWhatsAppContact = { id -> check(id == "TEST-001"); com.movitour.driver.data.ActiveWhatsAppContact("Solicitante de prueba", "0990000002") },
+                                    openCustomerWhatsApp = if(testQuickCustomer) { uri: android.net.Uri ->
+                                        check(uri.host=="wa.me" && uri.path=="/593990000002")
+                                        check(uri.getQueryParameter("text")=="Hola cliente 105")
+                                        customerOpenAttempts++
+                                        android.util.Log.i("MapProbe","customer WhatsApp draft verified attempt "+customerOpenAttempts)
+                                        customerOpenAttempts > 1
+                                    } else null,
                                     openArrivalWhatsApp = { n,msg -> check(n == "593990000002" && msg == "Hola, Solicitante. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia."); android.util.Log.i("MapProbe","synthetic arrival WhatsApp prepared, not sent"); false },
                                     onRequestActiveCancellation = { draft ->
                                         check("TEST-001" in draft && "Problema con el vehículo" in draft)
@@ -785,7 +803,7 @@ class MapProbe : Instrumentation() {
                                         if (etaScenario != null) fixture.take(1).map { it.copy(status = if (accepted == it.id) RideStatus.ACCEPTED else RideStatus.PENDING, noticeSeconds = if (etaScenario == "list") 0 else 60) }
                                         else if (testAlertHandoff) fixture
                                         else if (testActiveRelease) fixture.take(1).filter { accepted != null }.map { it.copy(status = RideStatus.ACCEPTED) }
-                                        else if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED))
+                                        else if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED, passenger = if(testQuickCustomer) "Solicitante de prueba" else "No disponible"))
                                         else if (!testOffers) repo.assignedRides("simulado") else fixture.map { if (it.id == accepted) it.copy(status = progress, checkout = checkout, waitingForPassenger = waiting, broadcast = false) else if (it.id == released) it.copy(origin = "https://maps.example/pickup", destination = "Avenida de prueba", passenger = "No disponible", originGps = null, broadcast = true, noticeSeconds = 0, originHasGps = true, originReference = "Puerta azul", destinationReference = "Entrada lateral") else it } + earlier +
                                         fixture.first().copy(id = "LIBRE", number = "TEST-OFERTA", broadcast = true, noticeSeconds = 0) +
                                         if (progress == RideStatus.COMPLETED) listOf(

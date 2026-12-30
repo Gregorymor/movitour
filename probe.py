@@ -1105,9 +1105,37 @@ def test_street_receipt():
  assert_no_driver_crash()
  print('OK receipt menu, exact data, sharing action, Central unchanged after dismissal',flush=True)
 
+def test_customer_whatsapp():
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','quickCustomer','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('✓ A bordo',exact=True)
+ tap_transition('Chat','Clientes · WhatsApp')
+ tap_transition('WhatsApp · Solicitante de prueba','Mensaje para el cliente',source_exact=False)
+ find('Abrir WhatsApp con mensaje',exact=True)
+ adb('shell','uiautomator','dump','/sdcard/ui.xml')
+ tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ matches=[n for n in tree.iter('node') if n.get('text')=='Abrir WhatsApp con mensaje']
+ assert matches and all(n.get('enabled')=='false' for n in matches)
+ find('Mensaje para el cliente',tap=True,exact=True)
+ adb('shell','input','text','Hola%scliente%s105')
+ find('Hola cliente 105',exact=True)
+ if b'mInputShown=true' in adb('shell','dumpsys','input_method'): adb('shell','input','keyevent','4')
+ find('Abrir WhatsApp con mensaje',tap=True,exact=True)
+ find('No se pudo abrir WhatsApp. Tu mensaje se conserva; vuelve a intentar.',exact=True)
+ find('Hola cliente 105',exact=True)
+ shot('chat-cliente-borrador')
+ find('Abrir WhatsApp con mensaje',tap=True,exact=True)
+ find('✓ A bordo',exact=True)
+ log=adb('logcat','-d','-s','MapProbe:I')
+ assert b'customer WhatsApp draft verified attempt 1' in log and b'customer WhatsApp draft verified attempt 2' in log
+ assert b'customer text URI exact accents emoji line break reserved chars' in log
+ assert_no_driver_crash()
+ print('OK customer WhatsApp real home entry, typed draft retained on failure, exact recipient and text, no live send',flush=True)
+
 errors=[]
 all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([("Recibo Calle separado de Central",test_street_receipt),("Aceptar 10 min por defecto, 15/20 opcionales",test_eta_defaults),("VIPER inicia al notificar llegada",test_arrival_template),("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
+for name,test in ([("WhatsApp cliente: borrador exacto y reintento",test_customer_whatsapp),("Recibo Calle separado de Central",test_street_receipt),("Aceptar 10 min por defecto, 15/20 opcionales",test_eta_defaults),("VIPER inicia al notificar llegada",test_arrival_template),("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
