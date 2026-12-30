@@ -197,6 +197,12 @@ class DispatchRideRepository(private val client: SupabaseClient,
         }).decodeAs<Boolean>())
     }
 
+    suspend fun centralReceipt(rideId:String):CentralReceipt? {
+        checkNotNull(client.auth.currentSessionOrNull())
+        val response=client.postgrest.rpc("viper_recibo_central_v1",buildJsonObject { put("p_viaje",rideId) }).decodeAs<JsonElement>()
+        return if(response==JsonNull) null else Json.decodeFromJsonElement<CentralReceipt>(response).validatedFor(rideId)
+    }
+
     suspend fun closeRideWithDetails(rideId: String, received: Boolean, amount: Double?, rating: Int?, waitMinutes: Int?, note: String?) {
         check(client.postgrest.rpc("viper_cobrar_y_cerrar_v3", buildJsonObject {
             put("p_viaje", rideId); put("p_recibido", received)

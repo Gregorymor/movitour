@@ -74,6 +74,27 @@ class MapProbe : Instrumentation() {
             java.io.File(targetContext.cacheDir,"receipt-probe.png").outputStream().use { input.copyTo(it) }
         }
         android.util.Log.i("MapProbe","Calle receipt: confirmed amount, Ecuador date, PNG 900x1180, content URI read-only, no fiscal value")
+        val centralSample=com.movitour.driver.data.CentralReceipt(
+            id="00000000-0000-4000-8000-000000000555",numero="CENTRAL-QA",fin="2026-12-29T21:59:00Z",
+            pasajero="Pasajero de prueba",origen="Origen de prueba",destino="Destino de prueba",unidad="105",
+            pago="efectivo_confirmado",importe=7.25).validatedFor("00000000-0000-4000-8000-000000000555")
+        check(centralSample.amountLabel=="$7.25" && centralSample.paymentLabel=="Efectivo recibido" && centralSample.dateLabel=="29/12/2026 · 16:59")
+        val corporate=centralSample.copy(pago="corporativo",importe=null)
+        check(corporate.amountLabel==null && corporate.paymentLabel.contains("sin cobro"))
+        check(centralSample.copy(pago="transferencia").paymentLabel.contains("no verificado"))
+        check(runCatching { corporate.copy(importe=4.0).validatedFor(corporate.id) }.isFailure)
+        val centralShare=centralReceiptShareIntent(targetContext,centralSample)
+        val centralUri=checkNotNull(centralShare.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
+        check(centralShare.action==Intent.ACTION_SEND && centralShare.type=="image/png" && centralUri.authority==targetContext.packageName+".central.receipts")
+        check(centralShare.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0 && centralShare.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0)
+        check(centralShare.clipData?.getItemAt(0)?.uri==centralUri&&!centralShare.hasExtra(Intent.EXTRA_TEXT))
+        val centralBitmap=checkNotNull(targetContext.contentResolver.openInputStream(centralUri)?.use { android.graphics.BitmapFactory.decodeStream(it) })
+        check(centralBitmap.width==900&&centralBitmap.height>=1320&&centralBitmap.getPixel(80,410)==android.graphics.Color.rgb(17,42,73))
+        centralBitmap.recycle()
+        if(testCheckoutVariant=="receipt") targetContext.contentResolver.openInputStream(centralUri)?.use { input ->
+            java.io.File(targetContext.cacheDir,"central-receipt-probe.png").outputStream().use { input.copyTo(it) }
+        }
+        android.util.Log.i("MapProbe","Central receipt verified PNG, exact cash, protected corporate amount, transfer not verified, read-only URI")
         val llegada=arrivalWhatsAppMessage("  Kimberly   Wang ")
         check(llegada=="Hola, Kimberly. 🚕\n\n*¡Tu taxi Movitour ha llegado!*\nRecuerda que tienes *10 minutos para abordar la unidad.*\n\nMovitour agradece tu preferencia.")
         check(arrivalWhatsAppMessage("  *María-José*   Pérez").startsWith("Hola, María-José."))
@@ -504,16 +525,39 @@ class MapProbe : Instrumentation() {
             val checkout=when(variant) {
                 "cash" -> com.movitour.driver.data.DriverCheckout("efectivo",true,4.0)
                 "transfer" -> com.movitour.driver.data.DriverCheckout("transferencia",true,4.0)
-                "credit" -> com.movitour.driver.data.DriverCheckout("corporativo",false,9.99)
+                "credit", "dictation", "receipt" -> com.movitour.driver.data.DriverCheckout("corporativo",false,9.99)
                 "different" -> com.movitour.driver.data.DriverCheckout("efectivo",true,5.5)
                 else -> error("Unknown fixture variant")
             }
-            val ride=AssignedRide("TEST-CHECKOUT","Origen ficticio","Destino ficticio",java.time.Instant.now().toString(),"\$4.00",
+            var dictationAttempts = 0
+            var closedFixture=false
+            val receiptAttempts=java.util.concurrent.atomic.AtomicInteger(0)
+            val ride=AssignedRide(if(variant=="receipt")centralSample.id else "TEST-CHECKOUT","Origen ficticio","Destino ficticio",java.time.Instant.now().toString(),"\$4.00",
                 RideStatus.BOARDED,"COBRO-QA",checkout=checkout)
             runOnMainSync {
                 activity.setContent { MaterialTheme { Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                     DispatchInbox(repo,"checkout-variant",modifier=Modifier.weight(1f),
-                        readAssignments={listOf(ride)},readPassenger={null},closeWithDetails={_,_,_,_,_,_->error("Never close a real or fixture ride in presentation test")})
+                        readAssignments={if(closedFixture) emptyList() else listOf(ride)},readPassenger={null},
+                        readCentralReceipt={id->check(variant=="receipt"&&closedFixture&&id==ride.id);receiptAttempts.incrementAndGet();android.util.Log.i("MapProbe","central receipt loaded after confirmed fixture closure"); corporate},
+                        launchCheckoutDictation=if(variant=="dictation") { intent:Intent, result:(androidx.activity.result.ActivityResult)->Unit ->
+                            check(intent.action==android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            check(intent.getStringExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE)=="es-EC")
+                            dictationAttempts++
+                            android.util.Log.i("MapProbe","checkout dictation synthetic attempt "+dictationAttempts)
+                            when(dictationAttempts) {
+                                1 -> throw IllegalStateException("Synthetic provider unavailable")
+                                2 -> result(androidx.activity.result.ActivityResult(android.app.Activity.RESULT_CANCELED,null))
+                                3 -> result(androidx.activity.result.ActivityResult(android.app.Activity.RESULT_OK,Intent().putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS,arrayListOf("Comentario dictado"))))
+                                4 -> result(androidx.activity.result.ActivityResult(android.app.Activity.RESULT_OK,Intent().putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS,arrayListOf("x".repeat(550)))))
+                                else -> error("Unexpected repeat")
+                            }
+                        } else null,
+                        closeAssignment={id,paid,amount,rating->
+                            check(variant=="receipt"&&!closedFixture&&id==ride.id&&!paid&&amount==null&&rating==null)
+                            closedFixture=true
+                            android.util.Log.i("MapProbe","central receipt confirmed synthetic close; no network")
+                        },
+                        closeWithDetails={_,_,_,_,_,_->error("Never close a real or fixture ride in presentation test")})
                 } } }
             }
             return

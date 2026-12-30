@@ -82,6 +82,7 @@ internal fun DispatchInbox(
     readActiveWhatsAppContact: suspend (String) -> com.movitour.driver.data.ActiveWhatsAppContact? = repository::activeWhatsAppContact,
     openArrivalWhatsApp: ((String, String) -> Boolean)? = null,
     openCustomerWhatsApp: ((android.net.Uri) -> Boolean)? = null,
+    launchCheckoutDictation: ((Intent, (androidx.activity.result.ActivityResult) -> Unit) -> Unit)? = null,
     onTimedPause: ((Int) -> Unit)? = null,
     timedPauseUntil: java.time.Instant? = null,
     timedPauseBusy: Boolean = false,
@@ -103,6 +104,7 @@ internal fun DispatchInbox(
     showDispatchGpsSharing: Boolean = false,
     locationConsentManaged: Boolean = false,
     arriveAssignment: suspend (String) -> DriverCheckout = { repository.arriveAtDestination(it) },
+    readCentralReceipt: suspend (String) -> com.movitour.driver.data.CentralReceipt? = repository::centralReceipt,
     closeAssignment: suspend (String, Boolean, Double?, Int?) -> Unit = { id, paid, amount, rating -> repository.closeRide(id, paid, amount, rating) },
     readPassenger: suspend (String) -> com.movitour.driver.data.AssignedPassenger? = repository::assignedPassenger,
     closeWithDetails: suspend (String, Boolean, Double?, Int?, Int?, String?) -> Unit = repository::closeRideWithDetails,
@@ -678,7 +680,89 @@ internal fun DispatchInbox(
             (error == null || ride.status == RideStatus.ACCEPTED ||
                 (ride.status == RideStatus.BOARDED && (ride.checkout != null || checkoutSupported != false)))
 
-    var checkoutRide by remember { mutableStateOf<AssignedRide?>(null) }
+    // The recognizer temporarily leaves this Activity. Keep the launcher registered at
+    // inbox scope and retain only the exact authenticated ride/draft in saved UI state.
+    var checkoutRideId by rememberSaveable(authenticatedDriverId) { mutableStateOf<String?>(null) }
+    var checkoutDraftId by rememberSaveable(authenticatedDriverId) { mutableStateOf<String?>(null) }
+    var checkoutNote by rememberSaveable(authenticatedDriverId) { mutableStateOf("") }
+    var dictatingRideId by rememberSaveable(authenticatedDriverId) { mutableStateOf<String?>(null) }
+    var dictationLimit by rememberSaveable(authenticatedDriverId) { mutableIntStateOf(500) }
+    var dictationNotice by rememberSaveable(authenticatedDriverId) { mutableStateOf<String?>(null) }
+    val checkoutRide = rides.firstOrNull {
+        it.id == checkoutRideId && !it.broadcast && it.status == RideStatus.BOARDED && it.checkout != null
+    }
+    LaunchedEffect(assignmentsLoaded, loading, error, acceptingRideId, checkoutRideId, rides) {
+        val id = checkoutRideId ?: return@LaunchedEffect
+        if (assignmentsLoaded && !loading && error == null && acceptingRideId == null &&
+            rides.none { it.id == id && !it.broadcast && it.status == RideStatus.BOARDED }) {
+            checkoutRideId = null; checkoutDraftId = null; checkoutNote = ""; dictatingRideId = null; dictationNotice = null
+        }
+    }
+    fun openCheckout(ride: AssignedRide) {
+        if (checkoutDraftId != ride.id) {
+            checkoutDraftId = ride.id; checkoutNote = ""; dictationNotice = null; dictatingRideId = null
+        }
+        checkoutRideId = ride.id
+    }
+    fun handleCheckoutDictation(result: androidx.activity.result.ActivityResult) {
+        val requestedId = dictatingRideId ?: return
+        dictatingRideId = null
+        if (requestedId != checkoutRideId || requestedId != checkoutDraftId) return
+        if (result.resultCode != Activity.RESULT_OK) {
+            dictationNotice = "Dictado cancelado. Tu comentario se conserva."
+            return
+        }
+        val spoken = try { result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() }
+            catch (_: RuntimeException) { null }
+        if (spoken.isNullOrBlank()) {
+            dictationNotice = "No se reconoció el dictado. Puedes intentar de nuevo."
+            return
+        }
+        val combined = combineTripNote(checkoutNote, spoken)
+        if (combined.length > dictationLimit) dictationNotice = "El dictado supera el espacio disponible. Tu comentario se conserva."
+        else { checkoutNote = combined; dictationNotice = null }
+    }
+    val checkoutDictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult(), ::handleCheckoutDictation)
+    fun startCheckoutDictation(rideId: String, limit: Int) {
+        if (dictatingRideId != null || checkoutRideId != rideId || checkoutDraftId != rideId || checkoutNote.length >= limit) return
+        dictatingRideId = rideId
+        dictationLimit = limit
+        dictationNotice = null
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicta las novedades de la carrera")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            if (launchCheckoutDictation != null) launchCheckoutDictation(intent, ::handleCheckoutDictation)
+            else checkoutDictation.launch(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            dictatingRideId = null
+            dictationNotice = "Este teléfono no tiene dictado disponible. Puedes escribir el comentario."
+        } catch (_: SecurityException) {
+            dictatingRideId = null
+            dictationNotice = "No se pudo iniciar el dictado. Revisa la configuración de voz del teléfono."
+        } catch (_: RuntimeException) {
+            dictatingRideId = null
+            dictationNotice = "No se pudo abrir el dictado. Tu comentario se conserva; puedes escribirlo o intentar otra vez."
+        }
+    }
+    var centralReceiptId by rememberSaveable(authenticatedDriverId) { mutableStateOf<String?>(null) }
+    var centralReceiptRetry by remember { mutableIntStateOf(0) }
+    var centralReceipt by remember(authenticatedDriverId,centralReceiptId) { mutableStateOf<com.movitour.driver.data.CentralReceipt?>(null) }
+    var centralReceiptLoading by remember(authenticatedDriverId,centralReceiptId) { mutableStateOf(false) }
+    LaunchedEffect(centralReceiptId,centralReceiptRetry,authenticatedDriverId) {
+        val id=centralReceiptId ?: return@LaunchedEffect
+        centralReceiptLoading=true
+        try {
+            val receipt=kotlinx.coroutines.withTimeoutOrNull(8_000L){ readCentralReceipt(id) }
+            if(centralReceiptId==id) centralReceipt=receipt?.validatedFor(id)
+        } catch(e:CancellationException){throw e} catch(_:Exception){ centralReceipt=null }
+        finally{centralReceiptLoading=false}
+    }
+    if(centralReceiptId!=null) CentralReceiptDialog(centralReceipt,centralReceiptLoading,
+        onRetry={centralReceiptRetry++},onClose={centralReceiptId=null})
     var progressRide by remember { mutableStateOf<AssignedRide?>(null) }
     var cancellationForId by remember { mutableStateOf<String?>(null) }
     cancellationForId?.let { id ->
@@ -775,7 +859,7 @@ internal fun DispatchInbox(
                             if (extras.startedAt != 0L) saveAdditions(ride.id, extras.resume(System.currentTimeMillis()))
                             val arrived = ride.copy(checkout = summary)
                             rides = rides.map { if (it.id == ride.id) arrived else it }
-                            checkoutRide = arrived
+                            openCheckout(arrived)
                             acceptanceMessage = ride.number + ": Llegada registrada"
                             return@launch
                         }
@@ -830,32 +914,18 @@ internal fun DispatchInbox(
             val extraMinutes = extras.minutes(System.currentTimeMillis())
             val totalMinutes = if (extraMinutes > 0) ((checkout.waitMinutes ?: 0) + extraMinutes).coerceAtMost(1440) else checkout.waitMinutes
             val stopNote = extras.stopNote()
-            val noteLimit = if (stopNote.isEmpty()) 500 else 499 - stopNote.length
+            val noteLimit = (if (stopNote.isEmpty()) 500 else 499 - stopNote.length).coerceAtLeast(0)
             var waitText by remember(ride.id) { mutableStateOf(totalMinutes?.toString().orEmpty()) }
-            var note by rememberSaveable(ride.id) { mutableStateOf("") }
-            var dictationNotice by remember(ride.id) { mutableStateOf<String?>(null) }
-            val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-                    if (spoken.isNullOrBlank()) dictationNotice = "No se reconoció el dictado. Puedes intentar de nuevo."
-                    else {
-                        val combined = combineTripNote(note, spoken)
-                        if (combined.length > noteLimit) {
-                            dictationNotice = "El dictado supera el espacio disponible. Intenta con un comentario más corto."
-                        } else {
-                            note = combined
-                            dictationNotice = null
-                        }
-                    }
-                }
-            }
+            val note = checkoutNote
+            val dictating = dictatingRideId == ride.id
+            val noteValid = note.length <= noteLimit
             var closeError by remember(ride.id) { mutableStateOf<String?>(null) }
             val waitEdited = waitText.isNotEmpty() && waitText != checkout.waitMinutes?.toString()
             val waitValue = waitText.toIntOrNull()
             val waitValid = waitText.isEmpty() || (waitValue != null && waitValue in 0..1440)
             val closing = acceptingRideId == ride.id
             val amountReady = !checkout.direct || (checkout.amount?.let { it.isFinite() && it > 0 && it <= 100_000 } == true)
-            AlertDialog(onDismissRequest = { if (!closing) checkoutRide = null }, containerColor = Color.White,
+            AlertDialog(onDismissRequest = { if (!closing && !dictating) checkoutRideId = null }, containerColor = Color.White,
                 titleContentColor = navy, textContentColor = navy,
                 title = { Text(if (checkout.direct && amountReady) "Cobrar y cerrar" else "Cerrar carrera", fontWeight = FontWeight.Bold) },
                 text = {
@@ -909,33 +979,29 @@ internal fun DispatchInbox(
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             supportingText = { if (!waitValid) Text("Ingresa entre 0 y 1440 minutos.") })
                         if (stopNote.isNotEmpty()) Text(stopNote, style = MaterialTheme.typography.bodyMedium)
-                        OutlinedTextField(note, { if (it.length <= noteLimit) note = it }, modifier = Modifier.fillMaxWidth(),
-                            enabled = !closing, minLines = 2, maxLines = 4, label = { Text("Comentario o novedades") },
+                        OutlinedTextField(note, { if (it.length <= noteLimit || it.length < note.length) checkoutNote = it }, modifier = Modifier.fillMaxWidth(),
+                            enabled = !closing && !dictating, minLines = 2, maxLines = 4, label = { Text("Comentario o novedades") },
+                            isError = !noteValid,
                             supportingText = { Text("${note.length}/$noteLimit") },
                             trailingIcon = {
-                                IconButton(enabled = !closing && note.length < noteLimit, onClick = {
-                                    dictationNotice = null
-                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
-                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicta las novedades de la carrera")
-                                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                                    }
-                                    try { dictation.launch(intent) }
-                                    catch (_: android.content.ActivityNotFoundException) {
-                                        dictationNotice = "Este teléfono no tiene dictado disponible. Puedes escribir el comentario."
-                                    } catch (_: SecurityException) {
-                                        dictationNotice = "No se pudo iniciar el dictado. Revisa la configuración de voz del teléfono."
-                                    }
+                                IconButton(enabled = !closing && !dictating && note.length < noteLimit, onClick = {
+                                    startCheckoutDictation(ride.id,noteLimit)
                                 }) { Icon(Icons.Outlined.Mic, contentDescription = "Dictar comentario") }
                             })
+                        if (dictating) {
+                            Text("Esperando el dictado…", style = MaterialTheme.typography.bodySmall)
+                            if (foreground) TextButton(onClick = {
+                                dictatingRideId = null
+                                dictationNotice = "Dictado cancelado. Tu comentario se conserva."
+                            }) { Text("Cancelar dictado") }
+                        }
                         dictationNotice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         closeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 },
-                dismissButton = { TextButton(onClick = { checkoutRide = null }, enabled = !closing) { Text("Volver") } },
+                dismissButton = { TextButton(onClick = { checkoutRideId = null }, enabled = !closing && !dictating) { Text("Volver") } },
                 confirmButton = {
-                    Button(enabled = waitValid && (!checkout.direct || !amountReady || received) && acceptingRideId == null, onClick = {
+                    Button(enabled = waitValid && noteValid && !dictating && (!checkout.direct || !amountReady || received) && acceptingRideId == null, onClick = {
                         if (acceptingRideId != null) return@Button
                         acceptingRideId = ride.id
                         acceptanceError = null
@@ -949,9 +1015,15 @@ internal fun DispatchInbox(
                                 if (waitEdited || detail != null)
                                     closeWithDetails(ride.id, collectDirect && received, amount, stars, waitValue.takeIf { waitEdited }, detail)
                                 else closeAssignment(ride.id, collectDirect && received, amount, stars)
+                                // Receipt fetching is separate from the confirmed close: never retry the charge
+                                // or write a second closure just because a receipt cannot be loaded.
+                                centralReceiptId = ride.id
                                 tripExtras.clear(ride.id)
                                 extrasRevision++
-                                checkoutRide = null
+                                checkoutRideId = null
+                                checkoutDraftId = null
+                                checkoutNote = ""
+                                dictationNotice = null
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = RideStatus.COMPLETED, checkout = null) else it }
                                 acceptanceMessage = ride.number + ": Terminada"
                                 historyRefresh++
@@ -1261,7 +1333,7 @@ internal fun DispatchInbox(
         }
         val advance: @Composable (Modifier) -> Unit = { size ->
             TripAction(nextLabel, size, tone = Color(0xFF0D615B), enabled = actionEnabled) {
-                if (ride.checkout != null) checkoutRide = ride else progressRide = ride
+                if (ride.checkout != null) openCheckout(ride) else progressRide = ride
             }
         }
         val details: @Composable (Modifier) -> Unit = { size ->
