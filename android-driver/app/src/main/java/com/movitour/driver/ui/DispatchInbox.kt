@@ -117,32 +117,10 @@ internal fun DispatchInbox(
     val completedOnly = page == DriverDestination.Completed
     val historyOnly = page == DriverDestination.History || completedOnly
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
-    var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
-    var historyError by remember { mutableStateOf(false) }
-    var loadedHistoryRange by remember { mutableStateOf<Pair<java.time.LocalDate, java.time.LocalDate>?>(null) }
     var showHistory by remember(page) { mutableStateOf(historyOnly) }
-    var period by remember(page) { mutableStateOf(if (completedOnly) "Este mes" else "Hoy") }
     var today by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil"))) }
     LaunchedEffect(Unit) { while (true) { today = java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil")); kotlinx.coroutines.delay(30000) } }
-    var archiveMonth by remember { mutableStateOf(java.time.YearMonth.now(java.time.ZoneId.of("America/Guayaquil")).minusMonths(1)) }
-    var historyLoading by remember { mutableStateOf(true) }
     var historyRefresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(repository, showHistory, historyRefresh, period, today, archiveMonth) {
-        if (showHistory) {
-            historyError = false
-            historyLoading = true
-            loadedHistoryRange = null
-            try {
-                val from = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
-                val to = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
-                history = readHistory(from, to)
-                loadedHistoryRange = from to to
-            }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (e: Exception) { historyError = true }
-            finally { historyLoading = false }
-        }
-    }
     var loading by remember { mutableStateOf(false) }
     var assignmentsLoaded by remember(repository, authenticatedDriverId) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -349,14 +327,6 @@ internal fun DispatchInbox(
         page == DriverDestination.Online -> listOfNotNull(featuredRide)
         else -> activeRides
     }
-    val periodStart = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
-    val periodEnd = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
-    val historyReady = !historyLoading && !historyError && loadedHistoryRange == (periodStart to periodEnd)
-    val historicalRides = history.filter { ride ->
-        val date = rideLocalDay(ride.date)
-        val estados = if (completedOnly) setOf("finalizada", "terminada", "completada") else setOf("finalizada", "cancelada", "anulada", "terminada", "rechazada")
-        ride.status.trim().lowercase() in estados && date != null && !date.isBefore(periodStart) && !date.isAfter(periodEnd)
-    }.sortedByDescending { it.date }
     val reservedDue = started.filter { it.status == RideStatus.ACCEPTED && !it.waitingForPassenger &&
         com.movitour.driver.data.DispatchSchedule.reminderDue(it.scheduledRelease, it.requestedTime, now)
     }.map { it.id }
@@ -1240,40 +1210,7 @@ internal fun DispatchInbox(
         if ((!fixedGpsPage || showScheduled) && !loading && error == null && visibleRides.isEmpty()) Card(modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (page == DriverDestination.Alerts) "Sin notificaciones pendientes" else if (showScheduled) "Sin carreras programadas" else "Sin servicios activos", style = MaterialTheme.typography.titleMedium); Text(if (showScheduled) "Los servicios futuros asignados aparecerán aquí." else "Cuando despacho te asigne un servicio, aparecerá aquí automáticamente mientras el panel esté abierto.") } }
         }
         if (!fixedGpsPage && page != DriverDestination.Alerts && !historyOnly) Button(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = navy, contentColor = Color.White)) { Text(if (showHistory) "Ocultar mis carreras" else "Mis carreras · Historial") }
-        if (showHistory) {
-            if (completedOnly) Text("Mis carreras realizadas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = navy)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (group in listOf(listOf("Hoy", "Esta semana"), listOf("Este mes", "Historial anterior"))) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        group.forEach { option -> FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option) }, modifier = Modifier.weight(1f), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White)) }
-                    }
-                }
-            }
-            if (period == "Historial anterior") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { archiveMonth = archiveMonth.minusMonths(1) }) { Text("Anterior") }
-                    Text(archiveMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("es", "EC"))), color = navy)
-                    TextButton(onClick = { archiveMonth = archiveMonth.plusMonths(1) }, enabled = archiveMonth.isBefore(java.time.YearMonth.from(today).minusMonths(1))) { Text("Siguiente") }
-                }
-            }
-            Text(if (period == "Hoy") "Carreras de hoy" else period, style = MaterialTheme.typography.titleMedium, color = navy)
-            if (historyError) Text("No se pudo consultar el historial. No se muestra un total incompleto.", color = MaterialTheme.colorScheme.error)
-            else if (!historyReady) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            else {
-                DriverHistoryTotalCard(summarizeDriverHistory(historicalRides))
-                if (historicalRides.isEmpty()) Text(if (completedOnly) "No tienes carreras realizadas en este período." else "Sin carreras finalizadas o canceladas en el período.")
-            }
-            if (historyReady) historicalRides.forEach { ride ->
-                val tint = rideCompanyTint(ride.number)
-                val localDate = ecuadorRideDate(ride.date)
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RideSummary(ride.number, localDate, ride.passenger, ride.origin, ride.destination, ride.fare)
-                        Text(ride.status.replaceFirstChar { it.uppercase() }, color = navy, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
+        if (showHistory) DriverHistorySection(repository,completedOnly,today,historyRefresh,readHistory)
         }
         if (!fixedGpsPage) Text("Sesión iniciada · Alfa " + com.movitour.driver.BuildConfig.VERSION_NAME, modifier = Modifier.fillMaxWidth(), color = navy, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
         }
@@ -1283,19 +1220,8 @@ internal fun DispatchInbox(
         val boarding = ride.status == RideStatus.ACCEPTED
         val waiting = boarding && ride.waitingForPassenger
         val actionEnabled = canProgressRide(ride)
-        var arrivalDraft by remember(ride.id){mutableStateOf<String?>(null)}
-        var showDraft by remember(ride.id){mutableStateOf(false)}
-        if(showDraft && arrivalDraft!=null && boarding){
-            AlertDialog(onDismissRequest={showDraft=false},title={Text("Mensaje de llegada")},
-                text={Text(arrivalDraft.orEmpty())},
-                confirmButton={TextButton(onClick={
-                    context.getSystemService(android.content.ClipboardManager::class.java)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("Llegada",arrivalDraft.orEmpty()))
-                    showDraft=false
-                    android.widget.Toast.makeText(context,"Mensaje copiado",android.widget.Toast.LENGTH_SHORT).show()
-                }){Text("Copiar mensaje")}},
-                dismissButton={TextButton(onClick={showDraft=false}){Text("Cerrar")}})
-        }
+        var arrivalDraft by remember(ride.id){mutableStateOf(ArrivalDraftState())}
+        ArrivalDraftDialog(arrivalDraft,boarding) { arrivalDraft=arrivalDraft.copy(visible=false) }
         val extra = additions(ride.id)
         val showTripExtras = checkoutSupported == true && ride.status == RideStatus.BOARDED && ride.checkout == null
         val nextLabel = when {
@@ -1327,13 +1253,13 @@ internal fun DispatchInbox(
                               val number = contact?.telefono?.takeIf { raw -> raw.all { it in "+0123456789()- ." } }
                                   ?.let(::normalizeDriverContactPhone)?.removePrefix("+")?.takeIf { it.matches(Regex("[1-9][0-9]{7,14}")) }
                               val message = arrivalWhatsAppMessage(contact?.nombre)
-                              arrivalDraft=message
+                              arrivalDraft=ArrivalDraftState(message)
                               val opened = number?.let { n ->
                                   openArrivalWhatsApp?.invoke(n, message) ?: launchArrival(context,n,message)
                               } == true
                               val notice = if (opened) "Llegada registrada. Revisa y envía el mensaje en WhatsApp." else "Llegada registrada. No se abrió WhatsApp: no hay contacto confirmado o no está disponible. El mensaje no se envió."
                               android.widget.Toast.makeText(context,notice,android.widget.Toast.LENGTH_LONG).show()
-                              if (!opened) { acceptanceError = notice; showDraft=true }
+                              if (!opened) { acceptanceError = notice; arrivalDraft=arrivalDraft.copy(visible=true) }
                           } catch (e: CancellationException) { throw e }
                             catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
                                 acceptanceError = if (e.code == "PGRST202") "Central aún no tiene habilitado el estado En espera." else "No se pudo sincronizar llegada. Revisa la conexión."
@@ -1369,7 +1295,7 @@ internal fun DispatchInbox(
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCCD9E7))
         ) {
             Column(Modifier.fillMaxWidth()) {
-            if (arrivalDraft!=null && boarding) TextButton(onClick={showDraft=true},modifier=Modifier.fillMaxWidth()){
+            if (arrivalDraft.message!=null && boarding) TextButton(onClick={arrivalDraft=arrivalDraft.copy(visible=true)},modifier=Modifier.fillMaxWidth()){
                 Text("Ver o copiar mensaje de llegada")
             }
             if (ride.checkout == null) Button(enabled = actionEnabled, onClick = {
@@ -1616,6 +1542,85 @@ private fun companyColorsFor(number: String) =
 
 internal fun rideCompanyTint(number: String) = companyColorsFor(number).first
 
+
+private data class ArrivalDraftState(val message:String?=null,val visible:Boolean=false)
+@Composable
+private fun ArrivalDraftDialog(draft:ArrivalDraftState,boarding:Boolean,onClose:()->Unit) {
+    val message=draft.message ?: return
+    if(!draft.visible || !boarding)return
+    val context=LocalContext.current
+    AlertDialog(onDismissRequest=onClose,title={Text("Mensaje de llegada")},text={Text(message)},
+        confirmButton={TextButton(onClick={
+            context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Llegada",message))
+            onClose()
+            android.widget.Toast.makeText(context,"Mensaje copiado",android.widget.Toast.LENGTH_SHORT).show()
+        }){Text("Copiar mensaje")}},dismissButton={TextButton(onClick=onClose){Text("Cerrar")}})
+}
+
+@Composable
+private fun DriverHistorySection(repository: DispatchRideRepository, completedOnly:Boolean, today:java.time.LocalDate, historyRefresh:Int, readHistory:suspend(java.time.LocalDate,java.time.LocalDate)->List<com.movitour.driver.data.PortalRide>) {
+    val navy = Color(0xFF112A49)
+    var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
+    var historyError by remember { mutableStateOf(false) }
+    var loadedHistoryRange by remember { mutableStateOf<Pair<java.time.LocalDate,java.time.LocalDate>?>(null) }
+    var period by remember(completedOnly) { mutableStateOf(if (completedOnly) "Este mes" else "Hoy") }
+    var archiveMonth by remember { mutableStateOf(java.time.YearMonth.from(today).minusMonths(1)) }
+    var historyLoading by remember { mutableStateOf(true) }
+    val reader by rememberUpdatedState(readHistory)
+    LaunchedEffect(repository, historyRefresh, period, today, archiveMonth) {
+        historyError = false
+        historyLoading = true
+        loadedHistoryRange = null
+        try {
+            val from = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
+            val to = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
+            history = reader(from,to)
+            loadedHistoryRange = from to to
+        } catch (cancelled: CancellationException) { throw cancelled }
+          catch (_: Exception) { historyError = true }
+          finally { historyLoading = false }
+    }
+    val periodStart = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
+    val periodEnd = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
+    val historyReady = !historyLoading && !historyError && loadedHistoryRange == (periodStart to periodEnd)
+    val historicalRides = history.filter { ride ->
+        val date = rideLocalDay(ride.date)
+        val estados = if (completedOnly) setOf("finalizada", "terminada", "completada") else setOf("finalizada", "cancelada", "anulada", "terminada", "rechazada")
+        ride.status.trim().lowercase() in estados && date != null && !date.isBefore(periodStart) && !date.isAfter(periodEnd)
+    }.sortedByDescending { it.date }
+    if (completedOnly) Text("Mis carreras realizadas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = navy)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (group in listOf(listOf("Hoy", "Esta semana"), listOf("Este mes", "Historial anterior"))) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                group.forEach { option -> FilterChip(selected = period == option, onClick = { period = option }, label = { Text(option) }, modifier = Modifier.weight(1f), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = navy, selectedLabelColor = Color.White)) }
+            }
+        }
+    }
+    if (period == "Historial anterior") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { archiveMonth = archiveMonth.minusMonths(1) }) { Text("Anterior") }
+            Text(archiveMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("es", "EC"))), color = navy)
+            TextButton(onClick = { archiveMonth = archiveMonth.plusMonths(1) }, enabled = archiveMonth.isBefore(java.time.YearMonth.from(today).minusMonths(1))) { Text("Siguiente") }
+        }
+    }
+    Text(if (period == "Hoy") "Carreras de hoy" else period, style = MaterialTheme.typography.titleMedium, color = navy)
+    if (historyError) Text("No se pudo consultar el historial. No se muestra un total incompleto.", color = MaterialTheme.colorScheme.error)
+    else if (!historyReady) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    else {
+        DriverHistoryTotalCard(summarizeDriverHistory(historicalRides))
+        if (historicalRides.isEmpty()) Text(if (completedOnly) "No tienes carreras realizadas en este período." else "Sin carreras finalizadas o canceladas en el período.")
+    }
+    if (historyReady) historicalRides.forEach { ride ->
+        val tint = rideCompanyTint(ride.number)
+        val localDate = ecuadorRideDate(ride.date)
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RideSummary(ride.number, localDate, ride.passenger, ride.origin, ride.destination, ride.fare)
+                Text(ride.status.replaceFirstChar { it.uppercase() }, color = navy, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
 
 internal data class DriverHistoryTotals(val count: Int, val total: java.math.BigDecimal, val missing: Int) {
     val amountLabel: String get() = "$" + total.setScale(2).toPlainString()
