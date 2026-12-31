@@ -76,7 +76,7 @@ internal data class ScheduledDriverOffer(
     @SerialName("valor_conductor") val tarifa: Double? = null
 )
 class RideNoLongerAvailable : IllegalStateException("Esta oferta ya no está disponible.")
-data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—")
+data class PortalRide(val number: String, val date: String, val origin: String, val destination: String, val status: String, val fare: String, val passenger: String = "—", val launchOrder: String? = null)
 
 class DispatchRideRepository(private val client: SupabaseClient,
     private val progress: android.content.SharedPreferences) {
@@ -331,7 +331,7 @@ class DispatchRideRepository(private val client: SupabaseClient,
         return rows.map { item ->
             val row = item.jsonObject
             fun field(key: String) = (row[key] as? JsonPrimitive)?.contentOrNull ?: "—"
-            PortalRide(field("numero"), field("fecha"), field("origen"), field("destino"), field("estado"), field("valor"), field("usuario"))
+            PortalRide(field("numero"), field("fecha"), field("origen"), field("destino"), field("estado"), field("valor"), field("usuario"), (row["orden_lanzamiento"] as? JsonPrimitive)?.contentOrNull)
         }
     }
 

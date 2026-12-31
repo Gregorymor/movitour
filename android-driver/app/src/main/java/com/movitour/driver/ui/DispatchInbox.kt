@@ -1712,11 +1712,11 @@ private fun DriverHistorySection(repository: DispatchRideRepository, completedOn
     val periodStart = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
     val periodEnd = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
     val historyReady = !historyLoading && !historyError && loadedHistoryRange == (periodStart to periodEnd)
-    val historicalRides = history.filter { ride ->
+    val historicalRides = orderDriverHistory(history.filter { ride ->
         val date = rideLocalDay(ride.date)
         val estados = if (completedOnly) setOf("finalizada", "terminada", "completada") else setOf("finalizada", "cancelada", "anulada", "terminada", "rechazada")
         ride.status.trim().lowercase() in estados && date != null && !date.isBefore(periodStart) && !date.isAfter(periodEnd)
-    }.sortedByDescending { it.date }
+    })
     if (completedOnly) Text("Mis carreras realizadas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = navy)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (group in listOf(listOf("Hoy", "Esta semana"), listOf("Este mes", "Historial anterior"))) {
@@ -1749,6 +1749,16 @@ private fun DriverHistorySection(repository: DispatchRideRepository, completedOn
             }
         }
     }
+}
+
+internal fun orderDriverHistory(rides: List<com.movitour.driver.data.PortalRide>): List<com.movitour.driver.data.PortalRide> {
+    fun instant(value: String?): java.time.Instant? = value?.let { raw ->
+        runCatching { java.time.OffsetDateTime.parse(raw.replace(' ', 'T')).toInstant() }.getOrNull()
+            ?: runCatching { java.time.LocalDate.parse(raw).atStartOfDay(java.time.ZoneId.of("America/Guayaquil")).toInstant() }.getOrNull()
+    }
+    return rides.sortedWith(compareByDescending<com.movitour.driver.data.PortalRide> { rideLocalDay(it.date) }
+        .thenBy { instant(it.launchOrder) ?: instant(it.date) ?: java.time.Instant.MAX }
+        .thenBy { instant(it.date) ?: java.time.Instant.MAX })
 }
 
 internal data class DriverHistoryTotals(val count: Int, val total: java.math.BigDecimal, val missing: Int) {
