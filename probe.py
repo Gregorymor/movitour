@@ -994,7 +994,12 @@ def test_arrival_template():
  adb('shell','am','force-stop',app)
  adb('logcat','-c')
  adb('shell','am','instrument','-e','arrivalFlow','yes',app+'.test/com.movitour.driver.MapProbe')
- tap_transition('Notificar llegada','✓ Notificar llegada')
+ # Fixture intentionally returns false for opening WhatsApp, so the draft fallback must appear.
+ tap_transition('Notificar llegada','Mensaje de llegada')
+ find('Hola, Kimberly.',exact=False)
+ find('Copiar mensaje',exact=True)
+ shot('notificar-llegada-borrador-10min')
+ tap_transition('Cerrar','✓ Notificar llegada')
  # Reopening a draft intentionally may be repeated, but must not register a second wait.
  for _ in range(5):
   log=adb('logcat','-d','-s','MapProbe:I')
@@ -1003,15 +1008,14 @@ def test_arrival_template():
  assert log.count(b'arrival stage once')==1
  assert log.count(b'arrival draft exact 10 minutes not sent')==1
  assert log.count(b'arrival meter started before WhatsApp')==1
- find('✓ Notificar llegada',True,exact=True)
+ tap_transition('✓ Notificar llegada','Mensaje de llegada')
+ find('Hola, Kimberly.',exact=False)
+ find('Copiar mensaje',exact=True)
+ tap_transition('Cerrar','✓ Notificar llegada')
  for _ in range(6):
   time.sleep(1)
   log=adb('logcat','-d','-s','MapProbe:I')
   if log.count(b'arrival draft exact 10 minutes not sent')>=2:break
- else:
-  find('✓ Notificar llegada',True,exact=True)
-  time.sleep(2)
-  log=adb('logcat','-d','-s','MapProbe:I')
  assert log.count(b'arrival stage once')==1 and log.count(b'arrival draft exact 10 minutes not sent')==2,log
  assert log.count(b'arrival meter started before WhatsApp')==2
  assert b'arrival template first-name, formatting, URI roundtrip, same exact recipient' in log
