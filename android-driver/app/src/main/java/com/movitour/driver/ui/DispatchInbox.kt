@@ -4,6 +4,15 @@ import com.movitour.driver.DispatchLocationService
 
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -83,6 +92,7 @@ internal fun DispatchInbox(
     openArrivalWhatsApp: ((String, String) -> Boolean)? = null,
     openCustomerWhatsApp: ((android.net.Uri) -> Boolean)? = null,
     launchCheckoutDictation: ((Intent, (androidx.activity.result.ActivityResult) -> Unit) -> Unit)? = null,
+    launchCheckoutNativeDictation: ((Intent, (String?) -> Unit) -> Unit)? = null,
     onTimedPause: ((Int) -> Unit)? = null,
     timedPauseUntil: java.time.Instant? = null,
     timedPauseBusy: Boolean = false,
@@ -678,48 +688,168 @@ internal fun DispatchInbox(
         }
         checkoutRideId = ride.id
     }
-    fun handleCheckoutDictation(result: androidx.activity.result.ActivityResult) {
-        val requestedId = dictatingRideId ?: return
+    // Some Android phones expose a recognition service but cannot start the
+    // external recognition Activity. Use the system speech service as a fallback,
+    // only after a driver explicitly taps the microphone and grants permission.
+    val noteFocus = remember { FocusRequester() }
+    val noteKeyboard = LocalSoftwareKeyboardController.current
+    var keyboardFallback by remember { mutableIntStateOf(0) }
+    var nativeActive by remember { mutableStateOf(false) }
+    var nativePending by remember { mutableStateOf<String?>(null) }
+    var nativeMode by rememberSaveable(authenticatedDriverId) { mutableStateOf(false) }
+    val recognizerHolder = remember { arrayOfNulls<SpeechRecognizer>(1) }
+    fun releaseNative() {
+        val old = recognizerHolder[0]
+        recognizerHolder[0] = null
+        nativeActive = false
+        if (old != null) {
+            runCatching { old.cancel() }
+            runCatching { old.destroy() }
+        }
+    }
+    DisposableEffect(authenticatedDriverId) {
+        onDispose {
+            val old = recognizerHolder[0]
+            recognizerHolder[0] = null
+            if (old != null) { runCatching { old.cancel() }; runCatching { old.destroy() } }
+        }
+    }
+    fun finishDictation(requestedId: String, spoken: String?, failure: String? = null) {
+        if (dictatingRideId != requestedId) return
         dictatingRideId = null
+        nativePending = null
+        nativeMode = false
+        releaseNative()
         if (requestedId != checkoutRideId || requestedId != checkoutDraftId) return
-        if (result.resultCode != Activity.RESULT_OK) {
-            dictationNotice = "Dictado cancelado. Tu comentario se conserva."
-            return
-        }
-        val spoken = try { result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() }
-            catch (_: RuntimeException) { null }
-        if (spoken.isNullOrBlank()) {
-            dictationNotice = "No se reconoció el dictado. Puedes intentar de nuevo."
-            return
-        }
+        if (failure != null) { dictationNotice = failure; return }
+        if (spoken.isNullOrBlank()) { dictationNotice = "No se reconoció el dictado. Puedes intentar de nuevo."; return }
         val combined = combineTripNote(checkoutNote, spoken)
         if (combined.length > dictationLimit) dictationNotice = "El dictado supera el espacio disponible. Tu comentario se conserva."
         else { checkoutNote = combined; dictationNotice = null }
     }
+    LaunchedEffect(Unit) {
+        // A restored native session has no live recognition service after Activity recreation.
+        val restored = dictatingRideId
+        if (nativeMode && restored != null && recognizerHolder[0] == null && nativePending == null)
+            finishDictation(restored, null, "Dictado interrumpido. Tu comentario se conserva.")
+    }
+    fun keyboardDictation(requestedId: String, reason: String) {
+        finishDictation(requestedId, null, reason + " Tu comentario se conserva. Usa el micrófono del teclado si está disponible.")
+        if (checkoutRideId == requestedId && checkoutDraftId == requestedId) keyboardFallback++
+    }
+    LaunchedEffect(keyboardFallback) {
+        if (keyboardFallback > 0) {
+            kotlinx.coroutines.delay(120)
+            runCatching { noteFocus.requestFocus(); noteKeyboard?.show() }
+        }
+    }
+    fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
+        putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicta las novedades de la carrera")
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+    }
+    fun handleCheckoutDictation(result: androidx.activity.result.ActivityResult) {
+        val requestedId = dictatingRideId ?: return
+        if (nativeMode) return
+        if (result.resultCode != Activity.RESULT_OK) {
+            finishDictation(requestedId, null, "Dictado cancelado. Tu comentario se conserva.")
+            return
+        }
+        val spoken = try { result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() }
+            catch (_: RuntimeException) { null }
+        finishDictation(requestedId, spoken)
+    }
     val checkoutDictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult(), ::handleCheckoutDictation)
+    fun startNativeSpeech(requestedId: String) {
+        if (dictatingRideId != requestedId || checkoutRideId != requestedId || checkoutDraftId != requestedId) return
+        if (nativeActive) return
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                keyboardDictation(requestedId, "El teléfono no tiene un servicio de voz activo.")
+                return
+            }
+            val sr = SpeechRecognizer.createSpeechRecognizer(context)
+            recognizerHolder[0] = sr
+            nativeActive = true
+            sr.setRecognitionListener(object : RecognitionListener {
+                private fun current() = recognizerHolder[0] === sr && dictatingRideId == requestedId
+                override fun onReadyForSpeech(params: Bundle?) { if (current()) dictationNotice = "Escuchando… Habla ahora." }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { if (current()) dictationNotice = "Procesando dictado…" }
+                override fun onError(error: Int) {
+                    if (!current()) return
+                    val message = when (error) {
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "No está habilitado el permiso del micrófono."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No se reconoció tu voz. Intenta nuevamente."
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "El servicio de voz no tiene conexión."
+                        else -> "El servicio de voz del teléfono no pudo reconocer el comentario."
+                    }
+                    keyboardDictation(requestedId, message)
+                }
+                override fun onResults(results: Bundle?) {
+                    if (current()) finishDictation(requestedId, results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            dictationNotice = "Preparando micrófono…"
+            sr.startListening(speechIntent())
+        } catch (_: RuntimeException) {
+            keyboardDictation(requestedId, "No se pudo iniciar el servicio de voz.")
+        }
+    }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val requestedId = dictatingRideId
+        if (requestedId != null && nativeMode) {
+            if (granted) nativePending = requestedId
+            else keyboardDictation(requestedId, "Permiso de micrófono no concedido.")
+        }
+    }
+    LaunchedEffect(nativePending, foreground) {
+        val requestedId = nativePending ?: return@LaunchedEffect
+        if (!foreground) return@LaunchedEffect
+        nativePending = null
+        startNativeSpeech(requestedId)
+    }
+    LaunchedEffect(nativeActive, foreground, dictatingRideId, checkoutRideId) {
+        if (!nativeActive) return@LaunchedEffect
+        val requestedId = dictatingRideId
+        if (!foreground || requestedId == null || requestedId != checkoutRideId) {
+            if (requestedId != null) finishDictation(requestedId, null, "Dictado cancelado. Tu comentario se conserva.")
+            else releaseNative()
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(30_000L)
+        if (recognizerHolder[0] != null && dictatingRideId == requestedId)
+            keyboardDictation(requestedId, "El dictado no respondió a tiempo.")
+    }
     fun startCheckoutDictation(rideId: String, limit: Int) {
         if (dictatingRideId != null || checkoutRideId != rideId || checkoutDraftId != rideId || checkoutNote.length >= limit) return
         dictatingRideId = rideId
         dictationLimit = limit
         dictationNotice = null
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-EC")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicta las novedades de la carrera")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
         try {
-            if (launchCheckoutDictation != null) launchCheckoutDictation(intent, ::handleCheckoutDictation)
-            else checkoutDictation.launch(intent)
-        } catch (_: android.content.ActivityNotFoundException) {
-            dictatingRideId = null
-            dictationNotice = "Este teléfono no tiene dictado disponible. Puedes escribir el comentario."
-        } catch (_: SecurityException) {
-            dictatingRideId = null
-            dictationNotice = "No se pudo iniciar el dictado. Revisa la configuración de voz del teléfono."
+            if (launchCheckoutDictation != null) launchCheckoutDictation(speechIntent(), ::handleCheckoutDictation)
+            else checkoutDictation.launch(speechIntent())
         } catch (_: RuntimeException) {
-            dictatingRideId = null
-            dictationNotice = "No se pudo abrir el dictado. Tu comentario se conserva; puedes escribirlo o intentar otra vez."
+            nativeMode = true
+            val mockNative = launchCheckoutNativeDictation
+            if (mockNative != null) {
+                mockNative(speechIntent()) { spoken ->
+                    if (spoken == null) finishDictation(rideId, null, "No se pudo abrir el dictado. Tu comentario se conserva; puedes escribirlo o intentar otra vez.")
+                    else finishDictation(rideId, spoken)
+                }
+            } else if (launchCheckoutDictation != null) {
+                finishDictation(rideId, null, "No se pudo abrir el dictado. Tu comentario se conserva; puedes escribirlo o intentar otra vez.")
+            } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                nativePending = rideId
+            } else {
+                try { microphonePermission.launch(Manifest.permission.RECORD_AUDIO) }
+                catch (_: RuntimeException) { keyboardDictation(rideId, "No se pudo solicitar el permiso de micrófono.") }
+            }
         }
     }
     var centralReceiptId by rememberSaveable(authenticatedDriverId) { mutableStateOf<String?>(null) }
@@ -953,7 +1083,7 @@ internal fun DispatchInbox(
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             supportingText = { if (!waitValid) Text("Ingresa entre 0 y 1440 minutos.") })
                         if (stopNote.isNotEmpty()) Text(stopNote, style = MaterialTheme.typography.bodyMedium)
-                        OutlinedTextField(note, { if (it.length <= noteLimit || it.length < note.length) checkoutNote = it }, modifier = Modifier.fillMaxWidth(),
+                        OutlinedTextField(note, { if (it.length <= noteLimit || it.length < note.length) checkoutNote = it }, modifier = Modifier.fillMaxWidth().focusRequester(noteFocus),
                             enabled = !closing && !dictating, minLines = 2, maxLines = 4, label = { Text("Comentario o novedades") },
                             isError = !noteValid,
                             supportingText = { Text("${note.length}/$noteLimit") },
@@ -965,8 +1095,7 @@ internal fun DispatchInbox(
                         if (dictating) {
                             Text("Esperando el dictado…", style = MaterialTheme.typography.bodySmall)
                             if (foreground) TextButton(onClick = {
-                                dictatingRideId = null
-                                dictationNotice = "Dictado cancelado. Tu comentario se conserva."
+                                finishDictation(ride.id, null, "Dictado cancelado. Tu comentario se conserva.")
                             }) { Text("Cancelar dictado") }
                         }
                         dictationNotice?.let { Text(it, color = MaterialTheme.colorScheme.error) }

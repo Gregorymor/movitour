@@ -1164,9 +1164,12 @@ def test_checkout_dictation():
  find('Dictar comentario',tap=True,exact=True)
  find('El dictado supera el espacio disponible. Tu comentario se conserva.',exact=True)
  find('Comentario dictado',exact=True)
+ find('Dictar comentario',tap=True,exact=True)
+ find('Comentario dictado Alternativa de voz',exact=True)
  shot('cierre-dictado-seguro')
  log=adb('logcat','-d','-s','MapProbe:I')
- assert all(('checkout dictation synthetic attempt '+str(i)).encode() in log for i in range(1,5))
+ assert all(('checkout dictation synthetic attempt '+str(i)).encode() in log for i in range(1,6))
+ assert b'native dictation fallback synthetic attempt 5' in log
  assert_no_driver_crash()
  print('OK cierre dictado falla, cancelacion, resultado exacto y limite; comentario conservado, sin cierre real',flush=True)
 

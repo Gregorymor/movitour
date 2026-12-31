@@ -558,8 +558,14 @@ class MapProbe : Instrumentation() {
                                 2 -> result(androidx.activity.result.ActivityResult(android.app.Activity.RESULT_CANCELED,null))
                                 3 -> result(androidx.activity.result.ActivityResult(android.app.Activity.RESULT_OK,Intent().putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS,arrayListOf("Comentario dictado"))))
                                 4 -> result(androidx.activity.result.ActivityResult(android.app.Activity.RESULT_OK,Intent().putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS,arrayListOf("x".repeat(550)))))
+                                5 -> throw IllegalStateException("Synthetic Activity unavailable; use native service")
                                 else -> error("Unexpected repeat")
                             }
+                        } else null,
+                        launchCheckoutNativeDictation=if(variant=="dictation") { intent:Intent, result:(String?)->Unit ->
+                            check(intent.getStringExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE)=="es-EC")
+                            android.util.Log.i("MapProbe","native dictation fallback synthetic attempt " + dictationAttempts)
+                            result(if(dictationAttempts==5) "Alternativa de voz" else null)
                         } else null,
                         closeAssignment={id,paid,amount,rating->
                             check(variant=="receipt"&&!closedFixture&&id==ride.id&&!paid&&amount==null&&rating==null)
