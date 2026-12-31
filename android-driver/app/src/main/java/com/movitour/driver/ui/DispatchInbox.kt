@@ -119,6 +119,7 @@ internal fun DispatchInbox(
     var rides by remember { mutableStateOf<List<AssignedRide>>(emptyList()) }
     var history by remember { mutableStateOf<List<com.movitour.driver.data.PortalRide>>(emptyList()) }
     var historyError by remember { mutableStateOf(false) }
+    var loadedHistoryRange by remember { mutableStateOf<Pair<java.time.LocalDate, java.time.LocalDate>?>(null) }
     var showHistory by remember(page) { mutableStateOf(historyOnly) }
     var period by remember(page) { mutableStateOf(if (completedOnly) "Este mes" else "Hoy") }
     var today by remember { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("America/Guayaquil"))) }
@@ -130,10 +131,12 @@ internal fun DispatchInbox(
         if (showHistory) {
             historyError = false
             historyLoading = true
+            loadedHistoryRange = null
             try {
                 val from = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
                 val to = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
                 history = readHistory(from, to)
+                loadedHistoryRange = from to to
             }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (e: Exception) { historyError = true }
@@ -348,6 +351,7 @@ internal fun DispatchInbox(
     }
     val periodStart = when (period) { "Hoy" -> today; "Esta semana" -> today.with(java.time.DayOfWeek.MONDAY); "Este mes" -> today.withDayOfMonth(1); else -> archiveMonth.atDay(1) }
     val periodEnd = if (period == "Historial anterior") archiveMonth.atEndOfMonth() else today
+    val historyReady = !historyLoading && !historyError && loadedHistoryRange == (periodStart to periodEnd)
     val historicalRides = history.filter { ride ->
         val date = rideLocalDay(ride.date)
         val estados = if (completedOnly) setOf("finalizada", "terminada", "completada") else setOf("finalizada", "cancelada", "anulada", "terminada", "rechazada")
@@ -1253,10 +1257,13 @@ internal fun DispatchInbox(
                 }
             }
             Text(if (period == "Hoy") "Carreras de hoy" else period, style = MaterialTheme.typography.titleMedium, color = navy)
-            if (historyLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            else if (historyError) Text("No se pudo consultar el historial.", color = MaterialTheme.colorScheme.error)
-            else if (historicalRides.isEmpty()) Text(if (completedOnly) "No tienes carreras realizadas en este período." else "Sin carreras finalizadas o canceladas en el período.")
-            if (!historyLoading && !historyError) historicalRides.forEach { ride ->
+            if (historyError) Text("No se pudo consultar el historial. No se muestra un total incompleto.", color = MaterialTheme.colorScheme.error)
+            else if (!historyReady) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            else {
+                DriverHistoryTotalCard(summarizeDriverHistory(historicalRides))
+                if (historicalRides.isEmpty()) Text(if (completedOnly) "No tienes carreras realizadas en este período." else "Sin carreras finalizadas o canceladas en el período.")
+            }
+            if (historyReady) historicalRides.forEach { ride ->
                 val tint = rideCompanyTint(ride.number)
                 val localDate = ecuadorRideDate(ride.date)
                 Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tint)) {
@@ -1608,6 +1615,40 @@ private fun companyColorsFor(number: String) =
         ?: (Color(0xFFEEF1F4) to Color(0xFF46586B))
 
 internal fun rideCompanyTint(number: String) = companyColorsFor(number).first
+
+
+internal data class DriverHistoryTotals(val count: Int, val total: java.math.BigDecimal, val missing: Int) {
+    val amountLabel: String get() = "$" + total.setScale(2).toPlainString()
+}
+internal fun summarizeDriverHistory(rides: List<com.movitour.driver.data.PortalRide>): DriverHistoryTotals {
+    var total = java.math.BigDecimal.ZERO.setScale(2)
+    var count = 0
+    var missing = 0
+    for (ride in rides) {
+        if (ride.status.trim().lowercase(java.util.Locale.ROOT) !in setOf("finalizada", "terminada", "completada")) continue
+        count++
+        val amount = runCatching {
+            java.math.BigDecimal(ride.fare.trim().removePrefix("$").trim()).setScale(2, java.math.RoundingMode.UNNECESSARY)
+        }.getOrNull()?.takeIf { it.signum() >= 0 }
+        if (amount == null) missing++ else total = total.add(amount)
+    }
+    return DriverHistoryTotals(count, total, missing)
+}
+
+@Composable
+private fun DriverHistoryTotalCard(summary: DriverHistoryTotals) {
+    val navy = Color(0xFF112A49)
+    val gold = Color(0xFFFFCF27)
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = navy, contentColor = Color.White)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Total tarifa conductor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(summary.amountLabel, color = gold, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(if (summary.count == 1) "1 carrera finalizada" else "${summary.count} carreras finalizadas", style = MaterialTheme.typography.bodyMedium)
+            if (summary.missing > 0) Text(if (summary.missing == 1) "1 sin tarifa registrada" else "${summary.missing} sin tarifa registrada", color = gold, style = MaterialTheme.typography.bodySmall)
+            Text("Importe bruto de las carreras finalizadas del período; no es saldo por pagar.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
 
 @Composable
 internal fun RideSummary(number: String, date: String, passenger: String, origin: String, destination: String, fare: String) {

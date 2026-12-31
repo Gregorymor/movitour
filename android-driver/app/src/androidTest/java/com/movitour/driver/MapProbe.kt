@@ -23,6 +23,7 @@ import kotlinx.serialization.json.*
 class MapProbe : Instrumentation() {
     private var bio: String? = null
     private var testOffers = false
+    private var testHistoryTotals = false
     private var testReceipt = false
     private var etaScenario: String? = null
     private var etaExpected: Int = 10
@@ -40,8 +41,13 @@ class MapProbe : Instrumentation() {
     private var testChat = false
     private var early = false
     private var testScheduled = false
-    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testReceipt=arguments?.getString("receiptFlow")=="yes"; testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; testQuickCustomer = arguments?.getString("quickCustomer") == "yes"; compactActive = arguments?.getString("compactActive") == "yes" || testQuickCustomer; etaScenario = arguments?.getString("etaScenario"); etaExpected = arguments?.getString("etaExpected")?.toIntOrNull() ?: 10; testOffers = arguments?.getString("offers") == "yes" || etaScenario != null; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
+    override fun onCreate(arguments: Bundle?) { bio=arguments?.getString("bio"); testHistoryTotals=arguments?.getString("historyTotals")=="yes"; testReceipt=arguments?.getString("receiptFlow")=="yes"; testPhoneFlow=arguments?.getString("phoneFlow")=="yes"; testActiveRelease = arguments?.getString("activeRelease") == "yes"; testQuickCustomer = arguments?.getString("quickCustomer") == "yes"; compactActive = arguments?.getString("compactActive") == "yes" || testQuickCustomer; etaScenario = arguments?.getString("etaScenario"); etaExpected = arguments?.getString("etaExpected")?.toIntOrNull() ?: 10; testOffers = arguments?.getString("offers") == "yes" || etaScenario != null; testAlertHandoff = arguments?.getString("alertHandoff") == "yes"; testRouteFlow = arguments?.getString("routeFlow") == "yes"; testRelaunchFlow = arguments?.getString("relaunchFlow") == "yes"; testNavigationChoice = arguments?.getString("navigationChoice") == "yes"; testArrivalFlow = arguments?.getString("arrivalFlow") == "yes"; testCheckoutVariant=arguments?.getString("checkoutVariant"); testRouteFooter=arguments?.getString("routeFooter")=="yes"; testChat = arguments?.getString("chat") == "yes"; early = arguments?.getString("scheduled") == "early"; testScheduled = early || arguments?.getString("scheduled") == "yes"; super.onCreate(arguments); start() }
     override fun onStart() {
+        val h = listOf(com.movitour.driver.data.PortalRide("QA-1", "", "A", "B", "finalizada", "4.00"), com.movitour.driver.data.PortalRide("QA-2", "", "A", "B", "terminada", "$6.70"), com.movitour.driver.data.PortalRide("QA-3", "", "A", "B", "finalizada", "—"), com.movitour.driver.data.PortalRide("QA-4", "", "A", "B", "anulada", "100.00"), com.movitour.driver.data.PortalRide("QA-5", "", "A", "B", "asignada", "200.00"))
+        val ht = summarizeDriverHistory(h)
+        check(ht.count == 3 && ht.missing == 1 && ht.amountLabel == "$10.70")
+        check(summarizeDriverHistory(emptyList()).amountLabel == "$0.00")
+        android.util.Log.i("MapProbe", "history totals exact cents, finalized only, missing and empty verified")
         val vipTariff=Json.parseToJsonElement("""{"base":0.45,"minima":2.50,"precioKm":0.45,"precioEspera":0.10,"recargo":0,"formula":"vip_efectivo_v2","version":1}""").jsonObject
         val legacyTariff=Json.parseToJsonElement("""{"base":2.50,"minima":2.50,"precioKm":0.45,"precioEspera":0.10,"recargo":0}""").jsonObject
         fun fare(tariff:JsonObject,mm:Long,min:Long,final:Boolean)=com.movitour.driver.data.streetFare(tariff,mm,min,final).toPlainString()
@@ -760,7 +766,7 @@ class MapProbe : Instrumentation() {
                     var released by remember { mutableStateOf<String?>(null) }
                     var paused by remember { mutableStateOf(false) }
                     var pausedUntil by remember { mutableStateOf<java.time.Instant?>(null) }
-                    var page by remember { mutableStateOf(DriverDestination.Online) }
+                    var page by remember { mutableStateOf(if(testHistoryTotals) DriverDestination.Completed else DriverDestination.Online) }
                     var returnToMapRequest by remember { mutableIntStateOf(0) }
                     DriverDrawer(page, true, null, null, {
                         if (it == DriverDestination.Home || it == DriverDestination.Online) {
@@ -847,7 +853,8 @@ class MapProbe : Instrumentation() {
                                         if (testOffers && java.io.File(targetContext.filesDir, "test-poll-unavailable").exists()) {
                                             throw java.io.IOException("Synthetic list refresh failure")
                                         }
-                                        if (etaScenario != null) fixture.take(1).map { it.copy(status = if (accepted == it.id) RideStatus.ACCEPTED else RideStatus.PENDING, noticeSeconds = if (etaScenario == "list") 0 else 60) }
+                                        if (testHistoryTotals) emptyList()
+                                        else if (etaScenario != null) fixture.take(1).map { it.copy(status = if (accepted == it.id) RideStatus.ACCEPTED else RideStatus.PENDING, noticeSeconds = if (etaScenario == "list") 0 else 60) }
                                         else if (testAlertHandoff) fixture
                                         else if (testActiveRelease) fixture.take(1).filter { accepted != null }.map { it.copy(status = RideStatus.ACCEPTED) }
                                         else if (compactActive) listOf(fixture.first().copy(status = RideStatus.BOARDED, passenger = if(testQuickCustomer) "Solicitante de prueba" else "No disponible"))
@@ -892,11 +899,12 @@ class MapProbe : Instrumentation() {
                                         android.util.Log.i("MapProbe","mock closed " + id + " with wait and comment")
                                     },
                                     readHistory = { _, _ ->
-                                        val date = java.time.Instant.now().toString()
-                                        listOf(
-                                            com.movitour.driver.data.PortalRide("TEST-REALIZADA", date, "Origen ficticio", "Destino ficticio", "finalizada", "4.00"),
-                                            com.movitour.driver.data.PortalRide("TEST-ANULADA", date, "Origen ficticio", "Destino ficticio", "anulada", "4.00"),
-                                            com.movitour.driver.data.PortalRide("TEST-PENDIENTE", date, "Origen ficticio", "Destino ficticio", "asignada", "4.00"))
+                                        val zone = java.time.ZoneId.of("America/Guayaquil")
+                                        val today = java.time.LocalDate.now(zone)
+                                        fun day(d:java.time.LocalDate)=d.atTime(12,0).atZone(zone).toOffsetDateTime().toString()
+                                        fun row(number:String,date:java.time.LocalDate,status:String,fare:String)=com.movitour.driver.data.PortalRide(number,day(date),"Origen ficticio","Destino ficticio",status,fare)
+                                        val base = listOf(row("TEST-REALIZADA",today,"finalizada","4.00"),row("TEST-ANULADA",today,"anulada","100.00"),row("TEST-PENDIENTE",today,"asignada","200.00"))
+                                        if (!testHistoryTotals) base else base + listOf(row("QA-SIN-TARIFA",today,"finalizada","—"),row("QA-AYER",today.minusDays(1),"finalizada","6.70"),row("QA-ARCHIVO",today.withDayOfMonth(1).minusDays(1),"finalizada","8.25"))
                                     },
                                     onReturnToOnline=if(page==DriverDestination.Online)null else { {page=DriverDestination.Online} })
                             }

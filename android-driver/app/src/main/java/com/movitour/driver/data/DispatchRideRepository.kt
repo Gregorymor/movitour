@@ -322,6 +322,12 @@ class DispatchRideRepository(private val client: SupabaseClient,
             put("datos", buildJsonObject { put("modo", "portal"); from?.let { put("desde", it.toString()) }; to?.let { put("hasta", it.toString()) } })
         }).decodeAs<JsonObject>()
         val rows = summary["carreras"] as? JsonArray ?: error("Historial no disponible")
+        // The server returns at most 1001 rows. Split the requested interval rather than display a partial total.
+        if (rows.size >= 1001 && from != null && to != null) {
+            if (!from.isBefore(to)) error("Historial incompleto para este día")
+            val middle = from.plusDays(java.time.temporal.ChronoUnit.DAYS.between(from, to) / 2)
+            return portalHistory(middle.plusDays(1), to) + portalHistory(from, middle)
+        }
         return rows.map { item ->
             val row = item.jsonObject
             fun field(key: String) = (row[key] as? JsonPrimitive)?.contentOrNull ?: "—"

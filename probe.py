@@ -70,13 +70,20 @@ for perm in ['COARSE','FINE']:adb('shell','pm','grant',app,'android.permission.A
 # The kernel/Android still records crashes and the driver app remains under assertion.
 adb('shell','settings','put','secure','anr_show_background','0')
 adb('logcat','-c')
-adb('shell','am','start','-W','-n',app+'/.MainActivity')
-try:
- find('Bienvenido a Movitour')
- assert_no_driver_crash()
-except Exception:
- print(adb('logcat','-b','crash','-d').decode(errors='replace')[-12000:],flush=True)
- raise
+for boot_attempt in range(3):
+ try:
+  adb('shell','input','keyevent','KEYCODE_WAKEUP')
+  adb('shell','wm','dismiss-keyguard')
+  adb('shell','am','start','-W','-n',app+'/.MainActivity')
+  find('Bienvenido a Movitour')
+  assert_no_driver_crash()
+  break
+ except Exception:
+  assert_no_driver_crash()
+  if boot_attempt==2:
+   print(adb('logcat','-b','crash','-d').decode(errors='replace')[-12000:],flush=True)
+   raise
+  time.sleep(2)
 shot('inicio')
 def open_panel(control, expected):
  # On the first launch, Android may discard a tap during window focus transition.
@@ -1190,9 +1197,33 @@ def test_central_receipt():
  assert_no_driver_crash()
  print('OK Central receipt only after confirmed closure, share option, PNG and payment privacy; no network',flush=True)
 
+def test_history_totals():
+ import datetime
+ adb('shell','am','force-stop',app)
+ adb('logcat','-c')
+ adb('shell','am','instrument','-e','historyTotals','yes',app+'.test/com.movitour.driver.MapProbe')
+ find('Mis carreras realizadas',exact=True)
+ find('Total tarifa conductor',exact=True)
+ today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-5))).date()
+ def check_period(label,count,amount,missing=True):
+  find(label,tap=True,exact=True)
+  find('Total tarifa conductor',exact=True)
+  find(str(count)+(' carrera finalizada' if count==1 else ' carreras finalizadas'),exact=True)
+  find(amount,exact=True)
+  if missing: find('1 sin tarifa registrada',exact=True)
+ check_period('Hoy',2,'$4.00')
+ check_period('Esta semana',3 if today.weekday()>0 else 2,'$10.70' if today.weekday()>0 else '$4.00')
+ check_period('Este mes',3 if today.day>1 else 2,'$10.70' if today.day>1 else '$4.00')
+ shot('historial-total-mes')
+ check_period('Historial anterior',2 if today.day==1 else 1,'$14.95' if today.day==1 else '$8.25',False)
+ log=adb('logcat','-d','-s','MapProbe:I')
+ assert b'history totals exact cents, finalized only, missing and empty verified' in log
+ assert_no_driver_crash()
+ print('OK filtros Hoy/Semana/Mes/Anterior; total conductor exacto y sin anuladas',flush=True)
+
 errors=[]
 all_tests=[("Selector Navegar y ubicación compartida",test_navigation_choice),("Relanzamiento repetido: primer y segundo plano",test_relaunch),("Liberación activa antes de abordar",test_active_assignment_release),("Programadas: regla de 50 y liberación sin cancelar",test_scheduled_assignment),("Seguridad: 911 y chat interno",test_driver_safety),("Aviso, aceptación y cierre",test_offer_and_checkout),("Controles visibles con GPS en pantalla compacta",test_compact_controls),("Mapa, GPS y navegación",test_map_and_navigation),("Ver oferta: primer y segundo plano",test_alert_handoff),("Ruta: iniciar y recalcular sin volver a preinicio",test_route_recalculate)]
-for name,test in ([("Dictado al cerrar carrera",test_checkout_dictation),("Recibo Central compartible",test_central_receipt),("WhatsApp cliente: borrador exacto y reintento",test_customer_whatsapp),("Recibo Calle separado de Central",test_street_receipt),("Aceptar 10 min por defecto, 15/20 opcionales",test_eta_defaults),("VIPER inicia al notificar llegada",test_arrival_template),("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
+for name,test in ([("Historial: totales por filtro",test_history_totals),("Dictado al cerrar carrera",test_checkout_dictation),("Recibo Central compartible",test_central_receipt),("WhatsApp cliente: borrador exacto y reintento",test_customer_whatsapp),("Recibo Calle separado de Central",test_street_receipt),("Aceptar 10 min por defecto, 15/20 opcionales",test_eta_defaults),("VIPER inicia al notificar llegada",test_arrival_template),("Cambio de teléfono con aprobación",test_phone_approval),("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls)] if "--phone-only" in sys.argv else [("GPS actual y pin interno, búsqueda y WhatsApp",test_navigation_choice),("Mapa activo y marcador centrado",test_compact_controls),("Footer responsivo",test_route_footer),("Ruta iniciar y recalcular",test_route_recalculate)] if '--pin-only' in sys.argv else [("Footer responsivo",test_route_footer),("Mapa activo completo y controles compactos",test_compact_controls),("Navegación interna",test_navigation_choice),("Ruta iniciar y recalcular",test_route_recalculate),("Cobro según contrato",test_checkout_variants)] if '--visual-only' in sys.argv else [("Navegación interna y ubicación compartida",test_navigation_choice),("Cobro una cifra según contrato",test_checkout_variants),("Notificar llegada plantilla 10min",test_arrival_template),("Ruta: iniciar y recalcular",test_route_recalculate),("Relanzamiento repetido",test_relaunch),("Ver oferta normal",test_alert_handoff)] if '--navigation-only' in sys.argv else all_tests):
  try:
   test()
   print("PASS",name,flush=True)
