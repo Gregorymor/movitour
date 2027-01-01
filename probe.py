@@ -1189,10 +1189,15 @@ def test_central_receipt():
  assert nodes
  a,b,c,d=map(int,re.findall(r'\d+',nodes[-1].get('bounds')))
  adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
- find('Recibo · Carrera Central',exact=True)
- find('CENTRAL-QA',exact=True)
- find('Voucher corporativo · sin cobro al pasajero',exact=True)
- find('Compartir recibo',exact=True)
+ share_bounds=find('Compartir recibo',exact=True)
+ close_bounds=find('Cerrar',exact=True)
+ adb('shell','uiautomator','dump','/sdcard/ui.xml')
+ tree=ET.fromstring(adb('exec-out','cat','/sdcard/ui.xml'))
+ labels={n.get('text') for n in tree.iter('node') if n.get('text')}
+ assert labels=={'Compartir recibo','Cerrar'},labels
+ assert abs((share_bounds[0]+share_bounds[2])-(close_bounds[0]+close_bounds[2]))<=12, (share_bounds,close_bounds)
+ assert share_bounds[3]<=close_bounds[1],(share_bounds,close_bounds)
+ assert any(n.get('text')=='Compartir recibo' and n.get('enabled')!='false' for n in tree.iter('node')),labels
  shot('recibo-central')
  data=adb('exec-out','run-as',app,'cat','cache/central-receipt-probe.png')
  assert data.startswith(b'\x89PNG\r\n\x1a\n') and struct.unpack('>II',data[16:24])[0]==900
@@ -1219,7 +1224,14 @@ def test_history_totals():
   find(amount,exact=True)
   if missing: find('1 sin tarifa registrada',exact=True)
  check_period('Hoy',2,'$4.00')
- check_period('Esta semana',3 if today.weekday()>0 else 2,'$10.70' if today.weekday()>0 else '$4.00')
+ # Two fixture rows can fall on the same calendar date at a month/year boundary.
+ # Weekly totals must count both when their dates are in the current Monday–Sunday week.
+ week_start=today-datetime.timedelta(days=today.weekday())
+ yesterday=today-datetime.timedelta(days=1)
+ previous_month_last=today.replace(day=1)-datetime.timedelta(days=1)
+ fixtures=[(today,400),(today,0),(yesterday,670),(previous_month_last,825)]
+ weekly=[cents for day,cents in fixtures if day>=week_start]
+ check_period('Esta semana',len(weekly),'$'+format(sum(weekly)/100,'.2f'))
  check_period('Este mes',3 if today.day>1 else 2,'$10.70' if today.day>1 else '$4.00')
  shot('historial-total-mes')
  check_period('Historial anterior',2 if today.day==1 else 1,'$14.95' if today.day==1 else '$8.25',False)
