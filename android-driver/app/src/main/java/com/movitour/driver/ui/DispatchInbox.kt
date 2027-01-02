@@ -154,6 +154,7 @@ internal fun DispatchInbox(
     }
     var sendRevision by remember(pendingMeter) { mutableIntStateOf(0) }
     fun finishMeter(id: String) {
+        TripMeter.flush(id)
         val result = TripMeter.snapshot(id) ?: return
         // Preserve a single immutable result until Central acknowledges it. Do not
         // discard the running meter if the durable queue could not be written.
@@ -930,7 +931,7 @@ internal fun DispatchInbox(
                 if (!boarding) {
                     Text("Pasajero · "+ride.passenger, fontWeight = FontWeight.Bold)
                     Text("Servicio · "+ecuadorRideDate(ride.requestedTime))
-                    Text("VIPER GPS · "+TripMeter.status(ride.id), color = navy)
+                    Text("Taxímetro Viper · "+TripMeter.status(ride.id), color = navy)
                     Text("Medición de prueba sin efecto en el cobro", style = MaterialTheme.typography.labelSmall)
                     Surface(color = Color(0xFFE8F4ED), contentColor = Color(0xFF14553C), shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(ride.number, fontWeight = FontWeight.Bold); Text("Tu tarifa asignada"); Text(ride.driverFare, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp) }

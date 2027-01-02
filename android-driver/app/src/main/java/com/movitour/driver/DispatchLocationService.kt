@@ -114,8 +114,12 @@ class DispatchLocationService : Service() {
         // Independent of network requests to dispatch.
         scope.launch {
             while (isActive && sharing === session) {
-                TripMeter.heartbeat()
-                delay(15000L)
+                if (TripMeter.heartbeat()) {
+                    try { manager.requestLocationUpdates(LocationManager.GPS_PROVIDER,1000L,0f,listener,Looper.getMainLooper()) }
+                    catch (_: IllegalArgumentException) { }
+                    catch (_: SecurityException) { stopSelf(); break }
+                }
+                delay(1000L)
             }
         }
         scope.launch {

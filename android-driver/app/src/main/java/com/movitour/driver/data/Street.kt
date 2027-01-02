@@ -80,6 +80,7 @@ internal class Street(private val client: SupabaseClient, private val prefs: and
         busy=true
         try {
             val closing=action=="fin"
+            if(closing) TripMeter.flush(id)
             val s=if(closing) sample() else longArrayOf(0,0,0)
             val response=withTimeoutOrNull(12000L) {
                 client.postgrest.rpc("viper_calle_v1",buildJsonObject {

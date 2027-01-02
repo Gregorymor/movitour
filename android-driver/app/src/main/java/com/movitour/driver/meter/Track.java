@@ -32,6 +32,20 @@ final class Track {
             if(chord>55*seconds+acc+previousAcc)return "SALTO";
             if(Math.abs(speed-m.speed)>12*seconds+Math.max(0,err)+2)return "ACELERACION";
         }
-        return m.sample(t,speed);
+        // Preserve only measured fractions, never the unknown interval.
+        long dt=t-m.last;
+        boolean paused=m.last>=0 && dt>5000 && dt<=180000 && m.pulse25 && m.minuteMode
+            && m.speed==0 && speed==0 && previousAcc>0 && previousAcc<=15 && acc>0 && acc<=15
+            && chord>=0 && chord<=Math.min(8,previousAcc+acc);
+        if(!paused)return m.sample(t,speed);
+        Compare.Pulse pulse=m.compare.old;
+        double ms=pulse.ms,metres=pulse.metres;
+        String result=m.sample(t,speed);
+        if("RECUPERACION".equals(result)){
+            pulse.ms=ms;
+            // Retain progress toward 25 m too. No distance added to the fare.
+            pulse.metres=metres;
+        }
+        return result;
     }
 }

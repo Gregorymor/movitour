@@ -3,6 +3,11 @@ package com.movitour.driver.meter;
 import java.math.*;
 final class Meter {
     static final int FREE=0, RUN=1, END=2;
+    // A locked fleet must have the complete tariff stored by a validated sync.
+    static boolean savedRate(long version,boolean locked,int base,int km,int minute,int minimum){
+        return version>0 && (!locked || (base>=0 && base<=99999 && km>0 && km<=99999
+            && minute>0 && minute<=99999 && minimum>=0 && minimum<=99999));
+    }
     volatile int state;
     String trace;
     int base=50,km=50,minute=6,minimum=250;
