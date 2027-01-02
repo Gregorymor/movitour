@@ -261,7 +261,7 @@ def test_offer_and_checkout():
   if old_stay.isdigit(): adb('shell','settings','put','global','stay_on_while_plugged_in',old_stay)
   else: adb('shell','settings','delete','global','stay_on_while_plugged_in')
  print('OK pantalla despierta durante carrera aceptada',flush=True)
- boarding_button=find('A bordo')
+ boarding_button=find('Iniciar viaje')
  map_lines=[line for line in adb('logcat','-d','-s','MapProbe:I').decode().splitlines() if 'mapBounds ' in line]
  if map_lines:
   map_top,map_bottom=map(int,map_lines[-1].split('mapBounds ')[1].split())
@@ -319,7 +319,7 @@ def test_offer_and_checkout():
  assert adb('logcat','-d','-s','MapProbe:I').count(b'synthetic arrival confirmed once')==1
  assert adb('logcat','-d','-s','MapProbe:I').count(b'synthetic arrival WhatsApp prepared, not sent')==2
  shot('carrera-en-espera')
- find('A bordo',True)
+ find('Iniciar viaje',True)
  find('Confirmar abordaje')
  def tap_exact(label, choose_last=False):
   adb('shell','uiautomator','dump','/sdcard/ui.xml')
@@ -330,6 +330,8 @@ def test_offer_and_checkout():
   a,b,c,d=map(int,re.findall(r'\d+',match.get('bounds')))
   adb('shell','input','tap',str((a+c)//2),str((b+d)//2))
  tap_exact('Confirmar')
+ tap_transition('Volver a detalles','Continuar carrera')
+ tap_transition('Continuar carrera','Navegar')
  find('A bordo',exact=True)
  check_active_button('✓ A bordo')
  shot('carrera-abordado')
@@ -777,7 +779,7 @@ def test_scheduled_assignment():
  find('Confirmar aceptación',True)
  find('Carrera confirmada')
  adb('shell','input','keyevent','KEYCODE_BACK')
- find('A bordo')
+ find('Iniciar viaje')
  assert b'early accepted' in adb('logcat','-d','-s','MapProbe:I')
  assert_no_driver_crash()
 
@@ -918,9 +920,8 @@ def test_navigation_choice():
  assert b'shared destination internal no write' not in adb('logcat','-d','-s','MapProbe:I')
  tap_transition('Volver a detalles','Continuar carrera')
  tap_transition('Continuar carrera','Navegar')
- tap_transition('A bordo','Confirmar abordaje')
- tap_transition('Confirmar','Navegar')
- tap_transition('Navegar','Buscar destino')
+ tap_transition('Iniciar viaje','Confirmar abordaje')
+ tap_transition('Confirmar','Buscar destino')
  find('Destino ficticio')
  # Explicit capture of the location where the driver already is, no Google route.
  for _ in range(3):
@@ -1007,7 +1008,7 @@ def test_arrival_template():
   time.sleep(1)
  assert log.count(b'arrival stage once')==1
  assert log.count(b'arrival draft exact 10 minutes not sent')==1
- assert log.count(b'arrival meter started before WhatsApp')==1
+ assert log.count(b'arrival meter idle before WhatsApp')==1
  tap_transition('✓ Notificar llegada','Mensaje de llegada')
  find('Hola, Kimberly.',exact=False)
  find('Copiar mensaje',exact=True)
@@ -1017,7 +1018,7 @@ def test_arrival_template():
   log=adb('logcat','-d','-s','MapProbe:I')
   if log.count(b'arrival draft exact 10 minutes not sent')>=2:break
  assert log.count(b'arrival stage once')==1 and log.count(b'arrival draft exact 10 minutes not sent')==2,log
- assert log.count(b'arrival meter started before WhatsApp')==2
+ assert log.count(b'arrival meter idle before WhatsApp')==2
  assert b'arrival template first-name, formatting, URI roundtrip, same exact recipient' in log
  shot('notificar-llegada-10min')
  print('OK primer nombre, negrilla, 10 minutos, URI exacta, espera una sola vez y no envío',flush=True)

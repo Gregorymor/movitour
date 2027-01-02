@@ -151,24 +151,13 @@ class MapProbe : Instrumentation() {
         course.speed=10f;course.bearingAccuracyDegrees=95f
         check(estimatedDriverHeading(course,null)==null)
         android.util.Log.i("MapProbe","heading checks passed: south, stationary, noisy GPS")
-        val car105 = unitTaxiMarker(targetContext.resources,"105",0)
-        val car127 = unitTaxiMarker(targetContext.resources,"127",0)
-        val noUnit=unitTaxiMarker(targetContext.resources,null,0)
-        val badUnit=unitTaxiMarker(targetContext.resources,"",0)
-        check(driverUnitLabel("105")=="105" && driverUnitLabel("127")=="127" && driverUnitLabel(null)==null)
-        check(!car105.sameAs(car127)&&noUnit.sameAs(badUnit)&&car105.height>noUnit.height)
-        check(android.graphics.Color.alpha(car105.getPixel(car105.width/2,car105.height*75/92))==0)
-        check(android.graphics.Color.alpha(car105.getPixel(car105.width/2,car105.height*10/92))==0)
-        check(car105.getPixel(car105.width/2,car105.height*16/92)==android.graphics.Color.parseColor("#FFD34F"))
-        val reverse=unitTaxiMarker(targetContext.resources,"105",180)
-        check(!car105.sameAs(reverse))
-        // The label remains upright, while only the car rotates around the GPS anchor.
-        val labelEnd=(car105.height*30/92).coerceAtLeast(1)
-        val leftLabel=android.graphics.Bitmap.createBitmap(car105,0,0,car105.width,labelEnd)
-        val reverseLabel=android.graphics.Bitmap.createBitmap(reverse,0,0,reverse.width,labelEnd)
-        check(leftLabel.sameAs(reverseLabel))
-        listOf(car105,car127,noUnit,badUnit,reverse,leftLabel,reverseLabel).forEach{it.recycle()}
-        android.util.Log.i("MapProbe","OK unidad 105/127 real encima del carrito amarillo, sin unidad no inventa, etiqueta no gira; GPS centrado")
+        val car = unitTaxiMarker(targetContext.resources,0)
+        val reverse = unitTaxiMarker(targetContext.resources,180)
+        check(!car.sameAs(reverse))
+        check(android.graphics.Color.alpha(car.getPixel(car.width/2,car.height/8))==0)
+        car.recycle()
+        reverse.recycle()
+        android.util.Log.i("MapProbe","GPS car only, transparent margins, heading changes")
         check(isUsableDispatchFix(south,6_000_000_000L))
         check(!isUsableDispatchFix(south,30_000_000_000L))
         check(!isUsableDispatchFix(android.location.Location(south).apply { accuracy=100f },6_000_000_000L))
@@ -430,8 +419,8 @@ class MapProbe : Instrumentation() {
                                 openArrivalWhatsApp={num,msg->
                                     check(num=="593990000002" && msg==arrivalWhatsAppMessage("Kimberly Wang") && waiting)
                                     check(arrivalWhatsAppUri(num,msg).getQueryParameter("text")==msg)
-                                    check(com.movitour.driver.meter.TripMeter.isMeasuring(ride.id)) { "VIPER debe arrancar antes de abrir WhatsApp" }
-                                    android.util.Log.i("MapProbe","arrival meter started before WhatsApp")
+                                    check(!com.movitour.driver.meter.TripMeter.isMeasuring(ride.id))
+                                    android.util.Log.i("MapProbe","arrival meter idle before WhatsApp")
                                     android.util.Log.i("MapProbe","arrival draft exact 10 minutes not sent")
                                     false
                                 })
@@ -504,7 +493,7 @@ class MapProbe : Instrumentation() {
                 activity.setContent {
                     MaterialTheme {
                         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                            DispatchInbox(repo,"nav-fixture",modifier=Modifier.weight(1f),vehicles=listOf(Vehicle("QA-0000","Amarillo",JsonPrimitive("105"))),
+                            DispatchInbox(repo,"nav-fixture",meterGpsActive=true,modifier=Modifier.weight(1f),vehicles=listOf(Vehicle("QA-0000","Amarillo",JsonPrimitive("105"))),
                                 readAssignments={listOf(ride.copy(status=stage))},readPassenger={null},
                                 sharedNavigationText=activity.incomingNavigationText,onSharedNavigationHandled={activity.clearIncomingNavigationText()},
                                 readNavigationRoute={source ->
@@ -512,6 +501,7 @@ class MapProbe : Instrumentation() {
                                     android.util.Log.i("MapProbe","official pickup route internal, no write")
                                     fakeRoute(source,com.movitour.driver.data.RoutePoint(-2.18,-79.88),false)
                                 },readNavigationSearch={q ->
+                                    check(com.movitour.driver.meter.TripMeter.isMeasuring(ride.id))
                                     check(stage==RideStatus.BOARDED && q=="Destino ficticio")
                                     listOf(ManualCandidate("Destino A",com.movitour.driver.data.RoutePoint(-2.19,-79.89)),
                                         ManualCandidate("Destino B",com.movitour.driver.data.RoutePoint(-2.21,-79.91)))

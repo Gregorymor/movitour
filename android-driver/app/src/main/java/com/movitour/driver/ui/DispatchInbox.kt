@@ -300,8 +300,7 @@ internal fun DispatchInbox(
     val street = repository.street
     // A confirmed arrival starts VIPER; boarding continues the same ride meter.
     val meterCandidates = activeRides.filter {
-        !it.broadcast && (it.status == RideStatus.BOARDED ||
-            (it.status == RideStatus.ACCEPTED && it.waitingForPassenger))
+        !it.broadcast && it.status == RideStatus.BOARDED
     }
     val measured = meterCandidates.firstOrNull { TripMeter.isMeasuring(it.id) }
         ?: meterCandidates.singleOrNull()
@@ -943,7 +942,9 @@ internal fun DispatchInbox(
                     ride.destinationReference?.let { Text(it) }
                 } else Text(ride.number, fontWeight = FontWeight.SemiBold)
                 Text(when {
-                    boarding -> "Confirma solo si el pasajero ya está en el vehículo."
+                    boarding -> if (meterGpsActive && !street.active && !street.busy && TripMeter.canBegin(ride.id))
+                        "Confirma con el pasajero a bordo para iniciar el taxímetro de prueba y navegar al destino."
+                    else "El taxímetro no está disponible. Revisa el GPS de Despacho y los viajes activos antes de confirmar el abordaje."
                     legacyClose -> "Se registra el fin del viaje. Si hay un cobro, confirma el total con Central; aquí no se registra el pago."
                     else -> "Confirma que llegaste al destino. A continuación verás el total indicado por Central."
                 })
@@ -971,10 +972,15 @@ internal fun DispatchInbox(
                         when (kotlinx.coroutines.withTimeout(12_000L) { advanceAssignment(ride.id, action) }) {
                             expected -> {
                                 if (!boarding) finishMeter(ride.id)
-                                // If arrival already started this exact ride, begin is a no-op.
-                                // Boarding without a measurement is a partial recovery, not a fresh complete trip.
-                                else if (meterGpsActive && !street.active && !street.busy && TripMeter.canBegin(ride.id))
-                                    TripMeter.begin(context,ride.id,true)
+                                else {
+                                    if (meterGpsActive && !street.active && !street.busy && TripMeter.canBegin(ride.id)) {
+                                        TripMeter.begin(context,ride.id,false)
+                                    } else {
+                                        android.widget.Toast.makeText(context,"Taxímetro sin iniciar. Revisa el GPS de Despacho y los viajes activos.",android.widget.Toast.LENGTH_LONG).show()
+                                    }
+                                    detailsForId = ride.id
+                                    routeTarget = TripRouteTarget("Destino",ride.destination,ride.destinationGps,autoStart=true)
+                                }
                                 rides = rides.map { if (it.id == ride.id) it.copy(status = next, waitingForPassenger = false) else it }
                                 acceptanceMessage = ride.number + if (boarding) ": Abordado" else ": Terminada"
                                 historyRefresh++
@@ -1243,7 +1249,7 @@ internal fun DispatchInbox(
             val clock = elapsed?.let { String.format(java.util.Locale.ROOT, " · %02d:%02d", it / 60, it % 60) }.orEmpty()
             val phaseInfo = when {
                 !boarding && clock.isNotEmpty() -> " · Espera" + clock
-                (waiting || !boarding) && featuredRide.checkout == null -> clock + " · VIPER " + TripMeter.status(featuredRide.id)
+                !boarding && featuredRide.checkout == null -> clock + " · VIPER " + TripMeter.status(featuredRide.id)
                 else -> clock
             }
             Text(phase + phaseInfo, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -1355,7 +1361,7 @@ internal fun DispatchInbox(
         val extra = additions(ride.id)
         val showTripExtras = checkoutSupported == true && ride.status == RideStatus.BOARDED && ride.checkout == null
         val nextLabel = when {
-            boarding -> "A bordo"
+            boarding -> "Iniciar viaje"
             ride.checkout?.let { it.direct && it.amount != null } == true -> "Cobrar y cerrar"
             ride.checkout != null -> "Cerrar carrera"
             else -> "Terminar carrera"
@@ -1374,9 +1380,6 @@ internal fun DispatchInbox(
                                   if (!waitAssignment(id)) { acceptanceError = "Central no confirmó la llegada. No se abrió WhatsApp."; return@launch }
                                   localWaitStarted = id to java.time.Instant.now()
                                   rides = rides.map { if (it.id == id) it.copy(waitingForPassenger = true) else it }
-                                  // Begin only after server-confirmed waiting, before switching to WhatsApp.
-                                  if (meterGpsActive && !street.active && !street.busy &&
-                                      TripMeter.canBegin(id)) TripMeter.begin(context,id,false)
                               }
                               val contact = try { kotlinx.coroutines.withTimeoutOrNull(8_000L) { readActiveWhatsAppContact(id) } }
                                   catch (e: CancellationException) { throw e } catch (_: Exception) { null }
